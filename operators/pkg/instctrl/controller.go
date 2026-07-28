@@ -400,10 +400,6 @@ func (r *InstanceReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		// to correctly update the instance phase in case of persistent VMs with resource quota exceeded.
 		Watches(&virtv1.VirtualMachineInstance{}, handler.EnqueueRequestsFromMapFunc(r.vmiToInstance))
 
-	if r.ExpositionConfig.GatewayAPIMode {
-		bld = bld.Owns(&gatewayv1.HTTPRoute{})
-	}
-
 	return bld.WithOptions(controller.Options{
 		MaxConcurrentReconciles: concurrency,
 	}).
