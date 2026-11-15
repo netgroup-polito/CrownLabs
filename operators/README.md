@@ -833,7 +833,13 @@ The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objec
 
 The args of a job are chosen as the `editable` table of the [Job API](#job-api) says; a CrownJob that sets `args` when its Template is not `editable` ends `CannotStart`: "The arguments of this job are fixed by its template: the job cannot set its own arguments.". The controller sets only `args`: the entrypoint and the working directory of the instance's container are kept. An image runs its args in a job only if its entrypoint does; it can detect a job through `CROWNLABS_JOB=true`.
 
-Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota of its ClusterQueue) and `jobLimits.maxRunTime`. Its `requests`, `perUser` and `jobLimits.resources`, and the `overrideWindows`, are not applied yet.
+The resources of a job are checked before its Job is created, and a failed check is final (`CannotStart`):
+
+- In the `job.resources` of the Template, a negative quantity is refused, and so is 0 of a standard resource (a name without a `/`, e.g., `cpu`, `memory`). 0 of an extended resource means that the job does not ask for it.
+- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has no bound for one job, and no resource has one when `jobLimits` is absent. A negative quantity there is refused too.
+- Every resource the job requests must be covered by the job queue, within `limits`: otherwise the job could never start.
+
+Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota of its ClusterQueue) and `jobLimits` (`maxRunTime` and `resources`). Its `requests` and `perUser`, and the `overrideWindows`, are not applied: they are left to the follow-up pull request on queue policies.
 
 ### Status
 
