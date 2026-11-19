@@ -1,4 +1,4 @@
-FROM crownlabs/standalone-vnc-base:v0.1.1
+FROM crownlabs/standalone-vnc-base:v0.1.2
 
 ARG BLENDER_VERSION_MAJOR="4.5"
 ARG BLENDER_VERSION_MINOR="4"
