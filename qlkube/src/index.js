@@ -63,7 +63,10 @@ async function main() {
 
   global.kubeSchema = kubeSchema;
 
-  const schemas = [{ schema: kubeSchema }, { schema: nodeLabelsSchema }];
+  const schemas = [
+    { schema: kubeSchema, renameTypesFromOwner: true },
+    { schema: nodeLabelsSchema },
+  ];
 
   try {
     const registryOas = await getOpenApiSpec(registryUrl, ['docs/openapi.json']);
