@@ -28,7 +28,7 @@ Follow those first. Come back here once the main operator is up and reconciling.
 qlkube can talk to the cluster in two ways:
 
 - **`kubectl proxy`** (`IN_CLUSTER=false`, plain `npm run dev`): the simplest option. `kubectl proxy` always authenticates with its own kubeconfig credentials, and ignores whatever bearer token the client sends, so every request runs as cluster-admin, no matter who is logged into the frontend. This is fine for quick UI iteration, when you do not care about RBAC.
-- **Direct API server connection** (`USE_LOCAL_CLUSTER=true`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`keycloak/apiserver-oidc-integration.md`](keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
+- **Direct API server connection** (`USE_FULL_CLUSTER=true`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`keycloak/apiserver-oidc-integration.md`](keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
 
 Either way, qlkube itself is unaffected by the move to Envoy Gateway.
 It keeps running locally, and keeps talking to the API server's own port (`localhost:6443`) or through `kubectl proxy`. Neither of these goes through the Gateway.

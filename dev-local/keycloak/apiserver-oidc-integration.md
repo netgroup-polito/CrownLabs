@@ -22,7 +22,7 @@ qlkube also needs to forward that token to the API server, instead of routing th
 ## Overview of what changes
 
 1. Two extra Keycloak protocol mappers are added: one exposes the user's client roles as a `groups` claim, and the other makes sure the `k8s` client is present in its own token's `aud` claim.
-2. qlkube gets a new mode (`USE_LOCAL_CLUSTER=true`) that talks to the real API server directly, instead of going through `kubectl proxy`.
+2. qlkube gets a new mode (`USE_FULL_CLUSTER=true`) that talks to the real API server directly, instead of going through `kubectl proxy`.
 3. k3s's API server gets `--oidc-*` flags pointing at Keycloak's `HTTPRoute` hostname (`keycloak.crownlabs.local`, behind the shared Gateway). TLS is required for k3s to accept the issuer at all, and the Gateway terminates that TLS, not Keycloak itself.
 4. The base CrownLabs `ClusterRole` and `ClusterRoleBinding` resources get applied, so RBAC actually has something to grant. The Helm chart normally installs these, but they are never applied when you run the operators directly with `go run`.
 
@@ -199,7 +199,7 @@ sudo systemctl restart k3s
 
 ## Step 4 — qlkube: talk to the real API server
 
-`qlkube/src/index.js` now has a `USE_LOCAL_CLUSTER=true` mode that bypasses `kubectl proxy`, and connects directly to `https://localhost:6443` (or to `LOCAL_K8S_API_URL`, if you set it).
+`qlkube/src/index.js` now has a `USE_FULL_CLUSTER=true` mode that bypasses `kubectl proxy`, and connects directly to `https://localhost:6443` (or to `LOCAL_K8S_API_URL`, if you set it).
 This mode forwards whatever bearer token it receives as-is, instead of silently discarding it.
 It talks to the API server's own port directly, which is unrelated to the Gateway/Keycloak hostname used above.
 

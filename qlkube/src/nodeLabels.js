@@ -1,6 +1,6 @@
 const { makeExecutableSchema } = require('@graphql-tools/schema');
 const k8s = require('@kubernetes/client-node');
-const { regexes } = require('./nodesLabelsRegexes');
+const { nodeLabelsRegexes } = require('./config');
 const { kubeClient } = require('./informer');
 const { logger } = require('./utils');
 
@@ -18,7 +18,7 @@ async function updateNodesLabels() {
       const { labels } = node.metadata;
       if (labels) {
         Object.keys(labels).forEach((label) => {
-          regexes.forEach((regex) => {
+          nodeLabelsRegexes.forEach((regex) => {
             const labelPair = `${label}=${labels[label]}`;
             if (regex.test(label)) {
               if (!nodesLabels.has(labelPair)) {

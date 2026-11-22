@@ -15,7 +15,7 @@ const { setupSubscriptions } = require('./decorateSubscription');
 const { getOpenApiSpec } = require('./oas');
 const { decorateOpenapi } = require('./decorateOpenapi');
 const { createSchema, oasToGraphQlSchema, joinSchemas } = require('./schema');
-const { subscriptions } = require('./subscriptions');
+const { subscriptions } = require('./config');
 const { kinformer } = require('./informer');
 const { getBearerToken, logger } = require('./utils');
 const { schema: nodeLabelsSchema } = require('./nodeLabels');
@@ -24,7 +24,7 @@ dotenv.config();
 
 async function main() {
   const inCluster = process.env.IN_CLUSTER !== 'false';
-  const useLocalCluster = process.env.USE_LOCAL_CLUSTER === 'true';
+  const useLocalCluster = process.env.USE_FULL_CLUSTER === 'true';
   logger.info({ inCluster, useLocalCluster }, 'cluster mode configured');
 
   // When targeting a local cluster directly, bypass `kubectl proxy` (which always
