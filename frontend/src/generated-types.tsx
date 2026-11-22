@@ -116,6 +116,19 @@ export enum CommandPolicy {
   ImageDefault = 'ImageDefault'
 }
 
+/** The specification of the cluster to be created when instantiating the environment. */
+export type Cluster = {
+  __typename?: 'Cluster';
+  /** The number of worker nodes in the cluster. */
+  workersCount: Scalars['Int']['output'];
+};
+
+/** The specification of the cluster to be created when instantiating the environment. */
+export type ClusterInput = {
+  /** The number of worker nodes in the cluster. */
+  workersCount: Scalars['Int']['input'];
+};
+
 /** Condition contains details for one aspect of the current state of this API Resource. */
 export type ConditionsListItem = {
   __typename?: 'ConditionsListItem';
@@ -402,13 +415,15 @@ export enum DaysListItem {
 /** Environment defines the characteristics of an environment composing the Template. */
 export type EnvironmentListListItem = {
   __typename?: 'EnvironmentListListItem';
+  /** The specification of the cluster to be created when instantiating the environment. */
+  cluster?: Maybe<Cluster>;
   /** Options to customize container startup */
   containerStartupOptions?: Maybe<ContainerStartupOptions>;
   /** For VNC based containers, hide the noVNC control bar when true */
   disableControls?: Maybe<Scalars['Boolean']['output']>;
   /**
    * The type of environment to be instantiated, among VirtualMachine,
-   * Container, CloudVM, LocalVM and Standalone.
+   * Container, CloudVM, LocalVM, Standalone and Cluster.
    */
   environmentType: EnvironmentType;
   /**
@@ -453,13 +468,15 @@ export type EnvironmentListListItem = {
 
 /** Environment defines the characteristics of an environment composing the Template. */
 export type EnvironmentListListItemInput = {
+  /** The specification of the cluster to be created when instantiating the environment. */
+  cluster?: InputMaybe<ClusterInput>;
   /** Options to customize container startup */
   containerStartupOptions?: InputMaybe<ContainerStartupOptionsInput>;
   /** For VNC based containers, hide the noVNC control bar when true */
   disableControls?: InputMaybe<Scalars['Boolean']['input']>;
   /**
    * The type of environment to be instantiated, among VirtualMachine,
-   * Container, CloudVM, LocalVM and Standalone.
+   * Container, CloudVM, LocalVM, Standalone and Cluster.
    */
   environmentType: EnvironmentType;
   /**
@@ -504,6 +521,7 @@ export type EnvironmentListListItemInput = {
 
 export enum EnvironmentType {
   CloudVm = 'CloudVM',
+  Cluster = 'Cluster',
   Container = 'Container',
   LocalVm = 'LocalVM',
   Standalone = 'Standalone',
@@ -4770,6 +4788,8 @@ export type WorkspacesListItemInput = {
   role: Role;
 };
 
+export type TemplateEnvironmentFieldsFragment = { __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null };
+
 export type WorkspaceImageFieldsFragment = { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null };
 
 export type ApplyInstanceMutationVariables = Exact<{
@@ -4800,7 +4820,7 @@ export type ApplyTemplateMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTemplateMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', description: string, name: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, environmentType: EnvironmentType, rewriteURL?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', id?: string | null } | null } | null };
+export type ApplyTemplateMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', description: string, name: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', id?: string | null } | null } | null };
 
 export type ApplyTemplateJsonPatchMutationVariables = Exact<{
   templateId: Scalars['String']['input'];
@@ -4810,7 +4830,7 @@ export type ApplyTemplateJsonPatchMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTemplateJsonPatchMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, mountMyDriveVolume: boolean, environmentType: EnvironmentType, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null } | null };
+export type ApplyTemplateJsonPatchMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null } | null };
 
 export type ApplyTenantMutationVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -4849,7 +4869,7 @@ export type CreateInstanceMutationVariables = Exact<{
 }>;
 
 
-export type CreateInstanceMutation = { __typename?: 'Mutation', createdInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, nodeSelector?: any | null, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null };
+export type CreateInstanceMutation = { __typename?: 'Mutation', createdInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, nodeSelector?: any | null, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null } | null } } | null } | null };
 
 export type CreateSharedVolumeMutationVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -4876,7 +4896,7 @@ export type CreateTemplateMutationVariables = Exact<{
 }>;
 
 
-export type CreateTemplateMutation = { __typename?: 'Mutation', createdTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, otherResources?: any | null, reservedCPUPercentage: number } } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
+export type CreateTemplateMutation = { __typename?: 'Mutation', createdTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
 
 export type CreateWorkspaceMutationVariables = Exact<{
   name: Scalars['String']['input'];
@@ -4978,14 +4998,14 @@ export type OwnedInstancesQueryVariables = Exact<{
 }>;
 
 
-export type OwnedInstancesQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null> } | null };
+export type OwnedInstancesQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null } | null } } | null } | null> } | null };
 
 export type InstancesLabelSelectorQueryVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type InstancesLabelSelectorQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null> } | null };
+export type InstancesLabelSelectorQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null } | null } } | null } | null> } | null };
 
 export type NodesLabelsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -5004,7 +5024,7 @@ export type WorkspaceTemplatesQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
+export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
 
 export type TenantQueryVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -5055,14 +5075,14 @@ export type UpdatedOwnedInstancesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedOwnedInstancesSubscription = { __typename?: 'Subscription', updateInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null } | null };
+export type UpdatedOwnedInstancesSubscription = { __typename?: 'Subscription', updateInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null } | null } } | null } | null } | null };
 
 export type UpdatedInstancesLabelSelectorSubscriptionVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type UpdatedInstancesLabelSelectorSubscription = { __typename?: 'Subscription', updateInstanceLabelSelector?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null } | null };
+export type UpdatedInstancesLabelSelectorSubscription = { __typename?: 'Subscription', updateInstanceLabelSelector?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null } | null } } | null } | null } | null };
 
 export type UpdatedWorkspaceSharedVolumesSubscriptionVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -5077,7 +5097,7 @@ export type UpdatedWorkspaceTemplatesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null } } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null } | null };
+export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, image: string, guiEnabled?: boolean | null, persistent?: boolean | null, mountMyDriveVolume: boolean, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, cluster?: { __typename?: 'Cluster', workersCount: number } | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null } | null };
 
 export type UpdatedTenantSubscriptionVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -5093,6 +5113,43 @@ export type UpdatedWorkspaceImagesSubscriptionVariables = Exact<{
 
 export type UpdatedWorkspaceImagesSubscription = { __typename?: 'Subscription', updatedImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate', updateType?: UpdateType | null, image?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null } | null };
 
+export const TemplateEnvironmentFieldsFragmentDoc = gql`
+    fragment TemplateEnvironmentFields on EnvironmentListListItem {
+  name
+  environmentType
+  image
+  cluster {
+    workersCount
+  }
+  guiEnabled
+  persistent
+  mountMyDriveVolume
+  disableControls
+  rewriteURL
+  storageClassName
+  containerStartupOptions {
+    sourceArchiveURL
+    contentPath
+    startupArgs
+    enforceWorkdir
+  }
+  resources {
+    cpu
+    disk
+    memory
+    reservedCPUPercentage
+    otherResources
+  }
+  sharedVolumeMounts {
+    sharedVolume {
+      name
+      namespace
+    }
+    mountPath
+    readOnly
+  }
+}
+    `;
 export const WorkspaceImageFieldsFragmentDoc = gql`
     fragment WorkspaceImageFields on ItPolitoCrownlabsV1alpha2InstanceSnapshot {
   metadata {
@@ -5250,27 +5307,7 @@ export const ApplyTemplateDocument = gql`
       name: prettyName
       description
       environmentList {
-        name
-        guiEnabled
-        persistent
-        image
-        environmentType
-        rewriteURL
-        resources {
-          cpu
-          disk
-          memory
-          reservedCPUPercentage
-          otherResources
-        }
-        sharedVolumeMounts {
-          sharedVolume {
-            namespace
-            name
-          }
-          mountPath
-          readOnly
-        }
+        ...TemplateEnvironmentFields
       }
     }
     metadata {
@@ -5278,7 +5315,7 @@ export const ApplyTemplateDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 export type ApplyTemplateMutationFn = Apollo.MutationFunction<ApplyTemplateMutation, ApplyTemplateMutationVariables>;
 
 /**
@@ -5320,36 +5357,7 @@ export const ApplyTemplateJsonPatchDocument = gql`
       prettyName
       description
       environmentList {
-        name
-        guiEnabled
-        persistent
-        image
-        disableControls
-        rewriteURL
-        storageClassName
-        mountMyDriveVolume
-        containerStartupOptions {
-          sourceArchiveURL
-          contentPath
-          startupArgs
-          enforceWorkdir
-        }
-        environmentType
-        resources {
-          cpu
-          disk
-          memory
-          reservedCPUPercentage
-          otherResources
-        }
-        sharedVolumeMounts {
-          sharedVolume {
-            namespace
-            name
-          }
-          mountPath
-          readOnly
-        }
+        ...TemplateEnvironmentFields
       }
     }
     metadata {
@@ -5357,7 +5365,7 @@ export const ApplyTemplateJsonPatchDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 export type ApplyTemplateJsonPatchMutationFn = Apollo.MutationFunction<ApplyTemplateJsonPatchMutation, ApplyTemplateJsonPatchMutationVariables>;
 
 /**
@@ -5579,11 +5587,14 @@ export const CreateInstanceDocument = gql`
             spec {
               prettyName
               description
+              allowPublicExposure
+              cleanup {
+                deleteAfterCreation
+                stopAfterInactivity
+                deleteAfterInactivity
+              }
               environmentList {
-                name
-                guiEnabled
-                persistent
-                environmentType
+                ...TemplateEnvironmentFields
               }
             }
           }
@@ -5592,7 +5603,7 @@ export const CreateInstanceDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 export type CreateInstanceMutationFn = Apollo.MutationFunction<CreateInstanceMutation, CreateInstanceMutationVariables>;
 
 /**
@@ -5690,16 +5701,7 @@ export const CreateTemplateDocument = gql`
       allowPublicExposure
       nodeSelector
       environmentList {
-        name
-        guiEnabled
-        persistent
-        resources {
-          cpu
-          disk
-          memory
-          otherResources
-          reservedCPUPercentage
-        }
+        ...TemplateEnvironmentFields
       }
     }
     metadata {
@@ -5708,7 +5710,7 @@ export const CreateTemplateDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 export type CreateTemplateMutationFn = Apollo.MutationFunction<CreateTemplateMutation, CreateTemplateMutationVariables>;
 
 /**
@@ -6294,16 +6296,7 @@ export const OwnedInstancesDocument = gql`
                   deleteAfterInactivity
                 }
                 environmentList {
-                  name
-                  guiEnabled
-                  persistent
-                  environmentType
-                  resources {
-                    cpu
-                    memory
-                    disk
-                    otherResources
-                  }
+                  ...TemplateEnvironmentFields
                 }
               }
             }
@@ -6313,7 +6306,7 @@ export const OwnedInstancesDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useOwnedInstancesQuery__
@@ -6418,10 +6411,7 @@ export const InstancesLabelSelectorDocument = gql`
                   deleteAfterInactivity
                 }
                 environmentList {
-                  name
-                  guiEnabled
-                  persistent
-                  environmentType
+                  ...TemplateEnvironmentFields
                 }
               }
             }
@@ -6431,7 +6421,7 @@ export const InstancesLabelSelectorDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useInstancesLabelSelectorQuery__
@@ -6585,36 +6575,7 @@ export const WorkspaceTemplatesDocument = gql`
         }
         nodeSelector
         environmentList {
-          name
-          environmentType
-          mountMyDriveVolume
-          image
-          guiEnabled
-          disableControls
-          rewriteURL
-          persistent
-          containerStartupOptions {
-            sourceArchiveURL
-            contentPath
-            startupArgs
-            enforceWorkdir
-          }
-          mountMyDriveVolume
-          resources {
-            cpu
-            disk
-            memory
-            reservedCPUPercentage
-            otherResources
-          }
-          sharedVolumeMounts {
-            sharedVolume {
-              name
-              namespace
-            }
-            mountPath
-            readOnly
-          }
+          ...TemplateEnvironmentFields
         }
         workspaceCrownlabsPolitoItWorkspaceRef {
           name
@@ -6627,7 +6588,7 @@ export const WorkspaceTemplatesDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useWorkspaceTemplatesQuery__
@@ -7101,16 +7062,7 @@ export const UpdatedOwnedInstancesDocument = gql`
                   deleteAfterInactivity
                 }
                 environmentList {
-                  name
-                  guiEnabled
-                  persistent
-                  environmentType
-                  resources {
-                    cpu
-                    memory
-                    disk
-                    otherResources
-                  }
+                  ...TemplateEnvironmentFields
                 }
               }
             }
@@ -7120,7 +7072,7 @@ export const UpdatedOwnedInstancesDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useUpdatedOwnedInstancesSubscription__
@@ -7217,10 +7169,7 @@ export const UpdatedInstancesLabelSelectorDocument = gql`
                   deleteAfterInactivity
                 }
                 environmentList {
-                  name
-                  guiEnabled
-                  persistent
-                  environmentType
+                  ...TemplateEnvironmentFields
                 }
               }
             }
@@ -7230,7 +7179,7 @@ export const UpdatedInstancesLabelSelectorDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useUpdatedInstancesLabelSelectorSubscription__
@@ -7311,17 +7260,14 @@ export const UpdatedWorkspaceTemplatesDocument = gql`
         prettyName
         description
         allowPublicExposure
+        nodeSelector
+        cleanup {
+          deleteAfterCreation
+          stopAfterInactivity
+          deleteAfterInactivity
+        }
         environmentList {
-          name
-          guiEnabled
-          persistent
-          resources {
-            cpu
-            disk
-            memory
-            reservedCPUPercentage
-            otherResources
-          }
+          ...TemplateEnvironmentFields
         }
         workspaceCrownlabsPolitoItWorkspaceRef {
           name
@@ -7334,7 +7280,7 @@ export const UpdatedWorkspaceTemplatesDocument = gql`
     }
   }
 }
-    `;
+    ${TemplateEnvironmentFieldsFragmentDoc}`;
 
 /**
  * __useUpdatedWorkspaceTemplatesSubscription__

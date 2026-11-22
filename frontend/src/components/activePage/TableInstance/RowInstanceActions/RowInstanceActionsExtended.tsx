@@ -10,12 +10,18 @@ import {
   EnvironmentType,
   InstanceStatusPhase,
 } from '../../../../generated-types';
+import {
+  hasClusterEnvironment,
+  supportsEnvironmentSSH,
+} from '../../../../utils/cluster';
 const { Text } = Typography;
 
 const getSSHTooltipText = (
   isInstanceReady: boolean,
-  environmentType: EnvironmentType,
+  environmentType?: EnvironmentType | null,
 ) => {
+  if (environmentType === EnvironmentType.Cluster)
+    return 'Cluster connection credentials are not available through the dashboard yet.';
   if (environmentType === EnvironmentType.Standalone)
     return 'Standalone applications do not support SSH connection (yet!)';
   if (environmentType === EnvironmentType.Container)
@@ -48,10 +54,18 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
     environments,
   } = instance;
 
-  const sshDisabled =
-    status !== InstanceStatusPhase.Ready ||
-    environmentType === EnvironmentType.Container ||
-    environmentType === EnvironmentType.Standalone;
+  const hasCluster =
+    environmentType === EnvironmentType.Cluster ||
+    hasClusterEnvironment(environments ?? []);
+  const sshEnvironments = hasCluster
+    ? environments?.filter(supportsEnvironmentSSH)
+    : undefined;
+  const sshEnvironmentType =
+    sshEnvironments?.[0]?.environmentType ?? environmentType;
+  const sshDisabled = hasCluster
+    ? !sshEnvironments?.some(env => env.phase === InstanceStatusPhase.Ready)
+    : status !== InstanceStatusPhase.Ready ||
+      !supportsEnvironmentSSH({ environmentType });
 
   // Disable Public Exposure if instance is not ready
   const publicExposureDisabled = status !== InstanceStatusPhase.Ready;
@@ -123,8 +137,8 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
         <span className="hidden xl:inline-flex items-center">
           <Tooltip
             title={getSSHTooltipText(
-              status === InstanceStatusPhase.Ready,
-              environmentType!,
+              hasCluster ? !sshDisabled : status === InstanceStatusPhase.Ready,
+              sshEnvironmentType,
             )}
           >
             <span className={sshDisabled ? 'cursor-not-allowed' : ''}>
