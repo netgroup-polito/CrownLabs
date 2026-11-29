@@ -58,7 +58,7 @@ For each instance, it determines whether it should be monitored or not.
 Once it realizes that the instance should be monitored, the controller adds several annotations to it.
 These include the `crownlabs.polito.it/number-alerts-sent`, which tracks the number of notifications sent to inform the tenant that the instance has been idle for some time and will soon be stopped or deleted.
 This number ranges from zero up to a maximum limit defined by `inactiveTerminationMaxNumberOfAlerts`, a custom parameter defined via Helm chart.
-This value could be overwritten by the `crownlabs.polito.it/custom-number-alerts` annotation in the associated Template resource. Another annotation is the `crownlabs.polito.it/last-activity`, which records the last time the user accessed the instance either via the frontend through the Ingress or via SSH (info available through the SSH bastion tracker).
+This value could be overwritten by the `crownlabs.polito.it/custom-number-alerts` annotation in the associated Template resource. Another annotation is the `crownlabs.polito.it/last-activity`, which records the last time the user accessed the instance via SSH or WebSSH.
 When a new email notification is triggered, the controller adds the `crownlabs.polito.it/last-notification-timestamp` to the instance, recording the timestamp of the last sent notification (if the feature is enabled). This annotation is used to determine whether the required interval has elapsed since the previous notification, thereby allowing a new alert to be sent if necessary.
 The Helm Chart introduces the `inactiveTerminationNotificationInterval` parameter, which defines the minimum time interval between two consecutive email notifications.
 If the interval has passed, a new email is sent; otherwise, the notification is skipped.
@@ -80,8 +80,8 @@ The controller focuses on one point: understanding if the **Instance** is being 
 An Instance can be accessed by the Crownlabs Frontend or via SSH.
 The controller uses **Prometheus** to do this check:
 
-- It uses Nginx metrics to verify the last access to the Frontend
 - It uses a custom metric (called **bastion_ssh_connections**) to monitor the SSH accesses. Read [here](../../README.md#bastion-ssh-tracker) for more info on how SSH connections are monitored.
+- It uses a custom metric to monitor WebSSH accesses.
 
 Note: a single query on Prometheus cannot return more than **11000 data points**. The `queryStep` Helm parameter controls the resolution of the Prometheus range query used to detect the latest access. Activity refreshes use `maxLastActivityRequeueTime` as their lookback window, so with the default `30s` step and a `6h` lookback the query returns about 720 points per series, well below the Prometheus limit.
 
@@ -175,10 +175,8 @@ Main automation parameters:
 Main monitoring parameters:
 
 - **prometheusURL**: URL of the Prometheus service in the cluster.
-- **queryNginxAvailable**: query to verify if the external ingress is available and is correctly collecting metrics.
 - **queryBastionSSHAvailable**: query to verify if the custom SSH bastion tracker is available and is correctly collecting metrics.
 - **queryWebSSHAvailable**: query to verify if the WebSSH (SSH through a new browser terminal) metrics are available.
-- **queryNginxData**: query to retrieve info about an Instance access through frontend.
 - **queryBastionSSHData**: query to retrieve info about an Instance access through SSH.
 - **queryWebSSHData**: query to retrieve info about an Instance access through WebSSH.
 - **queryStep**: step to use in the Prometheus range query to retrieve activity data. The default is `30s`; with the default `maxLastActivityRequeueTime` of `6h`, this stays well below the 11000 samples per query limit.

@@ -213,27 +213,13 @@ var _ = Describe("Exposition helpers", func() {
 					Expect(err).ToNot(HaveOccurred())
 
 					Expect(reconciler.Client.Get(ctx, serviceName, &corev1.Service{})).To(Succeed())
-					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-					Expect(instance.Status.Environments[index].IP).To(Equal(clusterIP))
-				})
-
-				DescribeTable("should skip creating the HTTPRoute for GUI-less VMs and mark ExpositionAccepted false",
-					func(envType clv1alpha2.EnvironmentType) {
-						environment.EnvironmentType = envType
-						environment.GuiEnabled = false
-						ctx, _ = clctx.EnvironmentInto(ctx, &environment)
-
-						err := reconciler.EnforceInstanceExposition(ctx)
-						Expect(err).ToNot(HaveOccurred())
-
-						Expect(reconciler.Client.Get(ctx, serviceName, &corev1.Service{})).To(Succeed())
-						Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(HaveOccurred())
-						Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
-					},
-					Entry("ClassVM", clv1alpha2.ClassVM),
-					Entry("ClassCloudVM", clv1alpha2.ClassCloudVM),
-					Entry("ClassLocalVM", clv1alpha2.ClassLocalVM),
-				)
+					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(HaveOccurred())
+					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
+				},
+				Entry("ClassVM", clv1alpha2.ClassVM),
+				Entry("ClassCloudVM", clv1alpha2.ClassCloudVM),
+				Entry("ClassLocalVM", clv1alpha2.ClassLocalVM),
+			)
 
 				It("should leave the HTTPRoute present and mark ExpositionAccepted false if it is not yet accepted", func() {
 					httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
@@ -255,33 +241,6 @@ var _ = Describe("Exposition helpers", func() {
 					Expect(err).ToNot(HaveOccurred())
 
 					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeTrue())
-				})
-
-				It("should leave any Ingress if present if the HTTPRoute is not yet accepted", func() {
-					ingress := netv1.Ingress{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-					httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-					reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects(&ingress, &httpRoute).Build(), serviceClusterIP: clusterIP}
-
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-					Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(Succeed())
-					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
-				})
-
-				It("should remove an Ingress if present if the HTTPRoute is accepted", func() {
-					ingress := netv1.Ingress{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-					httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-					httpRoute.Status.Parents = []gatewayv1.RouteParentStatus{{ControllerName: "gateway.networking.k8s.io/gateway-controller", ParentRef: gatewayv1.ParentReference{Name: "fake-gw", Namespace: ptr.To(gatewayv1.Namespace("fake-gw-ns"))}, Conditions: []metav1.Condition{{Type: string(gatewayv1.RouteConditionAccepted), Status: metav1.ConditionTrue}}}}
-					reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects(&ingress, &httpRoute).Build(), serviceClusterIP: clusterIP}
-
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-					Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(HaveOccurred())
 					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeTrue())
 				})
 
@@ -354,98 +313,6 @@ var _ = Describe("Exposition helpers", func() {
 					Expect(resultRoute.Spec.Rules).To(Equal(customRules))
 				})
 			})
-		})
-
-		Describe("Ingress creation", func() {
-			Context("Gateway API mode disabled", func() {
-				BeforeEach(func() { reconciler.ExpositionConfig.GatewayAPIMode = false })
-
-				It("should return without creating resources when the environment index is out of range", func() {
-					index = 10
-					ctx = clctx.EnvironmentIndexInto(ctx, index)
-
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, serviceName, &corev1.Service{})).To(HaveOccurred())
-					Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(HaveOccurred())
-				})
-
-				It("should not create the Ingress when no Service is available", func() {
-					reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects().Build(), serviceClusterIP: ""}
-
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(HaveOccurred())
-				})
-
-				It("should create the Ingress for VMs with a GUI", func() {
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(Succeed())
-					Expect(reconciler.Client.Get(ctx, serviceName, &corev1.Service{})).To(Succeed())
-					Expect(instance.Status.Environments[index].IP).To(Equal(clusterIP))
-					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeTrue())
-				})
-
-				DescribeTable("should skip creating the Ingress for GUI-less VMs and mark ExpositionAccepted false",
-					func(envType clv1alpha2.EnvironmentType) {
-						environment.EnvironmentType = envType
-						environment.GuiEnabled = false
-						ctx, _ = clctx.EnvironmentInto(ctx, &environment)
-
-						err := reconciler.EnforceInstanceExposition(ctx)
-						Expect(err).ToNot(HaveOccurred())
-
-						Expect(reconciler.Client.Get(ctx, serviceName, &corev1.Service{})).To(Succeed())
-						Expect(reconciler.Client.Get(ctx, ingressName, &netv1.Ingress{})).To(HaveOccurred())
-						Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
-					},
-					Entry("ClassVM", clv1alpha2.ClassVM),
-					Entry("ClassCloudVM", clv1alpha2.ClassCloudVM),
-					Entry("ClassLocalVM", clv1alpha2.ClassLocalVM),
-				)
-
-				It("should delete the HTTPRoute if present and create the Ingress", func() {
-					httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-					reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects(&httpRoute).Build(), serviceClusterIP: clusterIP}
-
-					err := reconciler.EnforceInstanceExposition(ctx)
-					Expect(err).ToNot(HaveOccurred())
-
-					Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(HaveOccurred())
-					Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
-				},
-				Entry("ClassVM", clv1alpha2.ClassVM),
-				Entry("ClassCloudVM", clv1alpha2.ClassCloudVM),
-				Entry("ClassLocalVM", clv1alpha2.ClassLocalVM),
-			)
-
-			It("should leave the HTTPRoute present and mark ExpositionAccepted false if it is not yet accepted", func() {
-				httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-				reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects(&httpRoute).Build(), serviceClusterIP: clusterIP}
-
-				err := reconciler.EnforceInstanceExposition(ctx)
-				Expect(err).ToNot(HaveOccurred())
-
-				Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-				Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeFalse())
-			})
-
-			It("should set ExpositionAccepted to true if the HTTPRoute is accepted", func() {
-				httpRoute := gatewayv1.HTTPRoute{ObjectMeta: forge.ObjectMetaWithSuffix(&instance, environment.Name)}
-				httpRoute.Status.Parents = []gatewayv1.RouteParentStatus{{ControllerName: "gateway.networking.k8s.io/gateway-controller", ParentRef: gatewayv1.ParentReference{Name: "fake-gw", Namespace: ptr.To(gatewayv1.Namespace("fake-gw-ns"))}, Conditions: []metav1.Condition{{Type: string(gatewayv1.RouteConditionAccepted), Status: metav1.ConditionTrue}}}}
-				reconciler.Client = FakeClientWrapped{Client: clientBuilder.WithObjects(&httpRoute).Build(), serviceClusterIP: clusterIP}
-
-				err := reconciler.EnforceInstanceExposition(ctx)
-				Expect(err).ToNot(HaveOccurred())
-
-				Expect(reconciler.Client.Get(ctx, httpRouteName, &gatewayv1.HTTPRoute{})).To(Succeed())
-				Expect(instance.Status.Environments[index].ExpositionAccepted).To(BeTrue())
-			})
-		})
 	})
 
 	When("instance is not running", func() {

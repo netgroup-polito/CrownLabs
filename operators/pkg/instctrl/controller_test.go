@@ -61,7 +61,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 
 	const (
 		host                  = "fakesite.com"
-		IngressInstancePrefix = "/instance"
+		InstanceURLPrefix     = "/instance"
 	)
 
 	RunReconciler := func() error {
@@ -195,7 +195,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 		It("Should correctly reconcile the instance", func() {
 			Expect(RunReconciler()).To(Succeed())
 
-			expectedURL := fmt.Sprintf("https://%v%v/%v/", host, IngressInstancePrefix, instance.UID)
+			expectedURL := fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)
 			Expect(instance.Status.URL).To(Equal(expectedURL))
 
 			Expect(instance.Status.Environments).ToNot(BeEmpty())
@@ -259,7 +259,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 			})
 
 			By("Asserting the root url is empty", func() {
-				expectedURL := fmt.Sprintf("https://%v%v/%v/", host, IngressInstancePrefix, instance.UID)
+				expectedURL := fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)
 				Expect(instance.Status.URL).To(Equal(expectedURL))
 			})
 		})
@@ -374,7 +374,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 					})
 
 					By("Asserting the root url was correctly assigned if the vm has gui enabled", func() {
-						expectedURL := fmt.Sprintf("https://%v%v/%v/", host, IngressInstancePrefix, instance.UID)
+						expectedURL := fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)
 						Expect(instance.Status.URL).To(Equal(expectedURL))
 					})
 
@@ -873,7 +873,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 			// Run reconciler for the first time
 			Expect(RunReconciler()).To(Succeed())
 
-			// Verify Service is created, HTTPRoute is created, and Ingress is NOT created
+			// Verify the Service and HTTPRoute are created.
 			var svc corev1.Service
 			var route gatewayv1.HTTPRoute
 			for _, env := range template.Spec.EnvironmentList {
