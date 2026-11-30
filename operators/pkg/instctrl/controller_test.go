@@ -60,8 +60,8 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 	)
 
 	const (
-		host                  = "fakesite.com"
-		InstanceURLPrefix     = "/instance"
+		host              = "fakesite.com"
+		InstanceURLPrefix = "/instance"
 	)
 
 	RunReconciler := func() error {
