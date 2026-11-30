@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
 
@@ -219,6 +220,28 @@ func KueueLocalQueue(workspace *clv1alpha1.Workspace, namespace string) *unstruc
 		"clusterQueue": CrownJobQueueName(workspace.Name),
 	}
 	return queue
+}
+
+// WorkspaceQueueReadyStatus forges what the queue controller applies to the status subresource of the given Workspace
+// (server-side apply): an unstructured object with only apiVersion, kind, metadata.name and status.conditions, which
+// holds the given condition (QueueReady), or is empty if it is nil, so that the apply removes the condition that the
+// field manager set. The empty list is sent, not an empty status: when the condition is the only field of the status,
+// removing every field leaves status null, which the CRD refuses (status must be an object). The typed Workspace is
+// not used: its fields without omitempty (e.g., the struct status.namespace) would be applied too, and would fight the
+// workspace controller, which writes them.
+func WorkspaceQueueReadyStatus(workspace string, condition *metav1.Condition) (*unstructured.Unstructured, error) {
+	conditions := []interface{}{}
+	if condition != nil {
+		entry, err := runtime.DefaultUnstructuredConverter.ToUnstructured(condition)
+		if err != nil {
+			return nil, fmt.Errorf("failed converting the condition %s: %w", condition.Type, err)
+		}
+		conditions = append(conditions, entry)
+	}
+	obj := &unstructured.Unstructured{Object: map[string]interface{}{"status": map[string]interface{}{"conditions": conditions}}}
+	obj.SetGroupVersionKind(clv1alpha1.GroupVersion.WithKind("Workspace"))
+	obj.SetName(workspace)
+	return obj, nil
 }
 
 // kueueObject forges an unstructured Kueue object of the given kind, with the managed-by label.

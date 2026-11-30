@@ -816,7 +816,7 @@ kubectl get datavolume,pvc ubuntu-lab-snapshot -n crownlabs-public-snapshots
 The CrownJob controllers run each `CrownJob` (see the [Job API](#job-api)) as a batch Job queued by [Kueue](https://kueue.sigs.k8s.io/). They run in the main `operator` process, and are disabled by default:
 
 - `crownjob` ([reconciler.go](pkg/controller/crownjob/reconciler.go)) checks a new CrownJob, creates its Job and keeps its `status` up to date;
-- `crownjob-queue` ([queue.go](pkg/controller/crownjob/queue.go)) turns the `jobOptions` of each Workspace into the Kueue ClusterQueue `crownlabs-<workspace>` and the Kueue WorkloadPriorityClass `workspace-<workspace>`;
+- `crownjob-queue` ([queue.go](pkg/controller/crownjob/queue.go)) turns the `jobOptions` of each Workspace into the Kueue ClusterQueue `crownlabs-<workspace>` and the Kueue WorkloadPriorityClass `workspace-<workspace>`, and reports them in the condition `QueueReady` of the Workspace;
 - `crownjob-instance` ([instance.go](pkg/controller/crownjob/instance.go)) keeps an Instance while its jobs run.
 
 The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objects in [kueue.go](pkg/forge/kueue.go) as unstructured objects: the operator has no Go dependency on Kueue.
@@ -866,6 +866,21 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 - There is no preemption: a running job is never stopped for a job with a higher priority.
 - The class orders the jobs in the queues of Kueue only: the pods of the jobs keep their scheduling priority.
 
+### The condition QueueReady
+
+`crownjob-queue` reports the job queue of each Workspace with `jobOptions` in its `status.conditions`, as the condition `QueueReady`, also shown in the `Queue Ready` column of `kubectl get workspaces`:
+
+| `status` | `reason` | when |
+| --- | --- | --- |
+| `True` | `QueueCreated` | The priority class and the ClusterQueue of the Workspace were applied. |
+| `False` | `NameTooLong` | The name of the Workspace is too long for the label values of its Jobs, which name its job queue and its priority class: both are applied, but every CrownJob is refused (`CannotStart`). This reason takes precedence over `ApplyFailed`. |
+| `False` | `ApplyFailed` | The priority class or the ClusterQueue could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
+
+- The condition is removed with `jobOptions`.
+- It is written only when it changes: `lastTransitionTime` changes only with `status`, and `observedGeneration` is the generation of the Workspace.
+- It is written with server-side apply on the status subresource, with the field manager `crownlabs-crownjob`, and the object applied holds only this condition. The workspace controller writes the rest of the status with an update, which keeps the condition.
+- The check that the `requests` of all the job queues fit in the job capacity, with its reasons, is left to the follow-up pull request on queue policies.
+
 ### Requirements and configuration
 
 The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default): the log helpers have no queue name. With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass and Workload kinds.
@@ -896,7 +911,7 @@ Finished Jobs and helpers are deleted after `--crownjob-finished-job-ttl`, with 
 
 ### Access control
 
-- The operator ClusterRole has a CrownJob section, rendered only with `features.crownJob: true`: the Jobs (including `delete`), the pods (`list`; `get` and `pods/log` are needed to create the Role of the log helpers), the events, the Deployments (read, and watched: `list` and `watch`) and disks (read), the ServiceAccount, Role and RoleBinding of the log helpers, and the Kueue objects (the ClusterQueues and the WorkloadPriorityClasses are created, patched, watched and deleted; the LocalQueues are created and patched). Its `crownjobs` rule is always rendered, since the operator binds `crownlabs-manage-instances`.
+- The operator ClusterRole has a CrownJob section, rendered only with `features.crownJob: true`: the Jobs (including `delete`), the pods (`list`; `get` and `pods/log` are needed to create the Role of the log helpers), the events, the Deployments (read, and watched: `list` and `watch`) and disks (read), the ServiceAccount, Role and RoleBinding of the log helpers, and the Kueue objects (the ClusterQueues and the WorkloadPriorityClasses are created, patched, watched and deleted; the LocalQueues are created and patched). Its `crownjobs` rule is always rendered, since the operator binds `crownlabs-manage-instances`. The condition `QueueReady` is written through `workspaces/status` (`patch`), which the Workspace rule of the ClusterRole already grants.
 - `crownlabs-manage-instances` lets tenants `get`, `list`, `watch`, `create`, `delete` and `deletecollection` CrownJobs; neither `update` nor `patch` (the `spec` is immutable), nor the `status`. Workspace managers get it in every namespace, as for instances. `crownlabs-view-instances` reads CrownJobs and their status.
 
 ### Operational notes
