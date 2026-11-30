@@ -15,7 +15,11 @@ import {
   Phase2,
   useDeleteInstanceMutation,
 } from '../../../../generated-types';
-import { type Instance, WorkspaceRole } from '../../../../utils';
+import {
+  type Instance,
+  WorkspaceRole,
+  instanceUidFromUrl,
+} from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
 import { BASE_URL } from '../../../../env';
@@ -97,7 +101,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     status !== Phase2.Ready ||
     (environmentType === EnvironmentType.Container && !gui);
   // The instance UID, the last segment of its URL (https://<host>/instance/<uid>/).
-  const instanceUid = url?.match(/\/instance\/([^/]+)\/?$/)?.[1];
+  const instanceUid = instanceUidFromUrl(url);
   const font22px = { fontSize: '22px' };
 
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);

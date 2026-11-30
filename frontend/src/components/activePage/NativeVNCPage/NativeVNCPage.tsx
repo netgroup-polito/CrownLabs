@@ -9,6 +9,9 @@ import {
 import { useParams } from 'react-router-dom';
 import { VncScreen, type VncScreenHandle } from 'react-vnc';
 import { AuthContext } from '../../../contexts/AuthContext';
+import { OwnedInstancesContext } from '../../../contexts/OwnedInstancesContext';
+import { instanceUidFromUrl } from '../../../utils';
+import { useInstanceTabTitle } from '../../../utils/useInstanceTabTitle';
 import './NativeVNCPage.css';
 import { Button } from 'antd';
 
@@ -21,6 +24,14 @@ const ENV_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const NativeVNCPage: FC = () => {
   const { instanceId = '', environment = '' } = useParams();
   const { token } = useContext(AuthContext);
+
+  // Only the user's own instances are known here: for any other, the tab keeps the
+  // default title.
+  const { instances } = useContext(OwnedInstancesContext);
+  const instance = instances.find(
+    i => instanceUidFromUrl(i.url) === instanceId,
+  );
+  useInstanceTabTitle(instance, environment);
 
   // The link picks only the instance and its environment. The host is always the page's
   // own, so the token sent with the connection never leaves CrownLabs.

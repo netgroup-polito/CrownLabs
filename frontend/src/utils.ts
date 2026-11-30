@@ -277,6 +277,9 @@ export function formatRelativeDate(value?: string, now = new Date()): string {
   } ago`;
 }
 
+export const instanceUidFromUrl = (url?: string | null) =>
+  url?.match(/\/instance\/([^/]+)\/?$/)?.[1];
+
 export type WorkspaceEntry = { role: Role; name: string };
 
 export type UserAccountPage = {
