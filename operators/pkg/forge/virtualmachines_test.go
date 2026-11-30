@@ -466,12 +466,16 @@ var _ = Describe("VirtualMachines and VirtualMachineInstances forging", func() {
 				}))
 
 			},
-			Entry("When the environment has the GUI enabled", VMReadinessProbeCase{
-				Environment: clv1alpha2.Environment{GuiEnabled: true},
+			Entry("When the environment has the Web GUI", VMReadinessProbeCase{
+				Environment: clv1alpha2.Environment{GuiMode: clv1alpha2.GuiModeWeb},
 				Port:        forge.GUIPortNumber,
 			}),
-			Entry("When the environment has not the GUI enabled", VMReadinessProbeCase{
-				Environment: clv1alpha2.Environment{GuiEnabled: false},
+			Entry("When the environment has no graphical desktop", VMReadinessProbeCase{
+				Environment: clv1alpha2.Environment{},
+				Port:        forge.SSHPortNumber,
+			}),
+			Entry("When the environment has only the deprecated guiEnabled", VMReadinessProbeCase{
+				Environment: clv1alpha2.Environment{GuiEnabled: true},
 				Port:        forge.SSHPortNumber,
 			}),
 		)

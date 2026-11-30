@@ -132,12 +132,12 @@ type Environment struct {
 
 	// Whether the environment is characterized by a graphical desktop or not.
 	//
-	// Deprecated: use guiMode, which takes precedence when set.
+	// Deprecated: ignored, use guiMode. Kept in the schema until the existing templates are migrated.
 	GuiEnabled bool `json:"guiEnabled,omitempty"`
 
 	// How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
 	// VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
-	// When unset, guiEnabled decides: true means Web, false means no graphical desktop.
+	// When unset, the environment has no graphical desktop.
 	// +optional
 	GuiMode GuiMode `json:"guiMode,omitempty"`
 
@@ -243,7 +243,7 @@ type SharedVolumeMountInfo struct {
 // +kubebuilder:printcolumn:name="Pretty Name",type=string,JSONPath=`.spec.prettyName`
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.environmentList[0].image`,priority=10
 // +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.environmentList[0].environmentType`,priority=10
-// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0].guiEnabled`,priority=10
+// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0].guiMode`,priority=10
 // +kubebuilder:printcolumn:name="Persistent",type=string,JSONPath=`.spec.environmentList[0].persistent`,priority=10
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 

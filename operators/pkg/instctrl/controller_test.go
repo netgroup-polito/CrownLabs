@@ -84,7 +84,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				Image:           "some-image:v0",
 				EnvironmentType: clv1alpha2.ClassStandalone,
 				Persistent:      false,
-				GuiEnabled:      true,
+				GuiMode:         clv1alpha2.GuiModeWeb,
 				Resources: clv1alpha2.EnvironmentResources{
 					ResourceSpec: apicommon.ResourceSpec{
 						CPU:    1,
@@ -99,7 +99,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				Image:           "some-image-dev:v1",
 				EnvironmentType: clv1alpha2.ClassStandalone,
 				Persistent:      true,
-				GuiEnabled:      true,
+				GuiMode:         clv1alpha2.GuiModeWeb,
 				Resources: clv1alpha2.EnvironmentResources{
 					ResourceSpec: apicommon.ResourceSpec{
 						CPU:    1,
@@ -456,8 +456,6 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 			})
 		})
 
-		// GUI-less VMs are not covered here: guiEnabled defaults to true and is omitted when false,
-		// so a template created through the typed client always ends up with a graphical desktop.
 		When("the graphical desktop is configured", func() {
 			GuiModeBody := func(name string, guiMode clv1alpha2.GuiMode) {
 				BeforeEach(func() {
@@ -478,7 +476,23 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 
 			Context("through guiMode Native", func() { GuiModeBody("test-vm-gui-native", clv1alpha2.GuiModeNative) })
 			Context("through guiMode Web", func() { GuiModeBody("test-vm-gui-web", clv1alpha2.GuiModeWeb) })
-			Context("through the deprecated guiEnabled", func() { GuiModeBody("test-vm-gui-enabled", "") })
+		})
+
+		When("the environment has no guiMode", func() {
+			BeforeEach(func() {
+				testName = "test-vm-no-gui"
+				for i := range environmentList {
+					environmentList[i].EnvironmentType = clv1alpha2.ClassVM
+					environmentList[i].Persistent = false
+					environmentList[i].GuiMode = ""
+				}
+				runInstance = true
+			})
+
+			It("Should not set the instance URL", func() {
+				Expect(RunReconciler()).To(Succeed())
+				Expect(instance.Status.URL).To(BeEmpty())
+			})
 		})
 	})
 
@@ -652,7 +666,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 						Image:           "some-image:v0",
 						EnvironmentType: clv1alpha2.ClassContainer,
 						Persistent:      false,
-						GuiEnabled:      true,
+						GuiMode:         clv1alpha2.GuiModeWeb,
 						Resources: clv1alpha2.EnvironmentResources{
 							ResourceSpec: apicommon.ResourceSpec{
 								CPU:    1,
@@ -832,7 +846,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 						Image:           "some-image:v0",
 						EnvironmentType: clv1alpha2.ClassStandalone,
 						Persistent:      false,
-						GuiEnabled:      true,
+						GuiMode:         clv1alpha2.GuiModeWeb,
 						Resources: clv1alpha2.EnvironmentResources{
 							ResourceSpec: apicommon.ResourceSpec{
 								CPU:    1,

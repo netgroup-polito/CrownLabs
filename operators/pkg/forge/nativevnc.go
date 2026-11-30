@@ -20,26 +20,12 @@ import (
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 )
 
-// EnvironmentGuiMode returns how the graphical desktop of the environment is reached, or ""
-// when it has none. When guiMode is unset, the deprecated guiEnabled flag decides: true means
-// Web, false means no graphical desktop.
-func EnvironmentGuiMode(environment *clv1alpha2.Environment) clv1alpha2.GuiMode {
-	switch {
-	case environment.GuiMode != "":
-		return environment.GuiMode
-	case environment.GuiEnabled: //nolint:staticcheck // SA1019: guiEnabled is honored only here, for templates that predate guiMode.
-		return clv1alpha2.GuiModeWeb
-	default:
-		return ""
-	}
-}
-
 // NativeVNCEnabled returns whether the environment is a VM whose graphical desktop is served
 // by QEMU's VNC server.
 func NativeVNCEnabled(environment *clv1alpha2.Environment) bool {
 	switch environment.EnvironmentType {
 	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
-		return EnvironmentGuiMode(environment) == clv1alpha2.GuiModeNative
+		return environment.GuiMode == clv1alpha2.GuiModeNative
 	default:
 		return false
 	}

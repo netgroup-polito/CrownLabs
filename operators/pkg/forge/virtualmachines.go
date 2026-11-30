@@ -269,7 +269,7 @@ func VirtualMachineReadinessProbe(environment *clv1alpha2.Environment) *virtv1.P
 	}
 
 	port := SSHPortNumber
-	if EnvironmentGuiMode(environment) == clv1alpha2.GuiModeWeb {
+	if environment.GuiMode == clv1alpha2.GuiModeWeb {
 		port = GUIPortNumber
 	}
 

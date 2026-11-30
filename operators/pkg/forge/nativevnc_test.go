@@ -78,19 +78,6 @@ var _ = Describe("Native VNC forging", func() {
 		})
 	})
 
-	Describe("The forge.EnvironmentGuiMode function", func() {
-		DescribeTable("Returns how the graphical desktop is reached",
-			func(environment clv1alpha2.Environment, expected clv1alpha2.GuiMode) {
-				Expect(forge.EnvironmentGuiMode(&environment)).To(Equal(expected))
-			},
-			Entry("guiMode takes precedence over guiEnabled",
-				clv1alpha2.Environment{GuiMode: clv1alpha2.GuiModeNative, GuiEnabled: true}, clv1alpha2.GuiModeNative),
-			Entry("guiMode Web", clv1alpha2.Environment{GuiMode: clv1alpha2.GuiModeWeb}, clv1alpha2.GuiModeWeb),
-			Entry("unset guiMode, guiEnabled true", clv1alpha2.Environment{GuiEnabled: true}, clv1alpha2.GuiModeWeb),
-			Entry("unset guiMode, guiEnabled false", clv1alpha2.Environment{}, clv1alpha2.GuiMode("")),
-		)
-	})
-
 	Describe("The forge.NativeVNCEnabled function", func() {
 		DescribeTable("Tells whether QEMU's VNC server serves the desktop",
 			func(envType clv1alpha2.EnvironmentType, mode clv1alpha2.GuiMode, expected bool) {

@@ -53,7 +53,7 @@ func ServiceSpec(instance *clv1alpha2.Instance, environment *clv1alpha2.Environm
 	switch {
 	case NativeVNCEnabled(environment):
 		ports = append(ports, serviceSpecTCPPort(GUIPortName, NativeVNCPortNumber))
-	case EnvironmentGuiMode(environment) == clv1alpha2.GuiModeWeb:
+	case environment.GuiMode == clv1alpha2.GuiModeWeb:
 		ports = append(ports, serviceSpecTCPPort(GUIPortName, GUIPortNumber))
 	}
 

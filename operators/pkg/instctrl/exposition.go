@@ -64,7 +64,7 @@ func (r *InstanceReconciler) enforceHTTPRoutePresence(ctx context.Context) error
 	}
 
 	// No need to create HTTPRoute resources in case of gui-less VMs.
-	if (environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM) && forge.EnvironmentGuiMode(environment) == "" {
+	if (environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM) && environment.GuiMode == "" {
 		return nil
 	}
 
@@ -137,7 +137,7 @@ func (r *InstanceReconciler) enforceIngressPresence(ctx context.Context) error {
 	}
 
 	// No need to create ingress resources in case of gui-less VMs
-	if (environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM) && forge.EnvironmentGuiMode(environment) == "" {
+	if (environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM) && environment.GuiMode == "" {
 		return nil
 	}
 
