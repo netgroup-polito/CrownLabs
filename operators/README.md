@@ -479,7 +479,7 @@ To increase the resources available to a Tenant in their personal workspace, you
 ### Workspace notifications
 With `--enable-workspace-notifications`, the operator emails a tenant when it becomes a `user` or `manager` of a workspace, and when it is removed from it, using the `tenant_workspace_added_notification.yaml` and `tenant_workspace_removed_notification.yaml` [crownmail](pkg/utils/mail/README.md) templates.
 Candidates are not notified until their request is approved (nor if it is rejected), and base workspaces (`--base-workspaces`) are never notified.
-Tenants are notified only once they have verified their email address in Keycloak (whatever `--wait-user-verification`), and then about all their current workspaces. Without Keycloak, tenants are notified anyway.
+Tenants are notified only once they have verified their email address in Keycloak (whatever `--wait-user-verification`), and then about all their current workspaces. Keycloak does not tell the operator about the verification: it is noticed at the next reconcile of the tenant, usually triggered by its first login to the frontend (which sets `spec.lastLogin`), otherwise by the periodic requeue (`--reschedule-min`/`--reschedule-max`, 1 to 7 days by default). Without Keycloak, tenants are notified anyway.
 Deleting a workspace removes all its tenants, so each of them receives a removal email.
 
 Each workspace the tenant has been notified about has its own annotation on the Tenant, `notified-workspace.crownlabs.polito.it/<workspace>`, whose value is the time the addition was recorded (RFC 3339, e.g., `2026-11-18T10:30:00Z`):
