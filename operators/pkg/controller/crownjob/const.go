@@ -50,6 +50,18 @@ const (
 	ReasonLogsNotSaved = "LogsNotSaved"
 )
 
+// The reasons of the condition QueueReady of a Workspace (clv1alpha1.WorkspaceConditionQueueReady), set by the queue
+// controller. The reasons of the check of the guarantees of the job queues come with the queue policies.
+const (
+	// QueueReasonQueueCreated -> True: the WorkloadPriorityClass and the ClusterQueue of the Workspace were applied.
+	QueueReasonQueueCreated = "QueueCreated"
+	// QueueReasonNameTooLong -> False: the name of the Workspace is too long for the label values of its Jobs, which
+	// name its job queue and its priority class; both are applied, but no job can use them.
+	QueueReasonNameTooLong = "NameTooLong"
+	// QueueReasonApplyFailed -> False: the WorkloadPriorityClass or the ClusterQueue of the Workspace could not be applied.
+	QueueReasonApplyFailed = "ApplyFailed"
+)
+
 // The messages of the status of a CrownJob: plain sentences, for a student.
 const (
 	msgInQueue          = "Your job is waiting in the queue of workspace %s."
@@ -79,6 +91,12 @@ const (
 	msgJobInvalid       = "The job could not be created: %s."
 )
 
+// The messages of the condition QueueReady of a Workspace, for its managers.
+const (
+	msgQueueCreated     = "The job queue (ClusterQueue %s) and the job priority class (WorkloadPriorityClass %s) of the workspace were applied."
+	msgQueueApplyFailed = "The %s %s could not be applied: %s."
+)
+
 const (
 	// requeueWaiting -> how often a job that is Waiting or Starting is checked again.
 	requeueWaiting = 30 * time.Second
@@ -96,6 +114,9 @@ const (
 	requeueConflict = time.Second
 	// maxMessageLength -> the maximum length of a message taken from another object (e.g., the reason of a pod).
 	maxMessageLength = 200
+	// maxConditionMessageLength -> the maximum length of the message of the condition QueueReady, which holds an error
+	// of the API server (the CRD allows 32768 characters).
+	maxConditionMessageLength = 2048
 
 	// podReasonDeadlineExceeded -> the reason set by the kubelet on a pod that exceeded its activeDeadlineSeconds.
 	podReasonDeadlineExceeded = "DeadlineExceeded"

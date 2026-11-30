@@ -15,8 +15,10 @@
 package forge_test
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -222,6 +224,39 @@ var _ = Describe("Kueue objects forging", func() {
 			Expect(flavor.GetName()).To(Equal("crownlabs-default"))
 			Expect(flavor.GetOwnerReferences()).To(BeEmpty())
 			Expect(flavor.Object["spec"]).To(Equal(map[string]interface{}{}))
+		})
+	})
+
+	Describe("The forge.WorkspaceQueueReadyStatus function", func() {
+		It("Should forge only apiVersion, kind, metadata.name and status.conditions, with the given condition", func() {
+			transition := metav1.NewTime(time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC))
+			obj, err := forge.WorkspaceQueueReadyStatus("ws", &metav1.Condition{
+				Type: clv1alpha1.WorkspaceConditionQueueReady, Status: metav1.ConditionFalse, Reason: "NameTooLong",
+				Message: "too long", ObservedGeneration: 3, LastTransitionTime: transition,
+			})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(obj.Object).To(Equal(map[string]interface{}{
+				"apiVersion": "crownlabs.polito.it/v1alpha1",
+				"kind":       "Workspace",
+				"metadata":   map[string]interface{}{"name": "ws"},
+				"status": map[string]interface{}{"conditions": []interface{}{map[string]interface{}{
+					"type": "QueueReady", "status": "False", "reason": "NameTooLong", "message": "too long",
+					"observedGeneration": int64(3), "lastTransitionTime": "2026-11-30T10:00:00Z",
+				}}},
+			}))
+			raw, err := json.Marshal(obj)
+			Expect(err).ToNot(HaveOccurred())
+			for _, field := range []string{`"spec"`, `"namespace"`, `"ready"`, `"subscription"`} {
+				Expect(string(raw)).ToNot(ContainSubstring(field))
+			}
+		})
+
+		It("Should forge an empty list of conditions when the condition is nil, so that an apply removes it", func() {
+			obj, err := forge.WorkspaceQueueReadyStatus("ws", nil)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(obj.GetName()).To(Equal("ws"))
+			Expect(obj.Object["status"]).To(Equal(map[string]interface{}{"conditions": []interface{}{}}))
+			Expect(obj.Object).To(HaveLen(4))
 		})
 	})
 })

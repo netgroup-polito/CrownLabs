@@ -19,6 +19,7 @@ import (
 	"fmt"
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -37,8 +38,8 @@ import (
 )
 
 // QueueReconciler reconciles the job queue of a Workspace: the ResourceFlavor shared by every job queue, the
-// WorkloadPriorityClass of the jobs of the Workspace and its ClusterQueue. The LocalQueues are applied by the CrownJob
-// controller, right before each Job.
+// WorkloadPriorityClass of the jobs of the Workspace and its ClusterQueue, and the condition QueueReady of the
+// Workspace. The LocalQueues are applied by the CrownJob controller, right before each Job.
 type QueueReconciler struct {
 	client.Client
 	TargetLabel ctrlcommon.KVLabel
@@ -106,28 +107,119 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		if err := r.enforceAbsence(ctx, &workspace, forge.KueueClusterQueueGVK, forge.CrownJobQueueName(workspace.Name)); err != nil {
 			return ctrl.Result{}, err
 		}
-		return ctrl.Result{}, r.enforceAbsence(ctx, &workspace, forge.KueueWorkloadPriorityClassGVK, forge.CrownJobPriorityClassName(workspace.Name))
+		if err := r.enforceAbsence(ctx, &workspace, forge.KueueWorkloadPriorityClassGVK, forge.CrownJobPriorityClassName(workspace.Name)); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, r.removeQueueReady(ctx, &workspace)
 	}
 
 	if err := r.enforceResourceFlavor(ctx); err != nil {
 		return ctrl.Result{}, err
 	}
 
+	// A name too long for the label values of the Jobs: the class and the queue are applied anyway, but no job can use
+	// them (each CrownJob is refused). This reason takes precedence over ApplyFailed, since it does not change by itself.
+	nameErr := forge.CrownJobCheckWorkspaceName(workspace.Name)
+
 	// The priority class is applied before the queue: Kueue never admits a Job that names a missing class.
 	priorityClass := forge.KueueWorkloadPriorityClass(&workspace)
 	if err := r.Patch(ctx, priorityClass, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
 		log.Error(err, "failed to apply the priority class", "workloadpriorityclass", klog.KObj(priorityClass))
-		return ctrl.Result{}, err
+		return ctrl.Result{}, r.applyFailed(ctx, &workspace, nameErr, priorityClass, err)
 	}
 	log.Info("priority class enforced", "workloadpriorityclass", klog.KObj(priorityClass), "value", priorityClass.Object["value"])
 
 	clusterQueue := forge.KueueClusterQueue(&workspace)
 	if err := r.Patch(ctx, clusterQueue, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
 		log.Error(err, "failed to apply the cluster queue", "clusterqueue", klog.KObj(clusterQueue))
-		return ctrl.Result{}, err
+		return ctrl.Result{}, r.applyFailed(ctx, &workspace, nameErr, clusterQueue, err)
 	}
 	log.Info("cluster queue enforced", "clusterqueue", klog.KObj(clusterQueue))
-	return ctrl.Result{}, nil
+
+	if nameErr != nil {
+		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, QueueReasonNameTooLong, nameErr.Error())
+	}
+	// The reasons of the check of the guarantees of the job queues (the requests of all the queues within the job
+	// capacity) come with the queue policies.
+	return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionTrue, QueueReasonQueueCreated,
+		fmt.Sprintf(msgQueueCreated, clusterQueue.GetName(), priorityClass.GetName()))
+}
+
+// applyFailed sets the condition QueueReady of the given Workspace to False after the given object could not be
+// applied (NameTooLong if nameErr is set, ApplyFailed otherwise), and returns the error of the apply, so that the
+// Workspace is reconciled again.
+func (r *QueueReconciler) applyFailed(ctx context.Context, workspace *clv1alpha1.Workspace, nameErr error,
+	obj *unstructured.Unstructured, applyErr error) error {
+	reason, message := QueueReasonApplyFailed, shortenConditionMessage(fmt.Sprintf(msgQueueApplyFailed, obj.GetKind(), obj.GetName(), applyErr.Error()))
+	if nameErr != nil {
+		reason, message = QueueReasonNameTooLong, nameErr.Error()
+	}
+	if err := r.setQueueReady(ctx, workspace, metav1.ConditionFalse, reason, message); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "failed to set the condition of the workspace", "condition", clv1alpha1.WorkspaceConditionQueueReady)
+	}
+	return applyErr
+}
+
+// setQueueReady sets the condition QueueReady of the given Workspace, only if it changes: lastTransitionTime is kept
+// while the status stays the same, and observedGeneration is the generation of the Workspace. The controller watches
+// its Workspaces with no generation filter, so a new timestamp at each reconcile would reconcile them for ever.
+func (r *QueueReconciler) setQueueReady(ctx context.Context, workspace *clv1alpha1.Workspace, status metav1.ConditionStatus,
+	reason, message string) error {
+	condition := metav1.Condition{
+		Type:               clv1alpha1.WorkspaceConditionQueueReady,
+		Status:             status,
+		Reason:             reason,
+		Message:            message,
+		ObservedGeneration: workspace.Generation,
+		LastTransitionTime: metav1.Now(),
+	}
+	if current := meta.FindStatusCondition(workspace.Status.Conditions, condition.Type); current != nil && current.Status == condition.Status {
+		condition.LastTransitionTime = current.LastTransitionTime
+		if current.Reason == condition.Reason && current.Message == condition.Message && current.ObservedGeneration == condition.ObservedGeneration {
+			return nil
+		}
+	}
+	return r.applyQueueReady(ctx, workspace, &condition)
+}
+
+// removeQueueReady removes the condition QueueReady of the given Workspace, if it has one: its status is applied with
+// no condition from this field manager, so that the API server removes the one this manager set.
+func (r *QueueReconciler) removeQueueReady(ctx context.Context, workspace *clv1alpha1.Workspace) error {
+	if meta.FindStatusCondition(workspace.Status.Conditions, clv1alpha1.WorkspaceConditionQueueReady) == nil {
+		return nil
+	}
+	return r.applyQueueReady(ctx, workspace, nil)
+}
+
+// applyQueueReady applies the condition QueueReady of the given Workspace (none if nil) with server-side apply on the
+// status subresource (a condition sent to the main resource is not stored), with the field manager of the Kueue
+// objects. The object applied holds only the condition (see forge.WorkspaceQueueReadyStatus): the workspace controller
+// writes the rest of the status with an update, which keeps the condition of this manager.
+func (r *QueueReconciler) applyQueueReady(ctx context.Context, workspace *clv1alpha1.Workspace, condition *metav1.Condition) error {
+	log := ctrl.LoggerFrom(ctx)
+	status, err := forge.WorkspaceQueueReadyStatus(workspace.Name, condition)
+	if err != nil {
+		return err
+	}
+	if err := r.Status().Patch(ctx, status, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
+		log.Error(err, "failed to apply the condition of the workspace", "condition", clv1alpha1.WorkspaceConditionQueueReady)
+		return err
+	}
+	if condition == nil {
+		log.Info("condition removed", "condition", clv1alpha1.WorkspaceConditionQueueReady)
+	} else {
+		log.Info("condition set", "condition", condition.Type, "status", condition.Status, "reason", condition.Reason)
+	}
+	return nil
+}
+
+// shortenConditionMessage returns the given message, cut to maxConditionMessageLength characters.
+func shortenConditionMessage(message string) string {
+	runes := []rune(message)
+	if len(runes) <= maxConditionMessageLength {
+		return message
+	}
+	return string(runes[:maxConditionMessageLength-1]) + "…"
 }
 
 // enforceResourceFlavor creates the ResourceFlavor used by every job queue, if it is missing. It is never deleted.
