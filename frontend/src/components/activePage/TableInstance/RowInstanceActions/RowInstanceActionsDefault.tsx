@@ -130,7 +130,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
 
     return environments.map(env => {
       const isReady = env.phase === Phase2.Ready;
-      const isGuiEnabled = env.guiEnabled;
+      const isGuiEnabled = !!env.guiMode;
 
       return {
         key: env.name,

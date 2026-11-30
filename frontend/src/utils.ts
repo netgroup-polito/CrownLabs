@@ -34,7 +34,7 @@ export type Resources = {
 };
 export type TemplateEnvironment = {
   name: string;
-  guiEnabled: boolean;
+  guiMode?: GuiMode;
   persistent: boolean;
   environmentType?: EnvironmentType;
   resources: Resources;
@@ -62,7 +62,6 @@ export type InstanceEnvironment = {
   name: string;
   phase?: Phase2;
   ip?: string;
-  guiEnabled?: boolean;
   guiMode?: GuiMode;
   persistent?: boolean;
   environmentType?: EnvironmentType;

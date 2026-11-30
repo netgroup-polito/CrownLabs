@@ -21,7 +21,6 @@ import type {
 import {
   AutoEnroll,
   EnvironmentType,
-  GuiMode,
   Phase,
   Phase2,
   Phase5,
@@ -85,15 +84,6 @@ const parseOtherResources = (
   return parsed;
 };
 
-// Mirrors forge.EnvironmentGuiMode in the operator: guiMode wins when set,
-// otherwise the deprecated guiEnabled flag means Web.
-export const environmentGuiMode = (
-  env?: Maybe<{ guiEnabled?: Maybe<boolean>; guiMode?: Maybe<GuiMode> }>,
-): GuiMode | undefined => {
-  if (env?.guiMode) return env.guiMode;
-  return env?.guiEnabled ? GuiMode.Web : undefined;
-};
-
 export const makeGuiTemplate = (
   tq: ItPolitoCrownlabsV1alpha2TemplateAlias,
 ): Template => {
@@ -106,7 +96,7 @@ export const makeGuiTemplate = (
   const environmentList = tq.original.spec?.environmentList ?? [];
   const hasMultipleEnvironments = environmentList.length > 1;
 
-  const hasGUI = environmentList.some(env => env?.guiEnabled);
+  const hasGUI = environmentList.some(env => env?.guiMode);
   const hasPersistent = environmentList.some(env => env?.persistent);
 
   // Aggregate Resources from Environments of template
@@ -165,7 +155,7 @@ export const makeGuiTemplate = (
     },
     environmentList: environmentList.map(env => ({
       name: env?.name ?? '',
-      guiEnabled: !!env?.guiEnabled,
+      guiMode: env?.guiMode ?? undefined,
       disableControls: env?.disableControls ?? undefined,
       containerStartupOptions: env?.containerStartupOptions ?? undefined,
       storageClassName: env?.storageClassName,
@@ -397,14 +387,11 @@ export const makeGuiInstance = (
         templateEnv?.resources?.otherResources,
       );
 
-      const guiMode = environmentGuiMode(templateEnv);
-
       return {
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
-        guiEnabled: guiMode !== undefined,
-        guiMode,
+        guiMode: templateEnv?.guiMode ?? undefined,
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
         quota: {
@@ -448,7 +435,7 @@ export const makeGuiInstance = (
     id: instanceID,
     name: name || '',
     prettyName: prettyName || '',
-    gui: environmentGuiMode(primaryEnvironment) !== undefined,
+    gui: !!primaryEnvironment?.guiMode,
     persistent: persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,
@@ -783,7 +770,7 @@ export const getTemplatesMapped = (
     const environmentList =
       environments?.map(env => ({
         name: env.name,
-        guiEnabled: env.guiEnabled || false,
+        guiMode: env.guiMode,
         persistent: env.persistent || false,
         environmentType: env.environmentType,
         resources: {
