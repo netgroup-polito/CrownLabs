@@ -100,27 +100,16 @@ type WorkerDiskType string
 const (
 	// WorkerDiskContainerDisk uses an image stored in an OCI container.
 	WorkerDiskContainerDisk WorkerDiskType = "containerDisk"
-	// WorkerDiskCloudImage imports an HTTP cloud image into a CDI DataVolume.
-	WorkerDiskCloudImage WorkerDiskType = "cloudImage"
 )
 
 // WorkerDiskSpec describes the root disk source for worker nodes.
 type WorkerDiskSpec struct {
 	// Type selects the disk source.
-	// +kubebuilder:validation:Enum=containerDisk;cloudImage
+	// +kubebuilder:validation:Enum=containerDisk
 	Type WorkerDiskType `json:"type"`
 
 	// Image is the OCI image used by containerDisk.
 	Image string `json:"image,omitempty"`
-
-	// URL is the HTTP URL imported by cloudImage.
-	URL string `json:"url,omitempty"`
-
-	// StorageClassName is the storage class used for a cloudImage import.
-	StorageClassName string `json:"storageClassName,omitempty"`
-
-	// StorageSize is the requested size of a cloudImage DataVolume.
-	StorageSize resource.Quantity `json:"storageSize,omitempty"`
 }
 
 // AddonSpec describes an additional Helm chart to be installed on the cluster.
