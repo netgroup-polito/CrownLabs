@@ -41,6 +41,17 @@ const (
 	ClassLocalVM EnvironmentType = "LocalVM"
 )
 
+// GuiMode defines how the graphical desktop of an environment is reached.
+// +kubebuilder:validation:Enum="Native";"Web"
+type GuiMode string
+
+const (
+	// GuiModeNative -> the desktop is served by QEMU's VNC server (VM environments only).
+	GuiModeNative GuiMode = "Native"
+	// GuiModeWeb -> the desktop is served by the TigerVNC/noVNC stack installed in the image.
+	GuiModeWeb GuiMode = "Web"
+)
+
 // CleanupOptions defines the automatic actions to enforce termination policies.
 type CleanupOptions struct {
 	// +kubebuilder:validation:Pattern="^(never|[0-9]+[smhd])$"
@@ -165,7 +176,15 @@ type Environment struct {
 	// +kubebuilder:default=true
 
 	// Whether the environment is characterized by a graphical desktop or not.
+	//
+	// Deprecated: ignored, use guiMode. Kept in the schema until the existing templates are migrated.
 	GuiEnabled bool `json:"guiEnabled,omitempty"`
+
+	// How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
+	// VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
+	// When unset, the environment has no graphical desktop.
+	// +optional
+	GuiMode GuiMode `json:"guiMode,omitempty"`
 
 	// +kubebuilder:default=false
 
@@ -269,7 +288,7 @@ type SharedVolumeMountInfo struct {
 // +kubebuilder:printcolumn:name="Pretty Name",type=string,JSONPath=`.spec.prettyName`
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.environmentList[0].image`,priority=10
 // +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.environmentList[0].environmentType`,priority=10
-// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0].guiEnabled`,priority=10
+// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0].guiMode`,priority=10
 // +kubebuilder:printcolumn:name="Persistent",type=string,JSONPath=`.spec.environmentList[0].persistent`,priority=10
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 
