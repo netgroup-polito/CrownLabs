@@ -96,7 +96,7 @@ export const makeGuiTemplate = (
   const environmentList = tq.original.spec?.environmentList ?? [];
   const hasMultipleEnvironments = environmentList.length > 1;
 
-  const hasGUI = environmentList.some(env => env?.guiEnabled);
+  const hasGUI = environmentList.some(env => env?.guiMode);
   const hasPersistent = environmentList.some(env => env?.persistent);
 
   // Aggregate Resources from Environments of template
@@ -155,7 +155,7 @@ export const makeGuiTemplate = (
     },
     environmentList: environmentList.map(env => ({
       name: env?.name ?? '',
-      guiEnabled: !!env?.guiEnabled,
+      guiMode: env?.guiMode ?? undefined,
       disableControls: env?.disableControls ?? undefined,
       containerStartupOptions: env?.containerStartupOptions ?? undefined,
       storageClassName: env?.storageClassName,
@@ -391,7 +391,7 @@ export const makeGuiInstance = (
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
-        guiEnabled: templateEnv?.guiEnabled ?? false,
+        guiMode: templateEnv?.guiMode ?? undefined,
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
         quota: {
@@ -413,7 +413,7 @@ export const makeGuiInstance = (
   const primaryEnvironment = (templateEnvironmentList ?? [])[0] ?? {};
   const primaryStatus = environments[0];
 
-  const { guiEnabled, persistent, environmentType } = primaryEnvironment;
+  const { persistent, environmentType } = primaryEnvironment;
 
   // determine if public exposure is allowed from template spec
   const allowPublicExposure =
@@ -435,7 +435,7 @@ export const makeGuiInstance = (
     id: instanceID,
     name: name || '',
     prettyName: prettyName || '',
-    gui: guiEnabled || false,
+    gui: !!primaryEnvironment?.guiMode,
     persistent: persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,
@@ -770,7 +770,7 @@ export const getTemplatesMapped = (
     const environmentList =
       environments?.map(env => ({
         name: env.name,
-        guiEnabled: env.guiEnabled || false,
+        guiMode: env.guiMode,
         persistent: env.persistent || false,
         environmentType: env.environmentType,
         resources: {

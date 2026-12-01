@@ -25,7 +25,7 @@ spec:
     - name: green-tea-1
       environmentType: VirtualMachine
       image: registry.crownlabs.example.com/tea/green:finest
-      guiEnabled: true
+      guiMode: Web
       mountMyDriveVolume: false
       persistent: false
       resources:
@@ -56,7 +56,6 @@ spec:
     - name: dark-coffee1
       environmentType: Container
       image: registry.crownlabs.example.com/coffee/dark:strongest
-      guiEnabled: false
       persistent: true
       mountMyDriveVolume: false
       resources:

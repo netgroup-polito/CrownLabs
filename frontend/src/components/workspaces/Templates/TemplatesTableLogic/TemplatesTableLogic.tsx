@@ -255,7 +255,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
           mountMyDriveVolume:
             usedTemplate?.environmentList.find(e => e.name === env.name)
               ?.mountMyDriveVolume ?? true,
-          guiEnabled: env.gui,
+          guiMode: env.guiMode,
           persistent: env.persistent,
           environmentType: env.environmentType,
           resources: {
@@ -488,7 +488,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                           readOnly: svm.readOnly,
                         })),
                         rewriteUrl: env.rewriteUrl,
-                        gui: env.guiEnabled,
+                        guiMode: env.guiMode,
                         disableControls: env.disableControls,
                         containerStartupOptions: env.containerStartupOptions,
                         storageClassName: env.storageClassName,

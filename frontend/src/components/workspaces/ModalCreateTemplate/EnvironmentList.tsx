@@ -1,7 +1,7 @@
 import { Form, Tabs } from 'antd';
 import { useState, useEffect, type FC } from 'react';
 import { EnvironmentTabLabel } from './EnvironmentTabLabel';
-import { EnvironmentType } from '../../../generated-types';
+import { EnvironmentType, GuiMode } from '../../../generated-types';
 import type { SharedVolume } from '../../../utils';
 import { Environment } from './Environment';
 import type { Resources, TemplateFormEnv, Image, ImageList } from './types';
@@ -15,7 +15,7 @@ const getDefaultEnvironment = (envCount: number): TemplateFormEnv => {
     registry: '',
     environmentType: EnvironmentType.VirtualMachine,
     persistent: false,
-    gui: true,
+    guiMode: GuiMode.Web,
     cpu: 1,
     ram: 1,
     disk: 0,
@@ -141,7 +141,9 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
                     sharedVolumes={sharedVolumes}
                     isPersonal={isPersonal}
                     publicSnapshotImageList={publicSnapshotImageList}
-                    loadingPublicSnapshotImageList={loadingPublicSnapshotImageList}
+                    loadingPublicSnapshotImageList={
+                      loadingPublicSnapshotImageList
+                    }
                     publicSnapshotImageListError={publicSnapshotImageListError}
                   />
                 ),

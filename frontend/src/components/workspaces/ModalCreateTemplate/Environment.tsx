@@ -13,7 +13,7 @@ import {
   Empty,
 } from 'antd';
 import { useContext, useEffect, useState, type FC } from 'react';
-import { EnvironmentType, Phase4 } from '../../../generated-types';
+import { EnvironmentType, GuiMode, Phase4 } from '../../../generated-types';
 import { WorkspaceImagesContext } from '../../../contexts/WorkspaceImagesContext';
 import { SharedVolumeList } from './SharedVolumeList';
 import type { SharedVolume } from '../../../utils';
@@ -471,25 +471,25 @@ export const Environment: FC<EnvironmentProps> = ({
     form.setFieldsValue({
       environments: environments.map((env, idx) => {
         if (idx === envIndex) {
-          let gui = env.gui;
+          let guiMode = env.guiMode;
           let rewriteUrl = env.rewriteUrl;
           let persistent = env.persistent;
           let disk = env.disk;
 
           switch (envType) {
             case EnvironmentType.Container:
-              gui = true;
+              guiMode = GuiMode.Web;
               rewriteUrl = false;
               break;
 
             case EnvironmentType.Standalone:
-              gui = true;
+              guiMode = GuiMode.Web;
               rewriteUrl = true;
               break;
 
             case EnvironmentType.CloudVm:
             case EnvironmentType.LocalVm:
-              gui = false;
+              guiMode = undefined;
               rewriteUrl = false;
               persistent = true;
               disk = Math.max(disk, resources.disk.min);
@@ -508,7 +508,7 @@ export const Environment: FC<EnvironmentProps> = ({
               env.environmentType === EnvironmentType.LocalVm
                 ? ''
                 : env.image,
-            gui: gui,
+            guiMode: guiMode,
             rewriteUrl: rewriteUrl,
             persistent: persistent,
             disk: disk,
@@ -851,11 +851,19 @@ export const Environment: FC<EnvironmentProps> = ({
             <div className="flex items-center gap-2">
               <Form.Item
                 {...restField}
-                name={[name, 'gui']}
-                valuePropName="checked"
+                name={[name, 'guiMode']}
                 className="mb-0"
               >
-                <Checkbox disabled={!canConfigureGui} />
+                <Select
+                  disabled={!canConfigureGui}
+                  allowClear
+                  placeholder="No GUI"
+                  className="w-32"
+                  options={[
+                    { value: GuiMode.Web, label: 'Web' },
+                    { value: GuiMode.Native, label: 'Native' },
+                  ]}
+                />
               </Form.Item>
 
               {currentEnvironmentType === EnvironmentType.LocalVm && (

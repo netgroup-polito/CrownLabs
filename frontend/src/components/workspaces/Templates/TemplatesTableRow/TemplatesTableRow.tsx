@@ -268,7 +268,7 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
                         <div key={index} className="p-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="font-medium">{env.name}</span>
-                            {env.guiEnabled ? (
+                            {env.guiMode ? (
                               <div className="flex items-center gap-1.5">
                                 <DesktopOutlined
                                   style={{ fontSize: '14px', color: '#1c7afd' }}
@@ -503,7 +503,7 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
                           className="mb-2 p-2 border-l-2 border-blue-300"
                         >
                           <div className="font-medium">Env: {env.name}</div>
-                          <div>GUI: {env.guiEnabled ? 'Yes' : 'No'}</div>
+                          <div>GUI: {env.guiMode ? 'Yes' : 'No'}</div>
                           <div>CPU: {env.resources.cpu} core(s)</div>
                           <div>
                             RAM:{' '}

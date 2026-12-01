@@ -1,4 +1,4 @@
-import type { EnvironmentType } from '../../../generated-types';
+import type { EnvironmentType, GuiMode } from '../../../generated-types';
 
 export type Interval = {
   max: number;
@@ -29,7 +29,7 @@ export type TemplateFormEnv = {
   environmentType: EnvironmentType;
   image: string;
   registry: string;
-  gui: boolean;
+  guiMode?: GuiMode;
   cpu: number;
   ram: number;
   persistent: boolean;
