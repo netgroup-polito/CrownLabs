@@ -11,7 +11,7 @@ An example could be a **container** exposing a **static web page**. If the **con
 
 ## Why standalone applications?
 
-**Standalone applications** allow users to create their **templates**, without having to manage the **cluster infrastructure** (i.e., _deployments_, _services_, _ingressess_, and _pvcs_ are created and managed by the **instance operator**). Hence, a **developer** can focus on the **application** (i.e., the container) without thinking about the **infrastructure**.
+**Standalone applications** allow users to create their **templates**, without having to manage the **cluster infrastructure** (i.e., _deployments_, _services_, _routes_, and _pvcs_ are created and managed by the **instance operator**). Hence, a **developer** can focus on the **application** (i.e., the container) without thinking about the **infrastructure**.
 
 # Getting started
 

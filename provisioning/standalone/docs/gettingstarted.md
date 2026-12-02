@@ -44,6 +44,6 @@ spec:
 
 Then we will create an **instance**, either through a **yaml** file or using the **CrownLabs frontend**. The generated **URL** to access the **instance** would resemble `https://crownlabs.polito.it/instance/4e46/app/`. So, when we will send a request to this **URL**, the **application** will receive a **request** for `/instance/4e46/app/` and not just `/`. Hence, the **application** has to be aware of it (see the [example](example.md)).
 
-In some cases, our **containers** do not run software written by ourselves. When is not possible to configure the application **basepath**, the **rewriteUrl** flag inside the **template** has to be set. This enables the **rewrite-URL** feature inside the generated **ingress** resource, which translates all **request's URLs** (towards our application) into paths relative to `/`. Hence, allowing the application to work correctly even if unaware of the **basepath**.
+In some cases, our **containers** do not run software written by ourselves. When is not possible to configure the application **basepath**, the **rewriteUrl** flag inside the **template** has to be set. This enables the **rewrite-URL** feature inside the generated **httproute** resource, which translates all **request's URLs** (towards our application) into paths relative to `/`. Hence, allowing the application to work correctly even if unaware of the **basepath**.
 
 [Go back](../README.md)
