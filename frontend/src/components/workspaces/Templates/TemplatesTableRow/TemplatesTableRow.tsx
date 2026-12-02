@@ -38,7 +38,6 @@ import { cleanupLabels, convertToGiB, WorkspaceRole } from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import { TemplatesTableRowSettings } from '../TemplatesTableRowSettings';
 import NodeSelectorIcon from '../../../common/NodeSelectorIcon/NodeSelectorIcon';
-import { hasClusterEnvironment } from '../../../../utils/cluster';
 import { canCreateInstance } from '../../../../utils/quota';
 
 export interface ITemplatesTableRowProps {
@@ -103,7 +102,6 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
   workspaceAvailableQuota,
 }) => {
   const canCreate = canCreateInstance(template, workspaceAvailableQuota);
-  const hasCluster = hasClusterEnvironment(template.environmentList);
 
   const stopTimeout = template.cleanup?.stopAfterInactivity ?? 'never';
   const deleteTimeout = template.cleanup?.deleteAfterInactivity ?? 'never';
@@ -707,8 +705,7 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
                 </Button>
               </span>
             </Tooltip>
-          ) : !hasCluster &&
-            template.nodeSelector &&
+          ) : template.nodeSelector &&
             JSON.stringify(template.nodeSelector) === '{}' ? (
             <Dropdown.Button
               menu={{

@@ -47,7 +47,7 @@ import {
 import { OwnedInstancesContext } from '../../../../contexts/OwnedInstancesContext';
 import { ThemeContext } from '../../../../contexts/ThemeContext';
 import {
-  hasClusterEnvironment,
+  canConnectEnvironment,
   supportsEnvironmentSSH,
 } from '../../../../utils/cluster';
 
@@ -79,9 +79,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     environmentType,
     gui,
   } = instance;
-  const hasCluster = hasClusterEnvironment(instance.environments ?? [instance]);
-  const isCluster = environmentType === EnvironmentType.Cluster;
   const sshEnvironments = instance.environments?.filter(supportsEnvironmentSSH);
+  const hasMultipleEnvs = (instance.environments?.length ?? 0) > 1;
 
   const font20px = { fontSize: '20px' };
 
@@ -245,18 +244,13 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     environmentType === EnvironmentType.Container ||
     environmentType === EnvironmentType.Standalone;
 
-  const sshDisabled = hasCluster
+  const sshDisabled = instance.environments?.length
     ? !sshEnvironments?.some(env => env.phase === Phase2.Ready)
     : status !== Phase2.Ready || isContainer;
   const fileManagerDisabled = status !== Phase2.Ready && isContainer;
 
-  const connectDisabled = hasCluster
-    ? !instance.environments?.some(
-        env =>
-          env.phase === Phase2.Ready &&
-          env.environmentType !== EnvironmentType.Cluster &&
-          (env.guiEnabled || supportsEnvironmentSSH(env)),
-      )
+  const connectDisabled = instance.environments?.length
+    ? !instance.environments.some(canConnectEnvironment)
     : status !== Phase2.Ready || (isContainer && !gui);
 
   const defaultImageName = `image-of-${instance.name}`
@@ -417,31 +411,31 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
               label: 'Connect',
               disabled: connectDisabled,
               icon: <SelectOutlined style={font20px} />,
-              children: hasCluster
+              children: hasMultipleEnvs
                 ? instance.environments?.map(env => ({
                     key: `connect-${env.name}`,
                     label:
+                      !env.guiEnabled &&
+                      !supportsEnvironmentSSH(env) &&
                       env.environmentType === EnvironmentType.Cluster
                         ? `${env.name} (cluster connection unavailable)`
                         : env.name,
-                    disabled:
-                      env.phase !== Phase2.Ready ||
-                      env.environmentType === EnvironmentType.Cluster,
+                    disabled: !canConnectEnvironment(env),
                     onClick: () => {
                       if (env.guiEnabled) {
                         window.open(
                           `${url?.replace(/\/$/, '')}/${env.name}/`,
                           '_blank',
                         );
-                      } else {
+                      } else if (supportsEnvironmentSSH(env)) {
                         setSshModal(true);
                       }
                     },
                   }))
                 : undefined,
-              onClick: hasCluster
+              onClick: hasMultipleEnvs
                 ? undefined
-                : gui && !isCluster
+                : gui
                   ? () => window.open(url!, '_blank')
                   : () => setSshModal(true),
               className: `flex items-center sm:hidden ${
@@ -452,7 +446,7 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
                   : 'pointer-events-none'
               }`,
             },
-            persistent && !hasCluster
+            persistent
               ? {
                   key: 'persistent',
                   label: menuText,
@@ -499,7 +493,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
               icon: <CodeOutlined style={font20px} />,
               disabled: sshDisabled,
               label:
-                isCluster && !sshEnvironments?.length
+                environmentType === EnvironmentType.Cluster &&
+                !sshEnvironments?.length
                   ? 'Cluster connection (not available yet)'
                   : 'SSH',
               onClick: () => setSshModal(true),

@@ -18,7 +18,7 @@ import { type Instance, WorkspaceRole } from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
 import {
-  hasClusterEnvironment,
+  canConnectEnvironment,
   supportsEnvironmentSSH,
 } from '../../../../utils/cluster';
 export interface IRowInstanceActionsDefaultProps {
@@ -42,7 +42,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     environmentType,
     environments,
   } = instance;
-  const hasCluster = hasClusterEnvironment(environments ?? [instance]);
 
   const { apolloErrorCatcher } = useContext(ErrorContext);
 
@@ -51,12 +50,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   });
 
   const titleFromStatus = () => {
-    if (
-      environmentType === EnvironmentType.Cluster &&
-      environments?.length === 1
-    ) {
-      return 'Cluster connection credentials are not available through the dashboard yet.';
-    }
     if (!connectDisabled) {
       return gui ? 'Connect to the GUI' : `Connect through SSH`;
     } else
@@ -68,6 +61,13 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
                 <b>You have reached your limit of resources</b>
                 <br />
                 Please delete an instance to create a new one
+              </div>
+            ) : status === Phase2.Ready &&
+              environmentType === EnvironmentType.Cluster &&
+              environments?.length === 1 ? (
+              <div>
+                Cluster connection credentials are not available through the
+                dashboard yet.
               </div>
             ) : (
               <div>
@@ -102,13 +102,8 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     return 'default';
   };
 
-  const connectDisabled = hasCluster
-    ? !environments?.some(
-        env =>
-          env.phase === Phase2.Ready &&
-          env.environmentType !== EnvironmentType.Cluster &&
-          (env.guiEnabled || supportsEnvironmentSSH(env)),
-      )
+  const connectDisabled = environments?.length
+    ? !environments.some(canConnectEnvironment)
     : status !== Phase2.Ready ||
       (environmentType === EnvironmentType.Container && !gui);
 
@@ -124,12 +119,11 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   };
 
   const handleEnvironmentConnect = (env: InstanceEnvironment) => {
-    if (env.environmentType === EnvironmentType.Cluster) return;
     if (env.guiEnabled) {
       const baseUrl = url?.endsWith('/') ? url.slice(0, -1) : url;
       const envUrl = `${baseUrl}/${env.name}/`;
       window.open(envUrl, '_blank');
-    } else {
+    } else if (supportsEnvironmentSSH(env)) {
       setSshModal(true);
     }
   };
@@ -139,14 +133,13 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     if (!environments || environments.length <= 1) return [];
 
     return environments.map(env => {
-      const isReady = env.phase === Phase2.Ready;
       const isGuiEnabled = env.guiEnabled;
 
       return {
         key: env.name,
         label: env.name,
         icon: isGuiEnabled ? <ExportOutlined /> : <CodeOutlined />,
-        disabled: !isReady || env.environmentType === EnvironmentType.Cluster,
+        disabled: !canConnectEnvironment(env),
         onClick: () => handleEnvironmentConnect(env),
       };
     });

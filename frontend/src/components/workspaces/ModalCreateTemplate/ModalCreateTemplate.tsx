@@ -161,10 +161,8 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
       environments ??
       form.getFieldValue('environments') ??
       template?.environments
-    )?.some(
-      (env: TemplateForm['environments'][number]) =>
-        env.environmentType !== EnvironmentType.Cluster && env.persistent,
-    ) ?? false;
+    )?.some((env: TemplateForm['environments'][number]) => env?.persistent) ??
+    false;
 
   const stopInputRef = useRef<React.ComponentRef<typeof InputNumber>>(null);
   const deleteInactivityInputRef =
@@ -991,6 +989,8 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
         publicSnapshotImageList={publicSnapshotImageList}
         loadingPublicSnapshotImageList={loadingPublicSnapshotImageList}
         publicSnapshotImageListError={publicSnapshotImageListError}
+        loadingClusterFlavors={loadingClusterFlavors}
+        clusterFlavorsError={clusterFlavorsError}
         resources={{
           cpu: cpuInterval,
           ram: ramInterval,

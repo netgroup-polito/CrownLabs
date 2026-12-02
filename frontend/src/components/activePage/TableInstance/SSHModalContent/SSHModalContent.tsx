@@ -42,13 +42,6 @@ const SSHModalContent: FC<ISSHModalContentProps> = ({ ...props }) => {
 
   const getEnvironmentStatus = (env: InstanceEnvironment) => {
     const isReady = env.phase === Phase2.Ready;
-    if (environments?.length && !sshEnvironments?.length) {
-      return (
-        <Text type="secondary">
-          These environments do not support SSH access.
-        </Text>
-      );
-    }
 
     return (
       <Tag color={isReady ? 'green' : 'red'}>{env.phase || 'Unknown'}</Tag>
@@ -106,6 +99,9 @@ const SSHModalContent: FC<ISSHModalContentProps> = ({ ...props }) => {
       {hasMultipleEnvs ? (
         <List
           dataSource={sshEnvironments}
+          locale={{
+            emptyText: 'These environments do not support SSH access.',
+          }}
           renderItem={env => (
             <List.Item className="flex flex-col">
               <div className="flex justify-between items-center mb-2 gap-2">

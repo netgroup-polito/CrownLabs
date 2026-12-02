@@ -118,6 +118,8 @@ type EnvironmentProps = {
   publicSnapshotImageList?: ImageList;
   loadingPublicSnapshotImageList: boolean;
   publicSnapshotImageListError: boolean;
+  loadingClusterFlavors: boolean;
+  clusterFlavorsError: boolean;
 } & ChildFormItem;
 
 export const Environment: FC<EnvironmentProps> = ({
@@ -132,6 +134,8 @@ export const Environment: FC<EnvironmentProps> = ({
   publicSnapshotImageList,
   loadingPublicSnapshotImageList,
   publicSnapshotImageListError,
+  loadingClusterFlavors,
+  clusterFlavorsError,
 }) => {
   const form = Form.useFormInstance();
 
@@ -183,7 +187,7 @@ export const Environment: FC<EnvironmentProps> = ({
 
     // Check if the image is in the list of available images (Local Registry)
     const availableImages = getAvailableImagesForEnvironment(
-      getEnvironmentType(name),
+      currentEnvironmentType,
       availableImagesVM,
       availableImagesContainer,
     );
@@ -237,8 +241,13 @@ export const Environment: FC<EnvironmentProps> = ({
     }
   };
 
-  const currentEnvironmentType = getEnvironmentType(name);
+  const currentEnvironment = environments?.[name];
+  const currentEnvironmentType = currentEnvironment?.environmentType ?? '';
   const isCluster = currentEnvironmentType === EnvironmentType.Cluster;
+  const isVirtualMachine =
+    currentEnvironmentType === EnvironmentType.VirtualMachine;
+  const isStandalone = currentEnvironmentType === EnvironmentType.Standalone;
+  const isPersistent = currentEnvironment?.persistent ?? false;
   const canConfigureGui =
     currentEnvironmentType === EnvironmentType.VirtualMachine ||
     currentEnvironmentType === EnvironmentType.LocalVm;
@@ -405,31 +414,6 @@ export const Environment: FC<EnvironmentProps> = ({
     setImagesSearchOptions(getImageNamesCascader(currentAvailableImages));
   }, [currentAvailableImages]);
 
-  const isVM = (currIndex: number) => {
-    if (!environments) return false;
-    if (!environments[currIndex]) return false;
-
-    return (
-      environments[currIndex].environmentType === EnvironmentType.VirtualMachine
-    );
-  };
-
-  const isStandalone = (currIndex: number) => {
-    if (!environments) return false;
-    if (!environments[currIndex]) return false;
-
-    return (
-      environments[currIndex].environmentType === EnvironmentType.Standalone
-    );
-  };
-
-  const isPersistent = (currIndex: number) => {
-    if (!environments) return false;
-    if (!environments[currIndex]) return false;
-
-    return environments[currIndex].persistent;
-  };
-
   const getImageAlert = (currIndex: number) => {
     if (!environments) return <></>;
     if (!environments[currIndex]) return <></>;
@@ -461,13 +445,6 @@ export const Environment: FC<EnvironmentProps> = ({
 
     return '';
   };
-
-  function getEnvironmentType(currIndex: number) {
-    if (!environments) return '';
-    if (!environments[currIndex]) return '';
-
-    return environments[currIndex].environmentType;
-  }
 
   const handleEnvTypeChange = (envIndex: number, envType: EnvironmentType) => {
     if (!environments) return;
@@ -518,13 +495,17 @@ export const Environment: FC<EnvironmentProps> = ({
               envType === EnvironmentType.Cluster
                 ? (env.cluster ?? { workersCount: 1 })
                 : undefined,
-            ...(envType === EnvironmentType.Cluster && {
-              sharedVolumeMounts: [],
-              otherResources: {},
-              mountMyDriveVolume: false,
-              storageClassName: undefined,
-              containerStartupOptions: undefined,
-            }),
+            ...(envType === EnvironmentType.Cluster
+              ? {
+                  sharedVolumeMounts: [],
+                  otherResources: {},
+                  mountMyDriveVolume: false,
+                  storageClassName: undefined,
+                  containerStartupOptions: undefined,
+                }
+              : env.environmentType === EnvironmentType.Cluster
+                ? { mountMyDriveVolume: true }
+                : {}),
             image:
               envType === EnvironmentType.Cluster ||
               env.environmentType === EnvironmentType.Cluster ||
@@ -616,7 +597,7 @@ export const Environment: FC<EnvironmentProps> = ({
   };
 
   const getTypeLabelTooltip = (currIndex: number) => {
-    const envType = getEnvironmentType(currIndex);
+    const envType = environments?.[currIndex]?.environmentType ?? '';
     const text = (
       <span>
         <strong>{envType} Image Requirements</strong>
@@ -628,7 +609,9 @@ export const Environment: FC<EnvironmentProps> = ({
       <span>
         Type
         <Tooltip title={text}>
-          {!isVM(currIndex) && <InfoCircleOutlined style={{ marginLeft: 4 }} />}
+          {envType !== EnvironmentType.VirtualMachine && (
+            <InfoCircleOutlined style={{ marginLeft: 4 }} />
+          )}
         </Tooltip>
       </span>
     );
@@ -703,7 +686,11 @@ export const Environment: FC<EnvironmentProps> = ({
                 { required: true, message: 'Select a cluster flavor' },
                 {
                   validator: async (_, value: string | undefined) => {
-                    if (value && !clusterFlavorNames?.includes(value)) {
+                    if (
+                      value &&
+                      clusterFlavorNames !== undefined &&
+                      !clusterFlavorNames.includes(value)
+                    ) {
                       throw new Error(
                         'The selected ClusterFlavor is unavailable. Select an available flavor.',
                       );
@@ -724,10 +711,10 @@ export const Environment: FC<EnvironmentProps> = ({
                   label: flavor,
                   value: flavor,
                 }))}
-                loading={loadingPublicSnapshotImageList}
+                loading={loadingClusterFlavors}
                 disabled={
-                  loadingPublicSnapshotImageList ||
-                  publicSnapshotImageListError ||
+                  loadingClusterFlavors ||
+                  clusterFlavorsError ||
                   clusterFlavorNames === undefined
                 }
                 getPopupContainer={trigger =>
@@ -795,7 +782,7 @@ export const Environment: FC<EnvironmentProps> = ({
             />
           </Form.Item>
         </ConfigProvider>
-      ) : isVM(name) || isStandalone(name) ? (
+      ) : isVirtualMachine || isStandalone ? (
         <ConfigProvider
           theme={{
             components: {
@@ -812,7 +799,7 @@ export const Environment: FC<EnvironmentProps> = ({
               currentImageValue &&
               !isInImageList(
                 currentImageValue,
-                getEnvironmentType(name),
+                currentEnvironmentType,
                 availableImagesVM,
                 availableImagesContainer,
               )
@@ -839,7 +826,7 @@ export const Environment: FC<EnvironmentProps> = ({
               if (
                 !isInImageList(
                   value,
-                  getEnvironmentType(name),
+                  currentEnvironmentType,
                   availableImagesVM,
                   availableImagesContainer,
                 )
@@ -936,12 +923,12 @@ export const Environment: FC<EnvironmentProps> = ({
 
       {!isCluster && (
         <Flex
-          vertical={!isVM(name)}
-          {...(isVM(name) && { justify: 'space-evenly' })}
+          vertical={!isVirtualMachine}
+          {...(isVirtualMachine && { justify: 'space-evenly' })}
           className="ml-6 gap-2"
         >
           {/* GUI Toggle - hidden for Standalone as it's always enabled */}
-          {getEnvironmentType(name) !== EnvironmentType.Standalone && (
+          {!isStandalone && (
             <Form.Item label="GUI" className="mb-0">
               <div className="flex items-center gap-2">
                 <Form.Item
@@ -978,8 +965,8 @@ export const Environment: FC<EnvironmentProps> = ({
                 >
                   <Checkbox
                     disabled={
-                      getEnvironmentType(name) === EnvironmentType.CloudVm ||
-                      getEnvironmentType(name) === EnvironmentType.LocalVm
+                      currentEnvironmentType === EnvironmentType.CloudVm ||
+                      currentEnvironmentType === EnvironmentType.LocalVm
                     }
                     onChange={value =>
                       handlePersistentChange(value.target.checked)
@@ -1172,12 +1159,12 @@ export const Environment: FC<EnvironmentProps> = ({
               step={1}
               style={{ width: '120px', textAlignLast: 'center' }}
               addonAfter="GiB"
-              disabled={!isPersistent(name)}
+              disabled={!isPersistent}
               min={
-                getEnvironmentType(name) === EnvironmentType.LocalVm
+                currentEnvironmentType === EnvironmentType.LocalVm
                   ? localVmMinimumDisk
-                  : getEnvironmentType(name) === EnvironmentType.VirtualMachine
-                    ? isPersistent(name)
+                  : isVirtualMachine
+                    ? isPersistent
                       ? resources.disk.min
                       : 0
                     : 0

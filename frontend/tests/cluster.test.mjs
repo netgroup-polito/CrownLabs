@@ -187,6 +187,7 @@ test('templates and instances account for every worker without changing VM accou
     guiEnabled: true,
   };
   const guiInstance = mapping.makeGuiInstance(instance([environment(), vm]));
+  assert.equal(guiInstance.persistent, true);
   assert.deepEqual(guiInstance.resources, {
     cpu: 7,
     memory: 10,
@@ -206,7 +207,7 @@ test('templates and instances account for every worker without changing VM accou
   assert.equal(available.test.memory, 0);
 });
 
-test('cluster presence is detected in mixed environments and SSH remains available only to VMs', () => {
+test('cluster presence, connection eligibility, and environment-driven flags behave consistently', () => {
   const vm = { environmentType: api.EnvironmentType.VirtualMachine };
   const envs = [vm, environment()];
   assert.equal(cluster.hasClusterEnvironment(envs), true);
@@ -225,6 +226,36 @@ test('cluster presence is detected in mixed environments and SSH remains availab
     }),
     false,
   );
+  assert.equal(
+    cluster.canConnectEnvironment({
+      ...environment(),
+      phase: api.Phase2.Ready,
+      guiEnabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    cluster.canConnectEnvironment({
+      ...environment(),
+      phase: api.Phase2.Ready,
+      guiEnabled: true,
+    }),
+    true,
+  );
+  assert.equal(
+    cluster.canConnectEnvironment({
+      ...vm,
+      phase: api.Phase2.Ready,
+      guiEnabled: false,
+    }),
+    true,
+  );
+  assert.equal(
+    cluster.getSafeEnvironmentWorkerCount({
+      environmentType: api.EnvironmentType.Cluster,
+    }),
+    1,
+  );
   const guiInstance = mapping.makeGuiInstance(
     instance([
       {
@@ -234,8 +265,8 @@ test('cluster presence is detected in mixed environments and SSH remains availab
       },
     ]),
   );
-  assert.equal(guiInstance.gui, false);
-  assert.equal(guiInstance.persistent, false);
+  assert.equal(guiInstance.gui, true);
+  assert.equal(guiInstance.persistent, true);
   assert.equal(guiInstance.allowPublicExposure, false);
 });
 

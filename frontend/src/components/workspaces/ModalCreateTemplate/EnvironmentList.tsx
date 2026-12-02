@@ -36,6 +36,8 @@ interface IEnvironmentLabelProps {
   publicSnapshotImageList?: ImageList;
   loadingPublicSnapshotImageList: boolean;
   publicSnapshotImageListError: boolean;
+  loadingClusterFlavors: boolean;
+  clusterFlavorsError: boolean;
   setInfoNumberTemplate: React.Dispatch<React.SetStateAction<number>>;
 }
 
@@ -49,6 +51,8 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
   publicSnapshotImageList,
   loadingPublicSnapshotImageList,
   publicSnapshotImageListError,
+  loadingClusterFlavors,
+  clusterFlavorsError,
   setInfoNumberTemplate,
 }) => {
   const form = Form.useFormInstance();
@@ -148,6 +152,8 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
                       loadingPublicSnapshotImageList
                     }
                     publicSnapshotImageListError={publicSnapshotImageListError}
+                    loadingClusterFlavors={loadingClusterFlavors}
+                    clusterFlavorsError={clusterFlavorsError}
                   />
                 ),
               }))}

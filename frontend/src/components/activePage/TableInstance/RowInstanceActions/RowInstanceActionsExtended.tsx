@@ -7,10 +7,7 @@ import { SelectOutlined } from '@ant-design/icons';
 import { type Instance, WorkspaceRole } from '../../../../utils';
 import { PublicExposureModal } from '../PublicExposureModal/PublicExposureModal';
 import { EnvironmentType, Phase2 } from '../../../../generated-types';
-import {
-  hasClusterEnvironment,
-  supportsEnvironmentSSH,
-} from '../../../../utils/cluster';
+import { supportsEnvironmentSSH } from '../../../../utils/cluster';
 const { Text } = Typography;
 
 const getSSHTooltipText = (
@@ -51,17 +48,12 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
     environments,
   } = instance;
 
-  const hasCluster = hasClusterEnvironment(environments ?? [instance]);
+  const sshEnvironments = environments?.filter(supportsEnvironmentSSH);
   const sshEnvironmentType =
-    environments?.find(supportsEnvironmentSSH)?.environmentType ??
-    environmentType;
-  const sshDisabled = hasCluster
-    ? !environments?.some(
-        env => supportsEnvironmentSSH(env) && env.phase === Phase2.Ready,
-      )
-    : status !== Phase2.Ready ||
-      environmentType === EnvironmentType.Container ||
-      environmentType === EnvironmentType.Standalone;
+    sshEnvironments?.[0]?.environmentType ?? environmentType;
+  const sshDisabled = environments?.length
+    ? !sshEnvironments?.some(env => env.phase === Phase2.Ready)
+    : status !== Phase2.Ready || !supportsEnvironmentSSH({ environmentType });
 
   // Disable Public Exposure if instance is not ready
   const publicExposureDisabled = status !== Phase2.Ready;

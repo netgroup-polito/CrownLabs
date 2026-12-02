@@ -48,10 +48,7 @@ import {
 import type { DeepPartial } from '@apollo/client/utilities';
 import type { JointContent } from 'antd/lib/message/interface';
 import type { Notifier } from './contexts/TenantContext';
-import {
-  getEnvironmentWorkerCount,
-  hasClusterEnvironment,
-} from './utils/cluster';
+import { getSafeEnvironmentWorkerCount } from './utils/cluster';
 
 type Nullable<T> = T | null | undefined;
 
@@ -99,33 +96,24 @@ export const makeGuiTemplate = (
 
   const environmentList = tq.original.spec?.environmentList ?? [];
   const hasMultipleEnvironments = environmentList.length > 1;
-  const hasCluster = hasClusterEnvironment(environmentList);
 
-  const hasGUI = environmentList.some(
-    env => env?.environmentType !== EnvironmentType.Cluster && env?.guiEnabled,
-  );
-  const hasPersistent = environmentList.some(
-    env => env?.environmentType !== EnvironmentType.Cluster && env?.persistent,
-  );
+  const hasGUI = environmentList.some(env => env?.guiEnabled);
+  const hasPersistent = environmentList.some(env => env?.persistent);
 
   // Aggregate Resources from Environments of template
   const aggregatedResources = environmentList.reduce(
     (acc, env) => {
       if (env?.resources) {
-        const workers = getEnvironmentWorkerCount(env);
-        const isCluster = env.environmentType === EnvironmentType.Cluster;
+        const workers = getSafeEnvironmentWorkerCount(env);
         acc.cpu += (env.resources.cpu ?? 0) * workers;
         acc.memorySum += env.resources.memory
           ? convertToGiB(env.resources.memory) * workers
           : 0;
-        acc.diskSum +=
-          !isCluster && env.resources.disk
-            ? convertToGiB(env.resources.disk)
-            : 0;
+        acc.diskSum += env.resources.disk
+          ? convertToGiB(env.resources.disk)
+          : 0;
 
-        const envOther = isCluster
-          ? {}
-          : parseOtherResources(env.resources?.otherResources);
+        const envOther = parseOtherResources(env.resources?.otherResources);
         Object.entries(envOther).forEach(([k, v]) => {
           acc.otherResources[k] = (acc.otherResources[k] || 0) + v;
         });
@@ -169,22 +157,17 @@ export const makeGuiTemplate = (
     },
     environmentList: environmentList.map(env => ({
       name: env?.name ?? '',
-      guiEnabled:
-        env?.environmentType !== EnvironmentType.Cluster && !!env?.guiEnabled,
+      guiEnabled: !!env?.guiEnabled,
       disableControls: env?.disableControls ?? undefined,
       containerStartupOptions: env?.containerStartupOptions ?? undefined,
       storageClassName: env?.storageClassName,
       rewriteUrl: !!env?.rewriteURL,
-      persistent:
-        env?.environmentType !== EnvironmentType.Cluster && !!env?.persistent,
+      persistent: !!env?.persistent,
       environmentType: env?.environmentType,
       cluster: env?.cluster
-        ? { workersCount: getEnvironmentWorkerCount(env) }
+        ? { workersCount: getSafeEnvironmentWorkerCount(env) }
         : undefined,
-      mountMyDriveVolume:
-        env?.environmentType === EnvironmentType.Cluster
-          ? false
-          : (env?.mountMyDriveVolume ?? true),
+      mountMyDriveVolume: env?.mountMyDriveVolume ?? true,
       image: env?.image ?? '',
       sharedVolumeMounts:
         env?.sharedVolumeMounts
@@ -197,15 +180,9 @@ export const makeGuiTemplate = (
       resources: {
         cpu: env?.resources?.cpu ?? 0,
         memory: env?.resources?.memory ?? '',
-        disk:
-          env?.environmentType === EnvironmentType.Cluster
-            ? '0Gi'
-            : (env?.resources?.disk ?? '0Gi'),
+        disk: env?.resources?.disk ?? '0Gi',
         reservedCPUPercentage: env?.resources?.reservedCPUPercentage ?? 50,
-        otherResources:
-          env?.environmentType === EnvironmentType.Cluster
-            ? {}
-            : parseOtherResources(env?.resources?.otherResources),
+        otherResources: parseOtherResources(env?.resources?.otherResources),
       },
     })),
     hasMultipleEnvironments,
@@ -215,8 +192,7 @@ export const makeGuiTemplate = (
     workspaceNamespace:
       'workspace-' +
       (tq.original.spec?.workspaceCrownlabsPolitoItWorkspaceRef?.name ?? ''),
-    allowPublicExposure:
-      !hasCluster && (tq.original.spec?.allowPublicExposure ?? false),
+    allowPublicExposure: tq.original.spec?.allowPublicExposure ?? false,
   } as Template;
 };
 
@@ -415,28 +391,25 @@ export const makeGuiInstance = (
       const parsedOther = parseOtherResources(
         templateEnv?.resources?.otherResources,
       );
-      const workers = getEnvironmentWorkerCount(templateEnv ?? {});
-      const isCluster =
-        templateEnv?.environmentType === EnvironmentType.Cluster;
+      const workers = getSafeEnvironmentWorkerCount(templateEnv ?? {});
 
       return {
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
-        guiEnabled: !isCluster && (templateEnv?.guiEnabled ?? false),
-        persistent: !isCluster && (templateEnv?.persistent ?? false),
+        guiEnabled: templateEnv?.guiEnabled ?? false,
+        persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
-        cluster: isCluster ? { workersCount: workers } : undefined,
+        cluster: templateEnv?.cluster ? { workersCount: workers } : undefined,
         quota: {
           cpu: (templateEnv?.resources?.cpu || 0) * workers,
           memory: templateEnv?.resources?.memory
             ? convertToGiB(templateEnv?.resources?.memory) * workers
             : 0,
-          disk:
-            !isCluster && templateEnv?.resources?.disk
-              ? convertToGiB(templateEnv?.resources?.disk)
-              : 0,
-          otherResources: isCluster ? {} : parsedOther,
+          disk: templateEnv?.resources?.disk
+            ? convertToGiB(templateEnv?.resources?.disk)
+            : 0,
+          otherResources: parsedOther,
         },
       } as InstanceEnvironment;
     }) ?? [];
@@ -451,10 +424,8 @@ export const makeGuiInstance = (
 
   // determine if public exposure is allowed from template spec
   const allowPublicExposure =
-    !hasClusterEnvironment(environments) &&
-    (spec?.templateCrownlabsPolitoItTemplateRef?.templateWrapper
-      ?.itPolitoCrownlabsV1alpha2Template?.spec?.allowPublicExposure ??
-      false);
+    spec?.templateCrownlabsPolitoItTemplateRef?.templateWrapper
+      ?.itPolitoCrownlabsV1alpha2Template?.spec?.allowPublicExposure ?? false;
 
   const instanceID = tenantNamespace + '/' + metadata?.name;
 
@@ -471,9 +442,8 @@ export const makeGuiInstance = (
     id: instanceID,
     name: name || '',
     prettyName: prettyName || '',
-    gui: environmentType !== EnvironmentType.Cluster && (guiEnabled || false),
-    persistent:
-      environmentType !== EnvironmentType.Cluster && (persistent || false),
+    gui: guiEnabled || false,
+    persistent: environments.some(env => env.persistent) || persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,
     templateId: makeTemplateKey(templateName, workspaceName),
@@ -805,25 +775,26 @@ export const getTemplatesMapped = (
     ] = instancesFiltered;
 
     const environmentList =
-      environments?.map(env => ({
-        name: env.name,
-        guiEnabled: env.guiEnabled || false,
-        persistent: env.persistent || false,
-        environmentType: env.environmentType,
-        cluster: env.cluster,
-        resources: {
-          cpu: (env.quota?.cpu || 0) / getEnvironmentWorkerCount(env),
-          disk: env.quota?.disk ? `${env.quota.disk}Gi` : '',
-          memory: env.quota?.memory
-            ? `${env.quota.memory / getEnvironmentWorkerCount(env)}Gi`
-            : '',
-          otherResources: env.quota?.otherResources || {},
-        },
-        image: '',
-        mountMyDriveVolume: false,
-        sharedVolumeMounts: [],
-        rewriteUrl: false,
-      })) || [];
+      environments?.map(env => {
+        const workers = getSafeEnvironmentWorkerCount(env);
+        return {
+          name: env.name,
+          guiEnabled: env.guiEnabled || false,
+          persistent: env.persistent || false,
+          environmentType: env.environmentType,
+          cluster: env.cluster,
+          resources: {
+            cpu: (env.quota?.cpu || 0) / workers,
+            disk: env.quota?.disk ? `${env.quota.disk}Gi` : '',
+            memory: env.quota?.memory ? `${env.quota.memory / workers}Gi` : '',
+            otherResources: env.quota?.otherResources || {},
+          },
+          image: '',
+          mountMyDriveVolume: false,
+          sharedVolumeMounts: [],
+          rewriteUrl: false,
+        };
+      }) || [];
 
     const aggregatedOther: Record<string, number> = {};
     environments?.forEach(env => {
