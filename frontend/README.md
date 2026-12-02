@@ -54,7 +54,7 @@ Describes how the User can read, modify, or subscribe to the state of Kubernetes
 
 Main Interacting Elements:
 
-* **QLKube**: GraphQL layer that translates frontend queries, mutations, and subscriptions into operations and watches on Kubernetes resources.
+* **QLKube**: GraphQL layer that translates frontend queries and mutations into Kubernetes API operations using the user's Bearer Token. For subscriptions, it validates user access and filters events from its Kubernetes watch stream, forwarding only resources the user is permitted to see.
 
 * **Kubernetes API Server**: Core cluster component that validates tokens, exposes, streams events, and persists the state of Kubernetes resources.
 
@@ -71,7 +71,7 @@ sequenceDiagram
     Note over GraphQL,APIServer: QLKube Startup
     GraphQL->>APIServer: Watch Kubernetes resources (with QLKube ServiceAccount Token)
     APIServer->>APIServer: Validate QLKube token 
-    APIServer-->>GraphQL: Open watch channel (stream cluster resource events)
+    APIServer-->>GraphQL: Open QLKube watch channel (stream cluster resource events)
 
     Note over User,LB: User must be authenticated with a valid Bearer Token (see Scenario 1)
 
@@ -79,9 +79,13 @@ sequenceDiagram
         User->>Browser: Perform UI action (read or write)
         Browser->>LB: HTTP POST /graph (Query/Mutation + Authorization: Bearer <token>)
         LB->>GraphQL: Route /graph request
-        GraphQL->>APIServer: Query or update Kubernetes resources (forward User Bearer Token)
-        APIServer->>APIServer: Validate User token
-        APIServer-->>GraphQL: Return resource data or operation result
+        Note over GraphQL,APIServer: QLKube may split a single user request into multiple Kubernetes API calls
+        loop For each Kubernetes API call needed to fulfill the user request
+            GraphQL->>APIServer: Query or update Kubernetes resources (forward User Bearer Token)
+            APIServer->>APIServer: Validate User token
+            APIServer-->>GraphQL: Return resource data or operation result
+        end
+        GraphQL->>GraphQL: Convert Kubernetes API response to GraphQL format
         GraphQL-->>LB: Return GraphQL payload
         LB-->>Browser: Forward GraphQL response
         Browser-->>User: Display updated state
@@ -89,13 +93,15 @@ sequenceDiagram
         User->>Browser: Open view requiring live updates
         Browser->>LB: WebSocket /graph (Subscription + Authorization: Bearer <token>)
         LB->>GraphQL: Route /graph connection
-        GraphQL->>APIServer: Watch on behalf of User (User Bearer Token)
+        GraphQL->>APIServer: Validate User access (forward User Bearer Token)
         APIServer->>APIServer: Validate User token
-        APIServer-->>GraphQL: Open watch channel (stream events visible to the User)
+        APIServer-->>GraphQL: Confirm User access
         GraphQL-->>LB: Open subscription channel
         LB-->>Browser: Establish WebSocket stream
         loop On Resource State Change
-            APIServer-->>GraphQL: Push resource event via watch channel
+            APIServer-->>GraphQL: Push resource event via QLKube watch channel
+            GraphQL->>GraphQL: Filter event according to User permissions
+            GraphQL->>GraphQL: Convert Kubernetes API response to GraphQL format
             GraphQL-->>LB: Push filtered GraphQL subscription event
             LB-->>Browser: Forward event payload
             Browser-->>User: Update UI in real-time
@@ -114,6 +120,7 @@ CrownLabs frontend provides **two main ways** to access an instance:
 
 Main Interconnecting Elements:
 - **Gateway API Data Plane:** Entry point for the traffic; enforces *Security Policies* (for Web GUI) and routes traffic.
+- **Kubernetes API Server**: Core cluster component that validates tokens, exposes, streams events, and persists the state of Kubernetes resources.
 - **Keycloak:** Acts as the *Identity & Authorization Server*, handling login, SSO sessions, and JWT token issuance.
 - **Instance Environment:** The virtual environment that exposes the remote desktop/web frontend or SSH target.
 - **Bastion WebSSH:** Intermediary service that enforces access policies and establishes the SSH session to the target instance.
@@ -157,7 +164,7 @@ sequenceDiagram
 
 #### 3B. Web SSH Access (`/app/instance/<uuid>/<env>/ssh`)
 
-Illustrates the WebSocket connection flow through the **Gateway API Plane** to the **Bastion WebSSH** service. Unlike the Web GUI mode, the Bastion enforces token/permission checks directly and rejects unauthorized connections without triggering an interactive login redirect.
+Illustrates the WebSocket connection flow through the **Gateway API Plane** to the **Bastion WebSSH** service. The terminal window and WebSocket connection open immediately; the Bastion forwards the user's token to the Kubernetes API Server for validation. If authentication fails, SSH session establishment fails and the terminal displays the connection error, without an interactive login redirect.
 
 ```mermaid
 sequenceDiagram
@@ -165,24 +172,29 @@ sequenceDiagram
     participant Browser as User Browser
     participant LB as Gateway API Plane
     participant Bastion as Bastion WebSSH
+    participant APIServer as Kubernetes API Server
     participant Instance as Instance Environment
 
     User->>Browser: Choose "Connect through SSH"
     Browser->>Browser: Resolve /app/instance/<uuid>/<env>/ssh & mount SSHTerminal
     Browser->>LB: Open WebSocket to /webssh (via SSHTerminal)
     LB->>Bastion: Route WebSocket connection to /webssh
-    Bastion->>Bastion: Enforce Security Policy (validate token & permissions)
+    Bastion-->>LB: Open Websocket connection
+    LB-->>Browser: Establish WebSocket connection
+    Browser-->>User: Display SSH terminal window
+    Browser-->>Bastion: Send User Bearer Token
+    Bastion->>APIServer: Forward User Bearer Token for validation
+    APIServer->>APIServer: Validate User token
+    APIServer-->>Bastion: Return token validation result
 
     alt Token is valid and user is authorized
         Bastion->>Instance: Establish SSH session
         Instance-->>Bastion: Open terminal stream
-        Bastion-->>LB: Stream terminal session
-        LB-->>Browser: Forward terminal stream to SSHTerminal
-        Browser-->>User: Display SSH terminal
-    else Unauthenticated or unauthorized
-        Bastion-->>LB: Reject WebSocket connection (401/403)
-        LB-->>Browser: Close WebSocket connection
-        Browser-->>User: Display connection error
+        Bastion-->>Browser: Stream terminal session
+        Browser-->>User: Display remote terminal
+    else User is not authenticated
+        Bastion-->>Browser: Send SSH connection failure and close Websocket
+        Browser-->>User: Display "Failed to establish SSH connection. Connection closed." in terminal
     end
 ```
 
