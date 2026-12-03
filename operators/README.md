@@ -58,33 +58,31 @@ Based on [Kubebuilder 2.3](https://github.com/kubernetes-sigs/kubebuilder.git), 
 The next picture shows the general architecture of the Instance Operator.
 On the left you can see the controller (in blue) and the two CRDs used to describe the desired status (in green) and better detailed below.
 On the right you can see the set of resources that are created for each environment.
-It is divided into two parts, one representing the components that are created only in the persistent case (that will be analyzed in the _Persistent Feature_ section), while the other one is the set of resources created in both scenarios (i.e. the VirtualMachine Instance itself and the components useful to connect to it, e.g. secret, service, and HTTPRoute or Ingress).
+It is divided into two parts, one representing the components that are created only in the persistent case (that will be analyzed in the _Persistent Feature_ section), while the other one is the set of resources created in both scenarios (i.e. the VirtualMachine Instance itself and the components useful to connect to it, e.g. secret, service, and HTTPRoute).
 
 ![Instance Operator Architecture](../documentation/instance-operator.svg)
 
 Upon the creation of an *Instance*, the operator triggers the creation of the following components:
-* Kubevirt VirtualMachine Instance and the logic to access the noVNC instance inside the VM (Service, and HTTPRoute when `gatewayApiMode` is enabled or Ingress otherwise)
+* Kubevirt VirtualMachine Instance and the logic to access the noVNC instance inside the VM (i.e. Service and HTTPRoute)
 * A [DataVolume](https://github.com/kubevirt/containerized-data-importer/blob/main/doc/datavolumes.md) (only in case of persistent VMs). It wraps a Persistent Volume Claim (PVC), and takes care of initializing it with the content of the selected VM image through an importer pod.
 
 All those resources are bound to the Instance life-cycle via the [OwnerRef property](https://kubernetes.io/docs/concepts/workloads/controllers/garbage-collection/)
 
 #### Gateway API & Exposition Flags
 
-The Instance Operator exposes VM and container instances through Gateway API `HTTPRoute` resources (or legacy `Ingress` objects):
+The Instance Operator exposes VM and container instances through Gateway API `HTTPRoute` resources:
 
 ##### Runtime Configuration Flags
 The Instance Operator behavior is configured through the following runtime command-line flags:
-* `--gateway-api-mode`: Enables Gateway API mode (`true`), triggering the reconciliation of `HTTPRoute` resources instead of legacy `Ingress` objects.
 * `--gateway-api-refs-values`: Specifies the target Gateway reference in `<gateway-namespace>/<gateway-name>` format (e.g., `crownlabs-production/crownlabs-main`). The operator parses this string to extract the target namespace and name to populate the `parentRef` field of the `HTTPRoute`. Note that this is a **strictly syntactic parser**: it only validates the format (the presence of the slash separator) but performs no semantic checks. It does not verify if the specified namespace or Gateway actually exist in the cluster. This avoids hardcoding internal names and guarantees maximum flexibility and decoupling from the Gateway's lifecycle.
-* `--enable-auth`: Enables (`true`) or disables (`false`) the enforcement of authentication on the exposed resources via Gateway/Ingress.
 
 ##### Exposition Enablement Mechanics
-To manage the exposure state of services dynamically without destroying or recreating the underlying workloads, CrownLabs uses toggle mechanisms (replacing legacy `ingress enable` patterns):
-* **For WebSSH Bastion**: Controlled via the Helm chart parameter `webssh.expositionEnabled` (which acts as the `exposition enable` flag). Enabling or disabling it toggles the generation of the `HTTPRoute`/`Ingress` resource, allowing or blocking external SSH access while the Bastion daemon pods remain running.
-* **For Instances (VMs/Containers)**: Controlled via the `running` field in the `InstanceSpec`. For non-persistent environments, when `running` is set to `false`, the operator tears down the exposition objects (`HTTPRoute`/`Ingress` and `Service`) to make the instance unreachable, while preserving the environment specification so it can be re-exposed later without data loss.
+To manage the exposure state of services dynamically without destroying or recreating the underlying workloads, CrownLabs uses toggle mechanisms:
+* **For WebSSH Bastion**: Controlled via the Helm chart parameter `webssh.expositionEnabled` (which acts as the `exposition enable` flag). Enabling or disabling it toggles the generation of the `HTTPRoute` resource, allowing or blocking external SSH access while the Bastion daemon pods remain running.
+* **For Instances (VMs/Containers)**: Controlled via the `running` field in the `InstanceSpec`. For non-persistent environments, when `running` is set to `false`, the operator tears down the exposition objects (`HTTPRoute` and `Service`) to make the instance unreachable, while preserving the environment specification so it can be re-exposed later without data loss.
 
 ##### Modular Refactoring: GUI Exposition Functions
-To abstract the differences between Ingress and HTTPRoute, all internal GUI exposure path helper functions have been renamed from `Ingress` to `Exposition`:
+To abstract the HTTP route management, all internal GUI exposure path helper functions use the `Exposition` naming:
 * `ExpositionGUIPath`: returns the path of the route targeting the environment GUI vnc or Standalone.
 * `ExpositionGUICleanPath`: returns the clean path without regex.
 * `ExpositionGuiStatusURL`: composes the instance GUI status URL.
@@ -97,7 +95,7 @@ This establishes a controller reference, ensuring that any modifications to the 
 
 ##### Exposition Accepted Status (`expositionAccepted`)
 The Instance Custom Resource Definition (CRD) includes the boolean status field `expositionAccepted` under each environment in `.status.environments[].expositionAccepted`.
-* **Accepted**: For HTTPRoute, the operator dynamically reads the Gateway's parent binding status to check if it has been accepted by the Gateway controller (using the `RouteConditionAccepted` condition). For legacy Ingress, the status is set to `true` immediately upon creation.
+* **Accepted**: For HTTPRoute, the operator dynamically reads the Gateway's parent binding status to check if it has been accepted by the Gateway controller (using the `RouteConditionAccepted` condition).
 * **Troubleshooting**: A status of `false` does not necessarily mean a platform failure. For example, in environments connecting via WebSSH Bastion where a public URL is absent, `false` is acceptable. However, if a public URL is present and `expositionAccepted` remains `false`, it indicates a listener mismatch, missing labels, or configuration issue that requires troubleshooting.
 
 ##### Dynamic Environment IP Resolution
@@ -220,6 +218,7 @@ Below you will find a concise description of the reconcile flow, the assignment 
 - The Instance controller reconciles the Instance and invokes the public-exposure enforcement (see `pkg/instctrl/publicexposure.go`). When `spec.publicExposure` is present and valid, the controller creates or updates a `Service` of type `LoadBalancer` to expose the requested port mappings.
 - The public IP and ports are allocated according to controller rules and constraints: the IP is picked from a configured pool (Helm), while target and external ports come from the `spec.publicExposure` request.
 - Once the LoadBalancer Service is created/updated, the operator sets `status.publicExposure` on the Instance and creates or removes the corresponding `NetworkPolicy` to allow traffic to the instance (`pkg/instctrl/networkpolicy.go`).
+- The controller watches the LoadBalancer Service, hence the external IP is reported in `status.publicExposure` as soon as the LoadBalancer controller assigns it.
 
 #### Developer reference (implementation and useful links)
 - `pkg/instctrl/publicexposure.go` — entrypoint for the feature. Contains `EnforcePublicExposure`, `enforcePublicExposurePresence` and `enforcePublicExposureAbsence`, which orchestrate Service creation/update/deletion and Instance status updates.
@@ -253,19 +252,35 @@ Below you will find a concise description of the reconcile flow, the assignment 
   After the Service is ready, the operator updates `instance.Status.PublicExposure` with the `ExternalIP` and the assigned ports, and creates the needed `NetworkPolicy` to allow traffic to the Instance (`pkg/instctrl/networkpolicy.go`).
 
 #### Helm
-The public exposure configuration is in the instance-operator values chart under `configurations.publicExposure`.
+The public exposure configuration is in the instance-operator values chart under `configurations.publicExposure`. The defaults target Cilium LB-IPAM:
   ```yaml
   configurations:
     publicExposure:
-    # IP pool used to assign public IPs to Services
-    ipPool:
-      - "172.18.0.240-172.18.0.249"
-      - "172.18.0.250/30"
-    # Common annotations applied to all LoadBalancers (format: key1=val1,key2=val2)
-    commonAnnotations: "metallb.universe.tf/allow-shared-ip=pe"
-    # Annotation key used to pre-assign IPs to LoadBalancers
-    loadBalancerIPsKey: "metallb.universe.tf/loadBalancerIPs"
+      # IP pool used to assign public IPs to Services (single IPs, ranges or CIDRs)
+      ipPool:
+        - "130.192.77.93-130.192.77.95"
+      # Common annotations applied to all LoadBalancers (format: key1=val1,key2=val2)
+      commonAnnotations: "lbipam.cilium.io/sharing-key=crownlabs-pe,lbipam.cilium.io/sharing-cross-namespace=*"
+      # Common labels applied to all LoadBalancers (format: key1=val1,key2=val2)
+      commonLabels: "lb-ipam.cilium.io/pool=public"
+      # Annotation key used to pre-assign IPs to LoadBalancers
+      loadBalancerIPsKey: "lbipam.cilium.io/ips"
   ```
+
+With Cilium LB-IPAM, a sharing key is scoped to a single namespace: Instances of different tenants requesting the same IP stay pending unless cross-namespace sharing is allowed on all the Services sharing it. Since the annotations are comma-separated, only the `*` value is supported. The pool must not include addresses of LoadBalancer Services that cannot be shared, such as the SSH bastion. The operator only considers the public exposure Services when looking for free IPs and ports, hence the bastion should be pinned to an address outside the pool (e.g., `lbipam.cilium.io/ips: "130.192.77.92"` in `bastion.serviceAnnotations`), otherwise Cilium may assign it one of the pool addresses.
+
+With MetalLB (e.g., on a local kind cluster), the configuration becomes:
+  ```yaml
+  configurations:
+    publicExposure:
+      ipPool:
+        - "172.18.0.240-172.18.0.249"
+        - "172.18.0.250/30"
+      commonAnnotations: "metallb.universe.tf/allow-shared-ip=pe"
+      loadBalancerIPsKey: "metallb.universe.tf/loadBalancerIPs"
+  ```
+
+Common labels and annotations are enforced on every reconciliation, hence configuration changes are propagated also to the existing Services.
 
 #### Validation and controls
 - Requests are validated by `ValidatePublicExposureRequest` (checks for duplicates, ranges, protocols, etc.).
@@ -521,6 +536,131 @@ For a deeper definition go to
 - `Tenant` [YAML version](./deploy/crds/crownlabs.polito.it_tenants.yaml)
 - `Workspace` [GoLang code version](./api/v1alpha1/workspace_types.go)
 - `Workspace` [YAML version](./deploy/crds/crownlabs.polito.it_workspaces.yaml)
+- `CrownJob` [GoLang code version](./api/v1alpha2/crownjob_types.go)
+- `CrownJob` [YAML version](./deploy/crds/crownlabs.polito.it_crownjobs.yaml)
+
+### Job API
+
+The job API lets a user run a batch job from one of their Instances ("Run job"): the job copies the environment of the Instance, runs once, and ends. It consists of optional fields in Workspace and Template, and of the namespaced `CrownJob` resource (`crownlabs.polito.it/v1alpha2`), one object per run. The controller that runs the jobs follows in a later change: for now, the API server only stores and validates these resources.
+
+A Workspace runs jobs only if it has `jobOptions`:
+- `priority`, from 0 to 10000 (default 100), the priority of all the jobs of the Workspace: when jobs of several Workspaces wait for the same shared resources, the job with the higher value is admitted first. The operator creates one Kueue `WorkloadPriorityClass` per Workspace, named `workspace-<name of the Workspace>`, with this value: it orders the jobs in the queues of Kueue, and does not change the priority of their pods.
+- `queueLimits`, required: the limits of the job queue, named like the requests and limits of a container:
+  - `limits`, required, with at least one resource: the most that all the jobs of the Workspace may use at the same time;
+  - `requests`: the resources reserved for the jobs of the Workspace; the operator checks that requests do not exceed limits;
+  - `jobLimits`: the most that one job may run (`maxRunTime`) and ask for (`resources`);
+  - `perUser`: the limits of each member.
+- `overrideWindows`: each window changes some limits during given hours of given days. Every field set in `overrides` (`limits`, `requests`, `jobLimits`, `perUser`) replaces the default of `queueLimits` as a whole, without merging the content, and the omitted fields keep the default. `limits` is required only in `queueLimits`, not in `overrides`.
+
+The days and times of a window are in UTC, so a window does not follow daylight saving time (e.g., 20:00 in Rome is 19:00 UTC in winter and 18:00 UTC in summer). A window covers `[start, end)` within one day: `start` is included, `end` is excluded, and `end` may be `"24:00"`. A window cannot cross midnight (UTC), so a night needs two windows (`"20:00"`-`"24:00"` and `"00:00"`-`"06:00"`); quote the times in YAML. Durations are a positive number of at most four digits followed by `m`, `h` or `d` (e.g., `30m`, `6h`, `2d`), the format read by `ParseDurationWithDays`; `never` is not allowed.
+
+```yaml
+apiVersion: crownlabs.polito.it/v1alpha1
+kind: Workspace
+metadata:
+  name: ml
+spec:
+  prettyName: Machine Learning
+  quota:
+    cpu: 16
+    memory: "32Gi"
+    instances: 4
+  jobOptions:
+    priority: 100
+    queueLimits:
+      limits:
+        cpu: "16"
+        memory: "64Gi"
+        nvidia.com/gpu: "2"
+      jobLimits:
+        maxRunTime: 6h
+        resources:
+          cpu: "8"
+          memory: "32Gi"
+          nvidia.com/gpu: "1"
+      perUser:
+        resources:
+          nvidia.com/gpu: "1"
+        maxActiveJobs: 2
+    overrideWindows:
+      - days: [Mon, Tue, Wed, Thu, Fri]
+        start: "19:00"
+        end: "24:00"
+        overrides:
+          limits:
+            cpu: "32"
+            memory: "128Gi"
+            nvidia.com/gpu: "4"
+```
+
+The operator will report the state of the job queue of a Workspace in `status.conditions`, as the condition of type `QueueReady`, also shown in the `Queue Ready` column of `kubectl get workspaces`: `True` if the job queue exists and its requests fit in the job capacity; `False`, with a reason and a message, if it could not be created or grown (e.g., the requests of all the queues would exceed the job capacity). In that case the Workspace itself is still created.
+
+`maxRunTime` and `resources` have one type, `JobLimits`: the `jobLimits` of a `queueLimits` in a Workspace, and inline in the `job` section of a Template, with the same validation in both. A `maxRunTime` is counted from the start of the pod of the job, so its set-up (mounting the disk, downloading the image) is included. In a Template they are the time limit and the resources of its jobs: the operator applies the smaller of its `maxRunTime` and that of the Workspace; a resource listed in `resources` (e.g., `cpu`, `memory`, `nvidia.com/gpu`) replaces the value of the Instance for the job, with requests equal to limits, the resources not listed keep the values of the Instance, and a quantity of 0 of an extended resource (e.g., `nvidia.com/gpu: 0`) means that the job does not ask for it, even if the Instance does.
+
+A Template enables "Run job" through a `job` section. The environment it names must be persistent and of type `Container` or `Standalone`. A job changes only the arguments of its container, never the entrypoint of the image: `args` and `editable` (default `false`) decide them.
+
+| `editable` | the args used | absent | a list, even empty |
+|---|---|---|---|
+| `false` | the `args` of the Template only | the args of the container | copied as they are |
+| `true` | the `args` of the CrownJob only | the args of the container | copied as they are |
+
+- **The args of the container** are the `startupArgs` of the environment, or else the CMD of the image.
+- **A list replaces them as it is.** An empty list sets no args, and Kubernetes then uses the CMD of the image.
+- **With `editable: true`, the operator never reads the `args` of the Template.** They are only the default that the dashboard shows and lets the user restore.
+- **A CrownJob may set `args`**, the empty list included, only if the `job` section of its Template is `editable`; the operator checks this.
+
+The image must be prepared to run its args in a job, and it can detect a job through the environment variable `CROWNLABS_JOB=true`.
+
+```yaml
+apiVersion: crownlabs.polito.it/v1alpha2
+kind: Template
+metadata:
+  name: pytorch-gpu
+  namespace: workspace-ml
+spec:
+  prettyName: PyTorch (GPU)
+  description: JupyterLab with PyTorch
+  workspace.crownlabs.polito.it/WorkspaceRef:
+    name: ml
+  environmentList:
+    - name: jupyter-env
+      environmentType: Standalone
+      image: harbor.crownlabs.polito.it/crownlabs-standalone/jupyterlab:1.0.0
+      persistent: true
+      resources:
+        cpu: 4
+        memory: 8G
+        disk: 20G
+        reservedCPUPercentage: 50
+  job:
+    environmentName: jupyter-env
+    args: ["python", "train.py"]
+    resources:
+      nvidia.com/gpu: 1
+    maxRunTime: 4h
+```
+
+A CrownJob is created in the namespace of its Instance, whose name is in `spec.instance`. `spec.prettyName` is an optional free text for the user. The dashboard names each CrownJob through `metadata.generateName: <name of the Instance>-`, so the API server appends a random suffix (e.g., `pytorch-gpu-x7k2p-4mz9q`); with kubectl, such an object needs `kubectl create`, since `kubectl apply` requires a name. `spec.args` are the args of the run:
+
+| `spec.args` | the args of the container of the job |
+|---|---|
+| absent | unchanged: the `startupArgs` of the environment, or else the CMD of the image |
+| `[]` | none, so Kubernetes uses the CMD of the image |
+| a list | that list, as it is |
+
+`spec.args` may be set, `[]` included, only if the `job` section of the Template is `editable`; the operator checks this. Like that of InstanceSnapshot, its `spec` is immutable: to change a run, delete it and create a new one. `spec.maxRunTime`, like the `maxRunTime` of a Template, is counted from the start of the pod of the job, so its set-up is included. The operator will report the progress of the run in `status` (`phase`, `reason`, `message`, `queuePosition`, `deadline` and `runFolder`); `deadline` is the start of the pod of the job plus its maximum run time.
+
+```yaml
+apiVersion: crownlabs.polito.it/v1alpha2
+kind: CrownJob
+metadata:
+  generateName: pytorch-gpu-x7k2p-
+  namespace: tenant-mario
+spec:
+  instance: pytorch-gpu-x7k2p
+  prettyName: Training, 3 epochs
+  maxRunTime: 1h
+```
 
 ## CrownLabs InstanceSnapshot Controller
 

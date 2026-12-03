@@ -18,7 +18,7 @@ const DriveView: React.FC = () => {
 
   // Handle delay logic:
   // 1. If instance is Ready on first load -> No delay
-  // 2. If instance becomes Ready after starting -> 2s delay for ingress
+  // 2. If instance becomes Ready after starting -> 2s delay for the HTTPRoute
   useEffect(() => {
     if (!instancesLoaded) return;
 
@@ -30,7 +30,7 @@ const DriveView: React.FC = () => {
         // Was ready immediately on load - no delay needed
         setReadyDelayed(true);
       } else if (!readyDelayed) {
-        // Became ready dynamically - wait for ingress
+        // Became ready dynamically - wait for the HTTPRoute
         const timer = setTimeout(() => {
           setReadyDelayed(true);
         }, 2000);
