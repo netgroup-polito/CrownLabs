@@ -4,13 +4,15 @@ This file describes the logical flow, structure, and general coding guidelines o
 
 ## Frontend Logic
 
-The CrownLabs frontend is implemented as a **Single Page Application (SPA)** responsible for rendering the user interface, managing client-side state. The following scenarios detail its core operational flows: user authentication through **Keycloak**, resource management via the **GraphQL** API layer, and secure access to remote environments across the **Gateway API Data Plane**.
+The CrownLabs frontend is implemented as a **Single Page Application (SPA)** in charge of rendering the user interface, managing client-side state.
+We present in the following its main operational workflows: (1) user authentication through **Keycloak**, (2) resource management via the **GraphQL** API layer, and (3) secure access to remote environments across the **Gateway API Data Plane**.
 
 ### Scenario 1: Login and Authentication
 
-CrownLabs is a **SPA**: after loading the initial assets, the JavaScript code runs in the user's browser and detects whether the user is already authenticated or not, triggering the OIDC authentication procedure with **Keycloak** if a valid session or active token is missing.
+CrownLabs is a **SPA**, hence a webserver in CrownLabs will always return the initial assets to the client (HTML, CSS, JS, etc.), without requiring any authentication.
+When loading the initial assets, the JavaScript code runs in the user's browser and detects whether the user is already authenticated or not; if it cannot found a valid session or an active token, it triggers the OIDC authentication procedure with **Keycloak**.
 
-Main Interacting Elements:
+Main interacting elements:
 * **Browser:** The user browser executes the SPA's JavaScript code, managing state, routing, and rendering.
 * **Web Server:** Delivers the static frontend application files.
 * **Keycloak:** Acts as the *Identity & Authorization Server*, handling login, SSO sessions, and JWT token issuance.
@@ -23,7 +25,7 @@ sequenceDiagram
     participant Keycloak as Keycloak<br/>(OIDC Provider)
 
     User->>Browser: Navigate to crownlabs.polito.it/app
-    Browser->>Server: Request assets
+    Browser->>Server: Request web assets
     Server-->>Browser: Return HTML, CSS, and JS bundle
     Browser->>Browser: Execute JS bundle and initialize SPA
     Browser->>Browser: Check for active token / valid session
@@ -48,11 +50,12 @@ sequenceDiagram
 
 ### Scenario 2: GraphQL Operations
 
-Describes how the User can read, modify, or subscribe to the state of Kubernetes resources via the GraphQL endpoint. Every action request carries the `Bearer Token` to enable identity validation and permission checks across the chain. Therefore, the User must already be authenticated.
+This workflow describes how the User can read, modify, or subscribe to the state of Kubernetes resources via the GraphQL endpoint.
+Each GraphQL request carries the `Bearer Token` to enable identity validation and permission checks across the chain. Therefore, the User must already be authenticated.
 
-**Note**: Access the GraphQL playground at `crownlabs.polito.it/graph`.
+**Note**: The GraphQL playground is available at [https://crownlabs.polito.it/graph](https://crownlabs.polito.it/graph).
 
-Main Interacting Elements:
+Main interacting elements:
 
 * **QLKube**: GraphQL layer that translates frontend queries and mutations into Kubernetes API operations using the user's Bearer Token. For subscriptions, it validates user access and filters events from its Kubernetes watch stream, forwarding only resources the user is permitted to see.
 
@@ -111,14 +114,14 @@ sequenceDiagram
 
 ### Scenario 3: Accessing a Remote Instance
 
-CrownLabs frontend provides **two main ways** to access an instance:
+CrownLabs frontend provides **two main ways** to access a remote instance (e.g., a VM):
 
 - **Web GUI Mode:** *(see point 3A below)* the browser opens the instance-provided web interface, such as VS Code or the distro's GNOME remote desktop.
 - **Web SSH:** *(see point 3B below)* the browser opens a WebSocket connection routed to the `/webssh` gateway endpoint; the Bastion service validates the session/token and establishes SSH access to the selected instance.
 
 **Note**: CrownLabs provides also a [direct SSH connection](#environment-ip-resolution--ssh-access) bypassing the frontend. 
 
-Main Interconnecting Elements:
+Main interacting elements:
 - **Gateway API Data Plane:** Entry point for the traffic; enforces *Security Policies* (for Web GUI) and routes traffic.
 - **Kubernetes API Server**: Core cluster component that validates tokens, exposes, streams events, and persists the state of Kubernetes resources.
 - **Keycloak:** Acts as the *Identity & Authorization Server*, handling login, SSO sessions, and JWT token issuance.
@@ -127,7 +130,7 @@ Main Interconnecting Elements:
 
 #### 3A. Web GUI Mode Access (`/instance/<uuid>/<env>`)
 
-Illustrates the traffic routing and integrated **OIDC Authentication Flow** managed by the **Gateway API Plane** and **Keycloak** when accessing the graphical web interface of an instance.
+The following picture shows the traffic routing and integrated **OIDC Authentication Flow** managed by the **Gateway API Plane** and **Keycloak** when accessing the graphical web interface of an instance.
 
 ```mermaid
 sequenceDiagram
@@ -164,7 +167,7 @@ sequenceDiagram
 
 #### 3B. Web SSH Access (`/app/instance/<uuid>/<env>/ssh`)
 
-Illustrates the WebSocket connection flow through the **Gateway API Plane** to the **Bastion WebSSH** service. The terminal window and WebSocket connection open immediately; the Bastion forwards the user's token to the Kubernetes API Server for validation. If authentication fails, SSH session establishment fails and the terminal displays the connection error, without an interactive login redirect.
+The following picture shows the WebSocket connection flow through the **Gateway API Plane** to the **Bastion WebSSH** service. The terminal window and WebSocket connection open immediately; the Bastion forwards the user's token to the Kubernetes API Server for validation. If authentication fails, SSH session establishment fails and the terminal displays the connection error, without an interactive login redirect.
 
 ```mermaid
 sequenceDiagram
@@ -198,9 +201,9 @@ sequenceDiagram
     end
 ```
 
-## Setup
+## Frontend setup (for local development)
 
-Before starting set the necessary environment variables either using a `.env` file (preferred on windows) or by defining them on your local machine. To setup the repo, use the following commands.
+Before starting, set the necessary environment variables either using a `.env` file (preferred on windows) or by defining them on your local machine. To setup the repo, use the following commands.
 
 ```bash
 # install necessary packages
