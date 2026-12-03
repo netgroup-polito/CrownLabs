@@ -48,6 +48,7 @@ import {
 import type { DeepPartial } from '@apollo/client/utilities';
 import type { JointContent } from 'antd/lib/message/interface';
 import type { Notifier } from './contexts/TenantContext';
+import { getSafeEnvironmentWorkerCount } from './utils/cluster';
 
 type Nullable<T> = T | null | undefined;
 
@@ -103,9 +104,10 @@ export const makeGuiTemplate = (
   const aggregatedResources = environmentList.reduce(
     (acc, env) => {
       if (env?.resources) {
-        acc.cpu += env.resources.cpu ?? 0;
+        const workers = getSafeEnvironmentWorkerCount(env);
+        acc.cpu += (env.resources.cpu ?? 0) * workers;
         acc.memorySum += env.resources.memory
-          ? convertToGiB(env.resources.memory)
+          ? convertToGiB(env.resources.memory) * workers
           : 0;
         acc.diskSum += env.resources.disk
           ? convertToGiB(env.resources.disk)
@@ -162,6 +164,9 @@ export const makeGuiTemplate = (
       rewriteUrl: !!env?.rewriteURL,
       persistent: !!env?.persistent,
       environmentType: env?.environmentType,
+      cluster: env?.cluster
+        ? { workersCount: getSafeEnvironmentWorkerCount(env) }
+        : undefined,
       mountMyDriveVolume: env?.mountMyDriveVolume ?? true,
       image: env?.image ?? '',
       sharedVolumeMounts:
@@ -386,6 +391,7 @@ export const makeGuiInstance = (
       const parsedOther = parseOtherResources(
         templateEnv?.resources?.otherResources,
       );
+      const workers = getSafeEnvironmentWorkerCount(templateEnv ?? {});
 
       return {
         name: envStatus?.name ?? templateEnv?.name ?? '',
@@ -394,10 +400,11 @@ export const makeGuiInstance = (
         guiEnabled: templateEnv?.guiEnabled ?? false,
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
+        cluster: templateEnv?.cluster ? { workersCount: workers } : undefined,
         quota: {
-          cpu: templateEnv?.resources?.cpu || 0,
+          cpu: (templateEnv?.resources?.cpu || 0) * workers,
           memory: templateEnv?.resources?.memory
-            ? convertToGiB(templateEnv?.resources?.memory)
+            ? convertToGiB(templateEnv?.resources?.memory) * workers
             : 0,
           disk: templateEnv?.resources?.disk
             ? convertToGiB(templateEnv?.resources?.disk)
@@ -436,7 +443,7 @@ export const makeGuiInstance = (
     name: name || '',
     prettyName: prettyName || '',
     gui: guiEnabled || false,
-    persistent: persistent || false,
+    persistent: environments.some(env => env.persistent) || persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,
     templateId: makeTemplateKey(templateName, workspaceName),
@@ -768,22 +775,26 @@ export const getTemplatesMapped = (
     ] = instancesFiltered;
 
     const environmentList =
-      environments?.map(env => ({
-        name: env.name,
-        guiEnabled: env.guiEnabled || false,
-        persistent: env.persistent || false,
-        environmentType: env.environmentType,
-        resources: {
-          cpu: env.quota?.cpu || 0,
-          disk: env.quota?.disk ? `${env.quota.disk}Gi` : '',
-          memory: env.quota?.memory ? `${env.quota.memory}Gi` : '',
-          otherResources: env.quota?.otherResources || {},
-        },
-        image: '',
-        mountMyDriveVolume: false,
-        sharedVolumeMounts: [],
-        rewriteUrl: false,
-      })) || [];
+      environments?.map(env => {
+        const workers = getSafeEnvironmentWorkerCount(env);
+        return {
+          name: env.name,
+          guiEnabled: env.guiEnabled || false,
+          persistent: env.persistent || false,
+          environmentType: env.environmentType,
+          cluster: env.cluster,
+          resources: {
+            cpu: (env.quota?.cpu || 0) / workers,
+            disk: env.quota?.disk ? `${env.quota.disk}Gi` : '',
+            memory: env.quota?.memory ? `${env.quota.memory / workers}Gi` : '',
+            otherResources: env.quota?.otherResources || {},
+          },
+          image: '',
+          mountMyDriveVolume: false,
+          sharedVolumeMounts: [],
+          rewriteUrl: false,
+        };
+      }) || [];
 
     const aggregatedOther: Record<string, number> = {};
     environments?.forEach(env => {

@@ -319,6 +319,23 @@ Instance IP addresses and SSH access instructions are handled through a joint ba
    ```
 2. **WebSSH Connection**: For in-browser SSH sessions, the frontend builds the URL `/instance/${namespace}/${name}/${envName}/ssh`, launching the WebSSH terminal component (`SSHTerminal`) which connects via WebSockets to the Bastion service exposed on `/webssh`.
 
+## Kubernetes cluster templates
+
+Template and instance resource summaries, including quota prechecks, count CPU
+and RAM for all workers. These are worker-only estimates: the flavor's
+control-plane and storage allocations are not exposed by the catalog, and
+Kubernetes remains authoritative for resource quota enforcement.
+
+Cluster GUI/SSH/kubeconfig access and stop/restart are not implemented by the
+current backend. The editor hides unsupported environment controls (storing
+disabled flags such as `guiEnabled: false`, `persistent: false`, and
+`mountMyDriveVolume: false` on the environment); templates containing a cluster
+disable inactivity cleanup, public port exposure, and node selection, while
+preserving maximum-lifetime cleanup. Instance actions derive availability
+directly from the template and environment flags (plus SSH support), so
+supported VM connections and persistence controls remain available in mixed
+instances. Cluster instances can still be monitored and deleted.
+
 ## Useful links
 
 - [Useful answer for deploying react app on subroute](https://stackoverflow.com/questions/49429906/how-should-i-configure-create-react-app-to-serve-app-from-subdirectory/58508562#58508562)

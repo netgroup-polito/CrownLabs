@@ -17,6 +17,10 @@ import {
 import { type Instance, WorkspaceRole } from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
+import {
+  canConnectEnvironment,
+  supportsEnvironmentSSH,
+} from '../../../../utils/cluster';
 export interface IRowInstanceActionsDefaultProps {
   extended: boolean;
   instance: Instance;
@@ -58,6 +62,13 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
                 <br />
                 Please delete an instance to create a new one
               </div>
+            ) : status === Phase2.Ready &&
+              environmentType === EnvironmentType.Cluster &&
+              environments?.length === 1 ? (
+              <div>
+                Cluster connection credentials are not available through the
+                dashboard yet.
+              </div>
             ) : (
               <div>
                 <div>
@@ -91,9 +102,10 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     return 'default';
   };
 
-  const connectDisabled =
-    status !== Phase2.Ready ||
-    (environmentType === EnvironmentType.Container && !gui);
+  const connectDisabled = environments?.length
+    ? !environments.some(canConnectEnvironment)
+    : status !== Phase2.Ready ||
+      (environmentType === EnvironmentType.Container && !gui);
 
   const font22px = { fontSize: '22px' };
 
@@ -111,7 +123,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
       const baseUrl = url?.endsWith('/') ? url.slice(0, -1) : url;
       const envUrl = `${baseUrl}/${env.name}/`;
       window.open(envUrl, '_blank');
-    } else {
+    } else if (supportsEnvironmentSSH(env)) {
       setSshModal(true);
     }
   };
@@ -121,14 +133,13 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     if (!environments || environments.length <= 1) return [];
 
     return environments.map(env => {
-      const isReady = env.phase === Phase2.Ready;
       const isGuiEnabled = env.guiEnabled;
 
       return {
         key: env.name,
         label: env.name,
         icon: isGuiEnabled ? <ExportOutlined /> : <CodeOutlined />,
-        disabled: !isReady,
+        disabled: !canConnectEnvironment(env),
         onClick: () => handleEnvironmentConnect(env),
       };
     });
