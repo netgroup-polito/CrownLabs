@@ -63,7 +63,7 @@ const (
 	// HeaderFooterTemplatePath is the default path for the header/footer template.
 	HeaderFooterTemplatePath string = "defaults_crownlabs_headers.yaml"
 
-	// DefaultTimeout is the default value of Client.Timeout
+	// DefaultTimeout is the default value of Client.Timeout.
 	DefaultTimeout = 10 * time.Second
 )
 
