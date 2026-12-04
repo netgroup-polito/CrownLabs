@@ -485,12 +485,9 @@ Each workspace the tenant has been notified about has its own annotation on the 
 - The annotation is created once the email about joining the workspace has been sent, and deleted once the email about leaving it has been sent, so being added again sends a new email (and records a new time).
 - A failed email leaves the annotation of that workspace unchanged, so it is retried at the next reconcile, without affecting the tenant readiness.
 - An annotation for a workspace the tenant is not part of is treated as a removal: it is deleted, and a removal email is sent. To mark a workspace as already notified (e.g., in a bulk import), set its annotation in the same request that adds the tenant to the workspace, or keep notification disabled for the first reconciliation run (in order to update annotations).
-- The annotations are kept up to date in the same way even when notifications are disabled, without sending emails, so enabling them never sends emails for earlier changes.
+- The annotations are kept up to date in the same way even when notifications are disabled, so enabling them never sends emails for earlier changes.
   In that case, the timestamp is when the operator detected the addition (shortly after the tenant was added, as the change triggers a reconcile).
-- Any workspace without an annotation is notified, including those of the tenants created before this feature. To avoid emailing all of them, deploy the first version with notifications disabled, so that the operator records their current workspaces without sending any email, and enable notifications afterwards.
-  Only the tenants the operator manages to reconcile in the meantime are recorded: the others (e.g., not yet verified) are notified about all their workspaces once reconciled.
-  The timestamp of these workspaces is the time of that first deployment, as the time the tenants actually joined them is not stored anywhere.
-- Annotations are limited to 256 KiB in total per object: with the longest workspace names (53 characters, as the `crownlabs.polito.it/workspace-<workspace>` label allows), a tenant can be notified about up to roughly 2,300 workspaces.
+- Any workspace without an annotation is notified, including those of the tenants created before this feature. To avoid emailing all of them, **deploy the first version with notifications disabled**, so that the operator records their current workspaces without sending any email, and enable notifications afterwards.
 
 ### Usage
 
