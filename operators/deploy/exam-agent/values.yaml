@@ -5,7 +5,7 @@
 replicaCount: 1
 
 configurations:
-  # Comma separated list of whitelisted IPs (can include glob expressions) that can create instances
+  # Comma-separated CIDRs allowed to read instance JSON and manage instances.
   allowedIPs: ""
   targetNamespace: "crownlabs-exam"
 
@@ -31,7 +31,7 @@ podSecurityContext: {}
 securityContext:
   capabilities:
     drop:
-    - ALL
+      - ALL
   readOnlyRootFilesystem: true
   runAsNonRoot: true
   runAsUser: 20000
