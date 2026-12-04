@@ -39,6 +39,21 @@ type TemplateAdapter struct {
 	CreatedAt  metav1.Time `json:"createdAt"`
 }
 
+func supportsExamTemplate(template *clv1alpha2.Template) bool {
+	if len(template.Spec.EnvironmentList) != 1 {
+		return false
+	}
+	environmentType := template.Spec.EnvironmentList[0].EnvironmentType
+	return environmentType == clv1alpha2.ClassStandalone || environmentType == clv1alpha2.ClassLocalVM
+}
+
+func validateExamTemplate(template *clv1alpha2.Template) error {
+	if !supportsExamTemplate(template) {
+		return fmt.Errorf("%w: template %q must have a single Standalone or LocalVM environment", errInvalidTemplate, template.Name)
+	}
+	return nil
+}
+
 // ServeHTTP is the handler for the TemplateAdapter.
 func (th *TemplateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log := th.Log.WithValues("remote-ip", r.Header.Get(XForwardedFor), "method", r.Method, "path", r.URL.Path)
@@ -46,41 +61,33 @@ func (th *TemplateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	log.Info("processing request", "query", r.URL.RawQuery)
 
 	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, "Method not allowed")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	templates := clv1alpha2.TemplateList{}
 	if err := th.Client.List(r.Context(), &templates, client.InNamespace(Options.Namespace)); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
 		log.Error(err, "unable to list templates")
+		http.Error(w, "Error retrieving templates", http.StatusInternalServerError)
 		return
 	}
 
-	agentTemplates := make([]TemplateAdapter, len(templates.Items))
+	agentTemplates := make([]TemplateAdapter, 0, len(templates.Items))
 
 	for i := range templates.Items {
-		persistent := false
-		for ei := range templates.Items[i].Spec.EnvironmentList {
-			if templates.Items[i].Spec.EnvironmentList[ei].Persistent {
-				persistent = true
-				break
-			}
+		template := &templates.Items[i]
+		if !supportsExamTemplate(template) {
+			continue
 		}
-		agentTemplates[i] = TemplateAdapter{
-			Name:       templates.Items[i].Name,
-			PrettyName: templates.Items[i].Spec.PrettyName,
-			CreatedAt:  templates.Items[i].CreationTimestamp,
-			Persistent: persistent,
-		}
+		agentTemplates = append(agentTemplates, TemplateAdapter{
+			Name:       template.Name,
+			PrettyName: template.Spec.PrettyName,
+			CreatedAt:  template.CreationTimestamp,
+			Persistent: template.Spec.EnvironmentList[0].Persistent,
+		})
 	}
 
-	w.WriteHeader(http.StatusOK)
-	if err := WriteJSON(w, agentTemplates); err != nil {
-		th.Log.Error(err, "unable to encode templates")
-
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, "Internal server error")
+	if err := WriteJSON(w, http.StatusOK, agentTemplates); err != nil {
+		log.Error(err, "unable to write templates response")
 	}
 }
