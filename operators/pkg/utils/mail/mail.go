@@ -21,7 +21,9 @@ package mail
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"html"
 	"io"
 	"net/mail"
 	"net/smtp"
@@ -45,6 +47,14 @@ type Client struct {
 	Auth        smtp.Auth
 	From        string
 	TemplateDir string
+
+	// Timeout bounds the whole delivery of each email, from the connection to the SMTP server to
+	// its closure. DefaultTimeout is used if it is not positive.
+	Timeout time.Duration
+
+	// rootCAs are the certificate authorities trusted for the SMTP server: the system ones if nil.
+	// Only the tests change it.
+	rootCAs *x509.CertPool
 }
 
 const (
@@ -52,6 +62,9 @@ const (
 	CrownlabsMailTemplatePath string = "defaults_crownlabs_mail.eml"
 	// HeaderFooterTemplatePath is the default path for the header/footer template.
 	HeaderFooterTemplatePath string = "defaults_crownlabs_headers.yaml"
+
+	// DefaultTimeout is the default value of Client.Timeout.
+	DefaultTimeout = 10 * time.Second
 )
 
 // Placeholders is a struct that holds the placeholders values for the email content.
@@ -64,6 +77,9 @@ type Placeholders struct {
 	PrettyName    string `name:"prettyName"`
 	InstanceName  string `name:"instanceName"`
 	RemainingTime string `name:"remainingTime"`
+
+	WorkspacePrettyName string `name:"workspacePrettyName"`
+	WorkspaceRole       string `name:"workspaceRole"`
 }
 
 // NewMailClientFromFilesystem creates a new Client instance that reads configs and templates from filesystem paths.
@@ -155,20 +171,40 @@ func getPlaceholderMap(placeholders *Placeholders) map[string]string {
 	return placeholdersMap
 }
 
-// replaceTemplateVars replaces template variables in content using a map of replacements.
-func replacePlaceholders(content string, emailValues map[string]string) (string, error) {
-	if content == "" {
-		return "", fmt.Errorf("content cannot be empty")
-	}
+// placeholderPattern matches a placeholder, in both the {key} and { key } formats, capturing its key.
+var placeholderPattern = regexp.MustCompile(`\{\s*([^{}\s]+)\s*\}`)
 
-	// Replace each email value in the content with its corresponding value
-	for key, val := range emailValues {
-		// Create regex pattern that matches both {key} and { key } formats
-		pattern := regexp.MustCompile(`\{\s*` + regexp.QuoteMeta(key) + `\s*\}`)
-		content = pattern.ReplaceAllString(content, val)
-	}
+// headerLineBreaks replaces line breaks with spaces, as a line break in a header would start a new header.
+var headerLineBreaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 
-	return content, nil
+// replacePlaceholders replaces, in a single pass, each placeholder in content with its value, passed
+// through escape (if not nil). Values are inserted as they are: neither the placeholders nor the `$`
+// they contain are expanded. Placeholders without a value are left untouched.
+func replacePlaceholders(content string, values map[string]string, escape func(string) string) string {
+	return placeholderPattern.ReplaceAllStringFunc(content, func(placeholder string) string {
+		value, ok := values[placeholderPattern.FindStringSubmatch(placeholder)[1]]
+		if !ok {
+			return placeholder
+		}
+		if escape != nil {
+			value = escape(value)
+		}
+		return value
+	})
+}
+
+// placeholderEscaper returns how the placeholder values are to be escaped in the given field of an
+// email content template: HTML-escaped in the HTML fields, as they are in the plain text ones, and
+// on a single line in the others, which end up in the email headers (e.g., subject).
+func placeholderEscaper(field string) func(string) string {
+	switch {
+	case strings.HasPrefix(field, "html_"):
+		return html.EscapeString
+	case strings.HasPrefix(field, "plaintext_"):
+		return nil
+	default:
+		return headerLineBreaks.Replace
+	}
 }
 
 // SendCrownLabsMail sends an email using the SMTP server configured in the Client.
@@ -216,24 +252,21 @@ func (m *Client) processEmailContentTemplate(templatePath string, ph *Placeholde
 	}
 
 	// Parse content template YAML to extract content fields
-	var contentYAML map[string]string
-	if err := yaml.Unmarshal(emailContentTemplate, &contentYAML); err != nil {
+	var emailValues map[string]string
+	if err := yaml.Unmarshal(emailContentTemplate, &emailValues); err != nil {
 		return nil, fmt.Errorf("failed to parse email content template: %w", err)
+	}
+	if len(emailValues) == 0 {
+		return nil, fmt.Errorf("email content template %s is empty", templatePath)
 	}
 
 	// Convert placeholders struct to a map
 	phMap := getPlaceholderMap(ph)
 
-	// Substitute placeholders in the email content template
-	formattedContent, err := replacePlaceholders(string(emailContentTemplate), phMap)
-	if err != nil {
-		return nil, fmt.Errorf("failed to format email content template: %w", err)
-	}
-
-	// Parse the formatted content YAML to extract email fields
-	var emailValues map[string]string
-	if err := yaml.Unmarshal([]byte(formattedContent), &emailValues); err != nil {
-		return nil, fmt.Errorf("failed to parse email content template: %w", err)
+	// Substitute placeholders field by field, once the template has been parsed, so that the values
+	// cannot alter its structure, and each is escaped according to where it ends up.
+	for field, content := range emailValues {
+		emailValues[field] = replacePlaceholders(content, phMap, placeholderEscaper(field))
 	}
 
 	return emailValues, nil
@@ -302,25 +335,34 @@ func (m *Client) PrepareFinalEmail(emailContent map[string]string) (string, erro
 	// Add date to email content
 	emailContent["date"] = time.Now().Format(time.RFC1123Z)
 
-	// Substitute placeholders with formatted content
-	formattedEmail, err := replacePlaceholders(string(crownlabsEmailTemplate), emailContent)
-	if err != nil {
-		return "", fmt.Errorf("failed to format email template: %w", err)
+	if len(crownlabsEmailTemplate) == 0 {
+		return "", fmt.Errorf("email template %s is empty", CrownlabsMailTemplatePath)
 	}
 
-	return formattedEmail, nil
+	// Substitute placeholders with formatted content, already escaped by processEmailContentTemplate
+	return replacePlaceholders(string(crownlabsEmailTemplate), emailContent, nil), nil
 }
 
-// sendEmail sends the email to the recipient using SSL/TLS connection.
+// sendEmail sends the email to the recipient using SSL/TLS connection. The whole SMTP session is
+// bounded by the Client timeout and by the context, so that an unresponsive server cannot block the
+// caller (e.g., a reconciler worker) indefinitely.
 func (m *Client) sendEmail(ctx context.Context, recipient, emailContent string) error {
 	msg := []byte(emailContent)
 	address := fmt.Sprintf("%s:%d", m.SMTPServer, m.SMTPPort)
 	to := []string{recipient}
 
+	timeout := m.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
 	dialer := tls.Dialer{
 		Config: &tls.Config{
 			ServerName: m.SMTPServer,
 			MinVersion: tls.VersionTLS12,
+			RootCAs:    m.rootCAs,
 		},
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
@@ -328,6 +370,16 @@ func (m *Client) sendEmail(ctx context.Context, recipient, emailContent string) 
 		return fmt.Errorf("failed to establish TLS connection: %w", err)
 	}
 	defer conn.Close()
+
+	// DialContext bounds the connection establishment (TLS handshake included) only: the deadline
+	// bounds the SMTP commands that follow as well, which are interrupted also if the context is
+	// canceled earlier (e.g., the operator is shutting down).
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		return fmt.Errorf("failed to set the SMTP connection deadline: %w", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	defer stop()
 
 	client, err := smtp.NewClient(conn, m.SMTPServer)
 	if err != nil {
