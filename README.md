@@ -18,6 +18,16 @@ Finally, CrownLabs supports also instructors, who can connect to the remote desk
 
 For more information, visit the CrownLabs website ([https://crownlabs.polito.it](https://crownlabs.polito.it)) and download our [scientific paper](https://ieeexplore.ieee.org/document/9136697) published in IEEE Access.
 
+## General information
+
+This section provides some general information about the CrownLabs project:
+
+* [Contributing guidelines](CONTRIBUTING.md): how to contribute to the CrownLabs project.
+* [Community](COMMUNITY.md): how the CrownLabs community is structured, and how to join it.
+* [License](LICENSE): legal terms for the CrownLabs software.
+* [Code of conduct](CODE_OF_CONDUCT.md): behavior standards for contributors and how to report and handle abuse or conflicts.
+* [Authors](AUTHORS): list of people who contributed to the project.
+
 ## Architecture
 
 CrownLabs architecture is heavily based on Kubernetes namespaces, hence resources are created and managed mainly according to namespace concepts and permissions.
