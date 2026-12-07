@@ -11,6 +11,7 @@ import {
   Cascader,
   ConfigProvider,
   Empty,
+  Typography,
 } from 'antd';
 import { useContext, useEffect, useState, type FC } from 'react';
 import { EnvironmentType, GuiMode, Phase4 } from '../../../generated-types';
@@ -40,6 +41,28 @@ const environmentTypeOptions = [
   { value: EnvironmentType.LocalVm, label: 'Local VM' },
   { value: EnvironmentType.Standalone, label: 'Container (Standalone)' },
   //{ value: EnvironmentType.Container, label: 'Container' },
+];
+const NO_GUI = 'None';
+
+const guiModeOptions = [
+  {
+    value: NO_GUI,
+    label: 'None',
+    description:
+      'No graphical desktop: the environment is reached only through SSH.',
+  },
+  {
+    value: GuiMode.Web,
+    label: 'Web',
+    description:
+      'Requires a VNC server with noVNC running in the virtual machine.',
+  },
+  {
+    value: GuiMode.Native,
+    label: 'Native',
+    description:
+      'No VNC server needed in the image. The display cannot be used by more than one user at the same time.',
+  },
 ];
 
 // A disabled empty state keeps the source's side menu expandable.
@@ -853,16 +876,26 @@ export const Environment: FC<EnvironmentProps> = ({
                 {...restField}
                 name={[name, 'guiMode']}
                 className="mb-0"
+                getValueProps={(value?: GuiMode) => ({
+                  value: value ?? NO_GUI,
+                })}
+                normalize={(value: string) =>
+                  value === NO_GUI ? undefined : value
+                }
               >
                 <Select
                   disabled={!canConfigureGui}
-                  allowClear
-                  placeholder="No GUI"
                   className="w-32"
-                  options={[
-                    { value: GuiMode.Web, label: 'Web' },
-                    { value: GuiMode.Native, label: 'Native' },
-                  ]}
+                  popupMatchSelectWidth={320}
+                  options={guiModeOptions}
+                  optionRender={option => (
+                    <div className="whitespace-normal">
+                      <div>{option.label}</div>
+                      <Typography.Text type="secondary" className="text-xs">
+                        {option.data.description}
+                      </Typography.Text>
+                    </div>
+                  )}
                 />
               </Form.Item>
 
