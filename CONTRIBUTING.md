@@ -18,7 +18,7 @@ Before contributing to the project try to understand the target area of work of 
 
 ## Coding guidelines
 
-When creating PRs and issues follow the repo's guidelines. Use meaningful messages for your commits to have a clean and clear code history. CrownLabs is opened to new developers who want to grow and experiment, maintaining always a high level of quality. Feel free to enter our [Slack workspace](https://crown-team-group.slack.com/) and meet everyone else.
+When creating PRs and issues follow the repo's guidelines. Use meaningful messages for your commits to have a clean and clear code history. CrownLabs is opened to new developers who want to grow and experiment, maintaining always a high level of quality. Feel free to join our [community](COMMUNITY.md) and meet users, developers, and maintainers.
 
 ## PR merging guidelines
 
