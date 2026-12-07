@@ -25,9 +25,6 @@ fullnameOverride: ""
 
 deploymentAnnotations: {}
 podAnnotations: {}
-ingressAnnotations:
-  nginx.ingress.kubernetes.io/custom-http-errors: "418"
-
 podSecurityContext: {}
   # fsGroup: 2000
 
