@@ -8,4 +8,4 @@ The community share its discussions on a dedicated Slack workspace: https://crow
 
 To join the Slack workspace, please use the following link: https://join.slack.com/t/crown-team-group/shared_invite/zt-4jbrg105z-xtmhKmJDqqjJOkOV97W9jw
 
-Finally, if you have some questions, please contact us at via email at [crownlabs@polito.it](mailto:crownlabs@polito.it).
+Finally, if you have some questions, please contact us at via email at crownlabs@polito.it.
