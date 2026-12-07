@@ -18,6 +18,16 @@ Finally, CrownLabs supports also instructors, who can connect to the remote desk
 
 For more information, visit the CrownLabs website ([https://crownlabs.polito.it](https://crownlabs.polito.it)) and download our [scientific paper](https://ieeexplore.ieee.org/document/9136697) published in IEEE Access.
 
+## General information
+
+This section provides some general information about the CrownLabs project:
+
+* [Contributing guidelines](CONTRIBUTING.md): how to contribute to the CrownLabs project.
+* [Community](COMMUNITY.md): how the CrownLabs community is structured, and how to join it.
+* [License](LICENSE): legal terms for the CrownLabs software.
+* [Code of conduct](CODE_OF_CONDUCT.md): behavior standards for contributors and how to report and handle abuse or conflicts.
+* [Authors](AUTHORS): list of people who contributed to the project.
+
 ## Architecture
 
 CrownLabs architecture is heavily based on Kubernetes namespaces, hence resources are created and managed mainly according to namespace concepts and permissions.
@@ -38,7 +48,7 @@ It omits low-level components and services associated with cluster operation, su
 ```mermaid
 flowchart LR
 
-User@{shape: trap-b, label: "User Browser⁴"}
+User@{shape: trap-b, label: "User Browser⁵"}
 
 subgraph Cluster["Kubernetes Cluster"]
     %% Cells
@@ -48,8 +58,8 @@ subgraph Cluster["Kubernetes Cluster"]
     %% subgraphs
     subgraph ReleaseNS["CL Release Namespace¹"]
         Controllers@{shape: docs, label: "Controller Set¹"}
-        Frontend["Frontend-app⁴"]:::FrontendStyle
-        GraphQL["GraphQL Relay⁵"]
+        Frontend["Frontend-app⁵"]:::FrontendStyle
+        GraphQL["GraphQL Relay⁶"]
         Bastion["SSH Bastion"]
     end
     WorkspaceCR["`Workspace CR
@@ -57,7 +67,7 @@ subgraph Cluster["Kubernetes Cluster"]
         _workspace: abc_`"]:::CustomResourceStyle
     Controllers -- manages --> WorkspaceCR
     subgraph WorkspaceNS["`Workspace Namespace:
-    _workspace-abc_ ³`"]
+    _workspace-abc_ ⁴`"]
         direction LR
         TemplateCR["`Template CR
             template: _foo_`"]:::CustomResourceStyle
@@ -65,7 +75,7 @@ subgraph Cluster["Kubernetes Cluster"]
     TenantCR["`Tenant CR
         [cluster-wide]
         _tenant: xyz-efg_`"]:::CustomResourceStyle
-    subgraph TenantNS["`Tenant Namespace: _tenant-xyz-efg_ ²`"]
+    subgraph TenantNS["`Tenant Namespace: _tenant-xyz-efg_ ³`"]
         InstanceCR["`Instance CR
             _instance: bar_`"]:::CustomResourceStyle
         InstanceEnv@{shape: docs, label: "bar Environments"}
@@ -73,7 +83,7 @@ subgraph Cluster["Kubernetes Cluster"]
     end
     subgraph K8S["K8s Provided Infrastructure"]
         APIServer["API Server"]
-        GWAPI["Gateway Balancer"]
+        GWAPI["Envoy Gateway Data Plane²"]
     end
 end
 
@@ -116,11 +126,13 @@ class InstanceEnv EnvironmentStyle
 class TenantNS TenantNSStyle
 class Cluster ClusterStyle
 ```
+
 ¹More about how to deploy CrownLabs [here](deploy/crownlabs/README.md).  
-²More about Tenant soon.  
-³More about Workspace soon.  
-⁴More about Frontend [here](frontend/README.md).
-⁵More about QLKube [here](qlkube/README.md).  
+²The Envoy Gateway Data Plane comprises the external LoadBalancer and Envoy Proxy, which process and forward incoming traffic. See the [Gateway API architecture documentation](deploy/crownlabs/docs/gateway-architecture-and-routing.md) for details.  
+³More about Tenant soon.  
+⁴More about Workspace soon.  
+⁵More about Frontend [here](frontend/README.md).  
+⁶More about QLKube [here](qlkube/README.md).
 
 ### Graph Legend:
 
