@@ -224,3 +224,15 @@ func TestClusterSpecOptionalFields(t *testing.T) {
 		t.Fatal("empty addon values must be omitted")
 	}
 }
+
+func TestParseClusterFlavorImage(t *testing.T) {
+	got, err := forge.ParseClusterFlavorImage("crownlabs-clusterflavors/k8s-1-30-basic")
+	if err != nil || got.Namespace != "crownlabs-clusterflavors" || got.Name != "k8s-1-30-basic" {
+		t.Fatalf("unexpected result: %v, %v", got, err)
+	}
+	for _, image := range []string{"", "k8s-1-30-basic", "/k8s-1-30-basic", "crownlabs-clusterflavors/", "a/b/c"} {
+		if _, err := forge.ParseClusterFlavorImage(image); err == nil {
+			t.Errorf("expected an error for image %q", image)
+		}
+	}
+}

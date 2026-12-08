@@ -64,7 +64,7 @@ spec:
   environmentList:
     - name: wl-cluster
       environmentType: Cluster
-      image: k8s-1-30-basic # name of the ClusterFlavor to use
+      image: crownlabs-clusterflavors/k8s-1-30-basic # <namespace>/<name> of the ClusterFlavor to use
       mountMyDriveVolume: false
       guiEnabled: false
       resources:

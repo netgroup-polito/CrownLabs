@@ -43,12 +43,16 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		configured string
+		image      string
 		want       string
 		missing    bool
+		invalid    string
 	}{
-		{name: "default", want: forge.DefaultClusterFlavorNamespace},
-		{name: "custom", configured: "shared-blueprints", want: "shared-blueprints"},
-		{name: "no workspace fallback", want: forge.DefaultClusterFlavorNamespace, missing: true},
+		{name: "default", image: forge.DefaultClusterFlavorNamespace + "/basic", want: forge.DefaultClusterFlavorNamespace},
+		{name: "custom", configured: "shared-blueprints", image: "shared-blueprints/basic", want: "shared-blueprints"},
+		{name: "no workspace fallback", image: forge.DefaultClusterFlavorNamespace + "/basic", want: forge.DefaultClusterFlavorNamespace, missing: true},
+		{name: "bare name rejected", image: "basic", invalid: "expected namespace/clusterflavor-name"},
+		{name: "non-central namespace rejected", image: "workspace/basic", invalid: "must be in namespace"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
@@ -77,7 +81,7 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 				}).Build()
 			instance := &clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "tenant"}}
 			template := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: "template", Namespace: "workspace"}}
-			env := &clv1alpha2.Environment{Name: "cluster", Image: "basic", Cluster: &clv1alpha2.ClusterSpec{}}
+			env := &clv1alpha2.Environment{Name: "cluster", Image: tt.image, Cluster: &clv1alpha2.ClusterSpec{}}
 			ctx, _ := clctx.InstanceInto(context.Background(), instance)
 			ctx, _ = clctx.TemplateInto(ctx, template)
 			ctx, _ = clctx.EnvironmentInto(ctx, env)
@@ -87,6 +91,15 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 				Client: c, Scheme: scheme, EventsRecorder: recorder, ClusterFlavorNamespace: tt.configured,
 			}
 			err := r.EnforceClusterEnvironment(ctx)
+			if tt.invalid != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.invalid) {
+					t.Fatalf("expected error containing %q, got %v", tt.invalid, err)
+				}
+				if len(lookups) != 0 {
+					t.Fatalf("expected no flavor lookup for an invalid image, got %v", lookups)
+				}
+				return
+			}
 			if tt.missing {
 				if !kerrors.IsNotFound(err) {
 					t.Fatalf("expected missing central flavor, got %v", err)

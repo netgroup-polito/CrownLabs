@@ -65,8 +65,8 @@ var _ = Describe("ClusterFlavor ImageList source", func() {
 		items, err := imagelist.ProcessSingleRegistryConfigWithItems(ctx, config, fakeClient, logr.Discard())
 		Expect(err).NotTo(HaveOccurred())
 		Expect(items).To(Equal([]clv1alpha1.ImageListItem{
-			{Name: "basic-20261018-120000", Versions: []string{}},
-			{Name: "production", Versions: []string{}},
+			{Name: namespace + "/basic-20261018-120000", Versions: []string{}},
+			{Name: namespace + "/production", Versions: []string{}},
 		}))
 		stored := &clv1alpha1.ImageList{}
 		Expect(fakeClient.Get(ctx, client.ObjectKey{Name: config.ImageListName}, stored)).To(Succeed())
@@ -91,7 +91,7 @@ var _ = Describe("ClusterFlavor ImageList source", func() {
 		Expect(fakeClient.Get(ctx, client.ObjectKey{Name: config.ImageListName}, stored)).To(Succeed())
 		Expect(stored.Spec).To(Equal(clv1alpha1.ImageListSpec{
 			RegistryName: namespace,
-			Images:       []clv1alpha1.ImageListItem{{Name: "basic", Versions: []string{}}},
+			Images:       []clv1alpha1.ImageListItem{{Name: namespace + "/basic", Versions: []string{}}},
 		}))
 		Expect(fakeClient.Delete(ctx, flavor)).To(Succeed())
 		items, err := imagelist.ProcessSingleRegistryConfigWithItems(ctx, config, fakeClient, logr.Discard())

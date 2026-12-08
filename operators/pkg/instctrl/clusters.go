@@ -22,7 +22,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/klog/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -36,7 +35,7 @@ import (
 
 // EnforceClusterEnvironment implements the logic to create all the Cluster API (and related providers)
 // resources required to provision a nested Kubernetes cluster environment, based on the ClusterFlavor
-// referenced by name through the environment image in the configured central namespace.
+// referenced through the environment image ("namespace/name"), which must live in the configured central namespace.
 func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) error {
 	log := ctrl.LoggerFrom(ctx)
 	instance := clctx.InstanceFrom(ctx)
@@ -51,7 +50,13 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 	if namespace == "" {
 		namespace = forge.DefaultClusterFlavorNamespace
 	}
-	flavorName := types.NamespacedName{Name: environment.Image, Namespace: namespace}
+	flavorName, err := forge.ParseClusterFlavorImage(environment.Image)
+	if err != nil {
+		return err
+	}
+	if flavorName.Namespace != namespace {
+		return fmt.Errorf("invalid Cluster image %q: ClusterFlavors must be in namespace %q", environment.Image, namespace)
+	}
 	var flavor clv1alpha2.ClusterFlavor
 	if err := r.Get(ctx, flavorName, &flavor); err != nil {
 		log.Error(err, "failed retrieving the cluster flavor", "clusterflavor", flavorName)

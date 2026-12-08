@@ -44,8 +44,9 @@ spec:
               of the ClusterFlavor.
             properties:
               addonList:
-                description: The set of additional Helm charts to be installed on
-                  the cluster.
+                description: |-
+                  The set of additional Helm charts to be installed on the cluster.
+                  Addon names must be unique.
                 items:
                   description: AddonSpec describes an additional Helm chart to be
                     installed on the cluster.
@@ -67,7 +68,7 @@ spec:
                       description: |-
                         ValuesTemplate is an inline YAML representing the values for the Helm chart.
                         This YAML supports Go templating to reference
-                        fields from each selected workload Cluster and programatically create and
+                        fields from each selected workload Cluster and programmatically create and
                         set values.
                       type: string
                     version:
@@ -81,6 +82,9 @@ spec:
                   - version
                   type: object
                 type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               controlPlane:
                 description: The specification of the control plane nodes of the cluster.
                 properties:
@@ -94,6 +98,9 @@ spec:
                         description: The CPU limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: cpu must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                       memory:
                         anyOf:
                         - type: integer
@@ -101,6 +108,9 @@ spec:
                         description: The memory limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: memory must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                     required:
                     - cpu
                     - memory
@@ -115,6 +125,9 @@ spec:
                         description: The CPU limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: cpu must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                       memory:
                         anyOf:
                         - type: integer
@@ -122,6 +135,9 @@ spec:
                         description: The memory limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: memory must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                     required:
                     - cpu
                     - memory
@@ -129,10 +145,10 @@ spec:
                   dataStoreName:
                     description: The datastore backend used by the control plane (e.g.
                       "etcd", "sqlite").
+                    minLength: 1
                     type: string
                   konnectivityResources:
-                    description: ComponentResources specifies the CPU and memory limits
-                      assigned to a single control plane component.
+                    description: The CPU and memory limits assigned to the konnectivity-server.
                     properties:
                       cpu:
                         anyOf:
@@ -141,6 +157,9 @@ spec:
                         description: The CPU limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: cpu must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                       memory:
                         anyOf:
                         - type: integer
@@ -148,6 +167,9 @@ spec:
                         description: The memory limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: memory must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                     required:
                     - cpu
                     - memory
@@ -169,6 +191,9 @@ spec:
                         description: The CPU limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: cpu must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                       memory:
                         anyOf:
                         - type: integer
@@ -176,6 +201,9 @@ spec:
                         description: The memory limit assigned to the component.
                         pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                         x-kubernetes-int-or-string: true
+                        x-kubernetes-validations:
+                        - message: memory must be greater than 0
+                          rule: quantity(string(self)).isGreaterThan(quantity('0'))
                     required:
                     - cpu
                     - memory
@@ -186,7 +214,8 @@ spec:
                 type: object
               version:
                 description: The Kubernetes version to be installed on the cluster,
-                  e.g. "1.28".
+                  e.g. "v1.30.1".
+                pattern: ^v[0-9]+\.[0-9]+\.[0-9]+$
                 type: string
               workers:
                 description: The specification of the worker nodes of the cluster.
@@ -204,6 +233,8 @@ spec:
             - version
             - workers
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true

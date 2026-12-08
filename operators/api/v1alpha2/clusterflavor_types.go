@@ -22,9 +22,11 @@ import (
 // ComponentResources specifies the CPU and memory limits assigned to a single control plane component.
 type ComponentResources struct {
 	// The CPU limit assigned to the component.
+	// +kubebuilder:validation:XValidation:rule="quantity(string(self)).isGreaterThan(quantity('0'))",message="cpu must be greater than 0"
 	CPU resource.Quantity `json:"cpu"`
 
 	// The memory limit assigned to the component.
+	// +kubebuilder:validation:XValidation:rule="quantity(string(self)).isGreaterThan(quantity('0'))",message="memory must be greater than 0"
 	Memory resource.Quantity `json:"memory"`
 }
 
@@ -36,6 +38,7 @@ type ControlPlaneSpec struct {
 	Replicas int32 `json:"replicas"`
 
 	// The datastore backend used by the control plane (e.g. "etcd", "sqlite").
+	// +kubebuilder:validation:MinLength=1
 	DataStoreName string `json:"dataStoreName"`
 
 	// The CPU and memory limits assigned to the kube-apiserver.
@@ -47,6 +50,7 @@ type ControlPlaneSpec struct {
 	// The CPU and memory limits assigned to the kube-controller-manager.
 	ControllerManagerResources ComponentResources `json:"controllerManagerResources,omitempty"`
 
+	// The CPU and memory limits assigned to the konnectivity-server.
 	KonnectivityResources ComponentResources `json:"konnectivityResources,omitempty"`
 }
 
@@ -76,14 +80,15 @@ type AddonSpec struct {
 
 	// ValuesTemplate is an inline YAML representing the values for the Helm chart.
 	// This YAML supports Go templating to reference
-	// fields from each selected workload Cluster and programatically create and
+	// fields from each selected workload Cluster and programmatically create and
 	// set values.
 	ValuesTemplate string `json:"values,omitempty"`
 }
 
 // ClusterFlavorSpec is the specification of the desired state of the ClusterFlavor.
 type ClusterFlavorSpec struct {
-	// The Kubernetes version to be installed on the cluster, e.g. "1.28".
+	// The Kubernetes version to be installed on the cluster, e.g. "v1.30.1".
+	// +kubebuilder:validation:Pattern=`^v[0-9]+\.[0-9]+\.[0-9]+$`
 	Version string `json:"version"`
 
 	// The specification of the control plane nodes of the cluster.
@@ -93,6 +98,9 @@ type ClusterFlavorSpec struct {
 	Workers WorkerSpec `json:"workers"`
 
 	// The set of additional Helm charts to be installed on the cluster.
+	// Addon names must be unique.
+	// +listType=map
+	// +listMapKey=name
 	AddonList []AddonSpec `json:"addonList,omitempty"`
 }
 
@@ -104,7 +112,7 @@ type ClusterFlavorSpec struct {
 type ClusterFlavor struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
-	Spec              ClusterFlavorSpec `json:"spec,omitempty"`
+	Spec              ClusterFlavorSpec `json:"spec"`
 }
 
 // +kubebuilder:object:root=true
