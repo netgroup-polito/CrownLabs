@@ -43,7 +43,7 @@ func NewClusterFlavorImageListSource(k8sClient client.Client, namespace string) 
 	return &ClusterFlavorImageListSource{k8sClient: k8sClient, namespace: namespace}, nil
 }
 
-// GetImageList returns exact resource names without registry tag processing.
+// GetImageList returns namespace/name references (as used by Cluster environments) without registry tag processing.
 func (r *ClusterFlavorImageListSource) GetImageList(ctx context.Context) ([]clv1alpha1.ImageListItem, error) {
 	flavors := &clv1alpha2.ClusterFlavorList{}
 	if err := r.k8sClient.List(ctx, flavors, client.InNamespace(r.namespace)); err != nil {
@@ -56,7 +56,7 @@ func (r *ClusterFlavorImageListSource) GetImageList(ctx context.Context) ([]clv1
 		if !flavor.DeletionTimestamp.IsZero() {
 			continue
 		}
-		images = append(images, clv1alpha1.ImageListItem{Name: flavor.Name, Versions: []string{}})
+		images = append(images, clv1alpha1.ImageListItem{Name: flavor.Namespace + "/" + flavor.Name, Versions: []string{}})
 	}
 	sort.Slice(images, func(i, j int) bool { return images[i].Name < images[j].Name })
 	return images, nil

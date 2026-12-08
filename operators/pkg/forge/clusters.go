@@ -16,6 +16,7 @@ package forge
 
 import (
 	"fmt"
+	"strings"
 
 	kamajicpv1alpha2 "github.com/clastix/cluster-api-control-plane-provider-kamaji/api/v1alpha2"
 	kamajiv1alpha1 "github.com/clastix/kamaji/api/v1alpha1"
@@ -23,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	virtv1 "kubevirt.io/api/core/v1"
 	helmv1alpha1 "sigs.k8s.io/cluster-api-addon-provider-helm/api/v1alpha1"
@@ -82,6 +84,17 @@ type ClusterResourceNames struct {
 
 	// MachineDeployment is the name shared by the MachineDeployment, KubevirtMachineTemplate and KubeadmConfigTemplate resources.
 	MachineDeployment string
+}
+
+// ParseClusterFlavorImage resolves the image field of a Cluster environment, formatted as
+// "namespace/clusterflavor-name", into the ClusterFlavor it points at.
+func ParseClusterFlavorImage(image string) (types.NamespacedName, error) {
+	parts := strings.Split(image, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return types.NamespacedName{}, fmt.Errorf("invalid Cluster image %q: expected namespace/clusterflavor-name", image)
+	}
+
+	return types.NamespacedName{Namespace: parts[0], Name: parts[1]}, nil
 }
 
 // ClusterNamesFromInstance computes the names of the Cluster API resources associated with a Cluster environment.
@@ -183,10 +196,10 @@ func KamajiControlPlaneSpec(flavor *clv1alpha2.ClusterFlavor) *kamajicpv1alpha2.
 
 // MachineDeploymentSpec returns the spec of the MachineDeployment resource hosting the worker nodes of the
 // Cluster environment.
-func MachineDeploymentSpec(clusterName string, names ClusterResourceNames, version string, workersCount int) *clusterv1beta2.MachineDeploymentSpec {
+func MachineDeploymentSpec(clusterName string, names ClusterResourceNames, version string, workersCount int32) *clusterv1beta2.MachineDeploymentSpec {
 	return &clusterv1beta2.MachineDeploymentSpec{
 		ClusterName: clusterName,
-		Replicas:    ptr.To(int32(workersCount)), //nolint:gosec // The Environment CRD limits workersCount to 1..10.
+		Replicas:    ptr.To(workersCount),
 		Selector:    metav1.LabelSelector{MatchLabels: map[string]string{}},
 		Template: clusterv1beta2.MachineTemplateSpec{
 			Spec: clusterv1beta2.MachineSpec{

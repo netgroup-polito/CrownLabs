@@ -116,6 +116,8 @@ type Environment struct {
 	Name string `json:"name"`
 
 	// The VM or container to be started when instantiating the environment.
+	// For Cluster environments, it references the ClusterFlavor to use,
+	// in the form <namespace>/<clusterflavor-name>.
 	Image string `json:"image"`
 
 	// The type of environment to be instantiated, among VirtualMachine,
@@ -139,6 +141,7 @@ type Environment struct {
 	Persistent bool `json:"persistent,omitempty"`
 
 	// The amount of computational resources associated with the environment.
+	// For Cluster environments, these resources are assigned to each worker node.
 	Resources EnvironmentResources `json:"resources"`
 
 	// +kubebuilder:default=false
@@ -164,10 +167,10 @@ type Environment struct {
 
 // ClusterSpec defines the specification of a cluster environment, including the number of worker nodes.
 type ClusterSpec struct {
-	// The number of nodes in the cluster.
+	// The number of worker nodes in the cluster.
 	// +kubebuilder:validation:Minimum:=1
 	// +kubebuilder:validation:Maximum:=10
-	WorkersCount int `json:"workersCount"`
+	WorkersCount int32 `json:"workersCount"`
 }
 
 // EnvironmentResources is the specification of the amount of resources
