@@ -477,6 +477,57 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 			Context("through guiMode Web", func() { GuiModeBody("test-vm-gui-web", clv1alpha2.GuiModeWeb) })
 		})
 
+		When("the template graphical desktop changes after the instance creation", func() {
+			BeforeEach(func() {
+				testName = "test-vm-gui-recorded"
+				for i := range environmentList {
+					environmentList[i].EnvironmentType = clv1alpha2.ClassVM
+					environmentList[i].Persistent = false
+					environmentList[i].GuiMode = clv1alpha2.GuiModeNative
+				}
+				runInstance = true
+			})
+
+			It("Should keep exposing the environments with the mode they were created with", func() {
+				Expect(RunReconciler()).To(Succeed())
+
+				By("Recording the graphical desktop mode on the instance", func() {
+					for _, env := range template.Spec.EnvironmentList {
+						Expect(instance.GetLabels()).To(HaveKeyWithValue(forge.GuiModeLabelKey(env.Name), string(clv1alpha2.GuiModeNative)))
+					}
+				})
+
+				By("Switching the template to the Web mode", func() {
+					for i := range template.Spec.EnvironmentList {
+						template.Spec.EnvironmentList[i].GuiMode = clv1alpha2.GuiModeWeb
+					}
+					Expect(k8sClient.Update(ctx, &template)).To(Succeed())
+				})
+
+				By("Restarting the instance, which recreates the exposition resources", func() {
+					instance.Spec.Running = false
+					Expect(k8sClient.Update(ctx, &instance)).To(Succeed())
+					Expect(RunReconciler()).To(Succeed())
+
+					instance.Spec.Running = true
+					Expect(k8sClient.Update(ctx, &instance)).To(Succeed())
+					Expect(RunReconciler()).To(Succeed())
+				})
+
+				By("Asserting the exposition still targets QEMU's native VNC server", func() {
+					for _, env := range template.Spec.EnvironmentList {
+						Expect(instance.GetLabels()).To(HaveKeyWithValue(forge.GuiModeLabelKey(env.Name), string(clv1alpha2.GuiModeNative)))
+
+						Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(&instance, env.Name), &service)).To(Succeed())
+						Expect(service.Spec.Ports).To(ContainElement(HaveField("Port", BeEquivalentTo(forge.NativeVNCPortNumber))))
+
+						Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(&instance, env.Name), &httpRoute)).To(Succeed())
+						Expect(*httpRoute.Spec.Rules[0].BackendRefs[0].Port).To(BeEquivalentTo(forge.NativeVNCPortNumber))
+					}
+				})
+			})
+		})
+
 		When("the environment has no guiMode", func() {
 			BeforeEach(func() {
 				testName = "test-vm-no-gui"
