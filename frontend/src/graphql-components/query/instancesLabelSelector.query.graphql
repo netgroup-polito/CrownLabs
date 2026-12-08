@@ -5,6 +5,7 @@ query instancesLabelSelector($labels: String) {
         name
         namespace
         creationTimestamp
+        labels
         annotations
       }
       status {

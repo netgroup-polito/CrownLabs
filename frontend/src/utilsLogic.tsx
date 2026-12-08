@@ -21,6 +21,7 @@ import type {
 import {
   AutoEnroll,
   EnvironmentType,
+  GuiMode,
   Phase,
   Phase2,
   Phase5,
@@ -342,6 +343,36 @@ const buildPublicExposureObject = (
   };
 };
 
+// Key of the instance label recording the graphical interface mode of the given environment, as
+// exposed by qlkube, which converts the label keys to camelCase: e.g.,
+// crownlabs.polito.it/gui-mode-my-vm becomes crownlabsPolitoItGuiModeMyVm.
+const guiModeLabelKey = (environmentName: string) =>
+  'crownlabsPolitoItGuiMode' +
+  environmentName
+    .split('-')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+
+// Returns the graphical interface mode the environment was created with, which the instance
+// operator records on the instance: the existing VMs do not follow the template changes.
+// Falls back to the template mode if the label has not been written yet.
+const getEnvironmentGuiMode = (
+  instanceLabels: Record<string, string>,
+  environmentName: string,
+  templateGuiMode?: GuiMode | null,
+): GuiMode | undefined => {
+  switch (instanceLabels[guiModeLabelKey(environmentName)]) {
+    case GuiMode.Native:
+      return GuiMode.Native;
+    case GuiMode.Web:
+      return GuiMode.Web;
+    case 'None':
+      return undefined;
+    default:
+      return templateGuiMode ?? undefined;
+  }
+};
+
 export const makeGuiInstance = (
   instance?: Nullable<DeepPartial<ItPolitoCrownlabsV1alpha2Instance>>,
 ): Instance => {
@@ -352,6 +383,7 @@ export const makeGuiInstance = (
   }
 
   const { metadata, spec, status } = instance;
+  const instanceLabels = (metadata?.labels ?? {}) as Record<string, string>;
   const { name, namespace: tenantNamespace } = metadata ?? {};
   const { running, prettyName, publicExposure } = spec ?? {};
   const { publicExposure: publicExposureStatus } = status ?? {};
@@ -391,7 +423,11 @@ export const makeGuiInstance = (
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
-        guiMode: templateEnv?.guiMode ?? undefined,
+        guiMode: getEnvironmentGuiMode(
+          instanceLabels,
+          templateEnv?.name ?? '',
+          templateEnv?.guiMode,
+        ),
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
         quota: {
@@ -435,7 +471,7 @@ export const makeGuiInstance = (
     id: instanceID,
     name: name || '',
     prettyName: prettyName || '',
-    gui: !!primaryEnvironment?.guiMode,
+    gui: !!primaryStatus?.guiMode,
     persistent: persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,

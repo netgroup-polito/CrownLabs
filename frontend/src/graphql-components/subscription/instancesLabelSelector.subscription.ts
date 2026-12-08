@@ -11,6 +11,7 @@ export default gql`
           name
           namespace
           creationTimestamp
+          labels
           annotations
         }
         status {
