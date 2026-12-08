@@ -285,14 +285,14 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 	urlNeeded := false
 
 	for i := range template.Spec.EnvironmentList {
-		tmplEnv := &template.Spec.EnvironmentList[i]
+		environment := forge.EnvironmentWithRecordedGuiMode(&template.Spec.EnvironmentList[i], instance)
 
 		// Set an inner context for each environment
-		innCtx, _ := clctx.EnvironmentInto(ctx, tmplEnv)
+		innCtx, _ := clctx.EnvironmentInto(ctx, environment)
 		innCtx = clctx.EnvironmentIndexInto(innCtx, i)
 
 		// Run the single environment reconciliation
-		if err := r.enforceSingleEnvironment(innCtx, tmplEnv); err != nil {
+		if err := r.enforceSingleEnvironment(innCtx, environment); err != nil {
 			// Check if the synchronous error is due to resource quota exhaustion
 			if utils.IsResourceQuotaExceeded(err) {
 				instance.Status.Environments[i].Phase = clv1alpha2.EnvironmentPhaseResourceQuotaExceeded
@@ -301,11 +301,11 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 		}
 
 		// Calculate GUI requirements
-		switch tmplEnv.EnvironmentType {
+		switch environment.EnvironmentType {
 		case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 			urlNeeded = true
 		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
-			if tmplEnv.GuiMode != "" {
+			if environment.GuiMode != "" {
 				urlNeeded = true
 			}
 		}

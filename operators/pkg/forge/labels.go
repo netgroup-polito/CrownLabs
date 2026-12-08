@@ -53,6 +53,11 @@ const (
 	LabelEnvironmentKey = "crownlabs.polito.it/environment"
 	// LabelNativeVNCKey is the key of the label identifying if the instance has native VNC enabled.
 	LabelNativeVNCKey = "crownlabs.polito.it/native-vnc"
+	// labelGuiModeKeyPrefix is the prefix of the per-environment Instance labels recording the
+	// graphical interface mode each VM environment was created with.
+	labelGuiModeKeyPrefix = "crownlabs.polito.it/gui-mode-"
+	// GuiModeNoneLabelValue is the gui-mode label value of VM environments without a graphical interface.
+	GuiModeNoneLabelValue = "None"
 
 	// InstanceTerminationSelectorLabel -> label for Instances which have to be be checked for termination.
 	InstanceTerminationSelectorLabel = "crownlabs.polito.it/watch-for-instance-termination"
@@ -154,6 +159,20 @@ func InstanceLabels(labels map[string]string, template *clv1alpha2.Template, ins
 	update = updateLabel(labels, LabelTemplateKey, template.Name) || update
 	update = updateLabel(labels, LabelPersistentKey, persistentLabelValue(template.Spec.EnvironmentList)) || update
 	update = updateLabel(labels, LabelNodeSelectorKey, nodeSelectorLabelValue(instance, template)) || update
+
+	// Record the graphical interface mode each VM environment is created with. The label is
+	// written once and never updated: later changes to the template must not affect the existing environments.
+	for i := range template.Spec.EnvironmentList {
+		environment := &template.Spec.EnvironmentList[i]
+		if !isVMEnvironment(environment) {
+			continue
+		}
+		key := GuiModeLabelKey(environment.Name)
+		if _, found := labels[key]; !found {
+			labels[key] = guiModeLabelValue(environment)
+			update = true
+		}
+	}
 
 	if instance != nil {
 		if instance.Spec.StatusCheckURL != "" && labels[InstanceTerminationSelectorLabel] == "" {
@@ -353,4 +372,51 @@ func TemplateLabelSelector(templateName string) client.MatchingLabels {
 	return client.MatchingLabels{
 		LabelTemplateKey: templateName,
 	}
+}
+
+// GuiModeLabelKey returns the key of the Instance label recording the graphical interface
+// mode of the given environment.
+func GuiModeLabelKey(environmentName string) string {
+	return labelGuiModeKeyPrefix + environmentName
+}
+
+// guiModeLabelValue returns the gui-mode label value describing the given environment.
+func guiModeLabelValue(environment *clv1alpha2.Environment) string {
+	if environment.GuiMode == "" {
+		return GuiModeNoneLabelValue
+	}
+	return string(environment.GuiMode)
+}
+
+// isVMEnvironment returns whether the environment is backed by a KubeVirt virtual machine.
+func isVMEnvironment(environment *clv1alpha2.Environment) bool {
+	switch environment.EnvironmentType {
+	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
+		return true
+	default:
+		return false
+	}
+}
+
+// EnvironmentWithRecordedGuiMode returns the given template environment as the instance was created with.
+func EnvironmentWithRecordedGuiMode(environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) *clv1alpha2.Environment {
+	if !isVMEnvironment(environment) {
+		return environment
+	}
+
+	var guiMode clv1alpha2.GuiMode
+	switch instance.GetLabels()[GuiModeLabelKey(environment.Name)] {
+	case string(clv1alpha2.GuiModeNative):
+		guiMode = clv1alpha2.GuiModeNative
+	case string(clv1alpha2.GuiModeWeb):
+		guiMode = clv1alpha2.GuiModeWeb
+	case GuiModeNoneLabelValue:
+		guiMode = ""
+	default:
+		return environment
+	}
+
+	recorded := environment.DeepCopy()
+	recorded.GuiMode = guiMode
+	return recorded
 }
