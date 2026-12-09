@@ -96,7 +96,8 @@ func TestDeletionProtection(t *testing.T) {
 		Resources:   corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")}},
 	}}
 	pvc.Labels = map[string]string{forge.LabelSnapshotArtifactKey: forge.LabelSnapshotArtifactValue}
-	g.Expect(ctrlutil.SetControllerReference(dv, pvc, scheme)).To(Succeed())
+	// Published PVCs may refer to the DataVolume without setting the controller flag.
+	g.Expect(ctrlutil.SetOwnerReference(dv, pvc, scheme)).To(Succeed())
 	g.Expect(cl.Create(ctx, pvc)).To(Succeed())
 
 	tmpl := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: "desktop", Namespace: "workspace-lab"}, Spec: clv1alpha2.TemplateSpec{
@@ -132,6 +133,7 @@ func TestDeletionProtection(t *testing.T) {
 		}, 10*time.Second).Should(BeTrue())
 	}
 	expectUsage(metav1.ConditionFalse)
+	unusedVersion := snap.ResourceVersion
 	g.Expect(cl.Create(ctx, tmpl)).To(Succeed())
 	expectUsage(metav1.ConditionTrue)
 	tmpl.Spec.EnvironmentList[0].Image = "workspace-catalog/another"
@@ -149,6 +151,10 @@ func TestDeletionProtection(t *testing.T) {
 	g.Expect(cl.Update(ctx, &workspace)).To(Succeed())
 	g.Eventually(func() bool { return hasFinalizer(tmpl, clv1alpha2.TemplateProtectionFinalizer) }, 10*time.Second).Should(BeTrue())
 
+	// A confirmation from Images based on the old InUse=False must not queue a deletion.
+	g.Expect(kerrors.IsConflict(cl.Delete(ctx, snap, client.Preconditions{UID: &snap.UID, ResourceVersion: &unusedVersion}))).To(BeTrue())
+	g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(snap), snap)).To(Succeed())
+	g.Expect(snap.DeletionTimestamp.IsZero()).To(BeTrue())
 	g.Expect(cl.Delete(ctx, snap)).To(Succeed())
 	g.Eventually(snapEvents.Events, 10*time.Second).Should(Receive(ContainSubstring("DeletionBlocked")))
 	restarted := instance.DeepCopy()

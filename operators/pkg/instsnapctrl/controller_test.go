@@ -34,6 +34,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	ctrlutil "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
@@ -397,7 +398,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(kerrors.IsNotFound(err)).To(BeTrue())
 		})
 
-		DescribeTable("keeps a published image used by a Template even without a controlling reference on its PVC", func(dvPresent bool) {
+		DescribeTable("keeps a published image used by a Template even without a controlling reference on its PVC", func(dvPresent, matchesOwner bool) {
 			snap := deletingSnapshot(tenantNamespace, artifactName)
 			snap.Status.Phase = clv1alpha2.SnapshotPhaseCompleted
 			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
@@ -409,6 +410,9 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 				// Kubernetes also garbage-collects dependents with a non-controller owner reference.
 				ref := metav1.NewControllerRef(dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))
 				ref.Controller = nil
+				if !matchesOwner {
+					ref.UID = "previous-datavolume"
+				}
 				pvc.OwnerReferences = []metav1.OwnerReference{*ref}
 				objs = append(objs, dv)
 			}
@@ -418,9 +422,13 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 				Expect(cl.Get(context.Background(), key, dv)).To(Succeed())
 				Expect(dv.DeletionTimestamp.IsZero()).To(BeTrue())
 			}
+			Expect(cl.Get(context.Background(), key, pvc)).To(Succeed())
+			Expect(ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)).To(Equal(matchesOwner))
 			Expect(cl.Get(context.Background(), key, snap)).To(Succeed())
 			Expect(snap.Finalizers).To(ContainElement(clv1alpha2.InstSnapCtrlFinalizerName))
-		}, Entry("with the owned DataVolume", true), Entry("after the DataVolume disappears", false))
+		}, Entry("with the owned DataVolume", true, true),
+			Entry("with a same-name DataVolume but a different owner UID on the PVC", true, false),
+			Entry("after the DataVolume disappears", false, false))
 
 		It("Should leave untouched a DataVolume the snapshot does not control", func() {
 			// The status points at the disk of the VM of another tenant, controlled by its Instance:

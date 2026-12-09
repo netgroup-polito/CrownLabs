@@ -9,7 +9,9 @@ import { useContext, useMemo, useState, type FC } from 'react';
 import {
   ConditionsListItemStatus,
   InstanceSnapshotStatusPhase,
+  type WorkspaceImageFieldsFragment,
   useDeleteWorkspaceImageMutation,
+  useWorkspaceImagesQuery,
 } from '../../../generated-types';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import { ModalAlert } from '../../common/ModalAlert';
@@ -39,8 +41,16 @@ const formatCreationDate = (value?: string | null) => {
   }).format(date);
 };
 
-function deleteBlockedReason(usage?: ConditionsListItemStatus) {
-  if (usage === ConditionsListItemStatus.False) return undefined;
+function deleteBlockedReason(image?: WorkspaceImageFieldsFragment | null) {
+  const usage = image?.status?.conditions?.find(
+    c => c?.type === 'InUse',
+  )?.status;
+  if (
+    usage === ConditionsListItemStatus.False &&
+    image?.metadata?.uid &&
+    image.metadata.resourceVersion
+  )
+    return undefined;
   if (usage === ConditionsListItemStatus.True)
     return 'A LocalVM template uses this image.';
   return 'Waiting for the operator to check template references.';
@@ -48,20 +58,30 @@ function deleteBlockedReason(usage?: ConditionsListItemStatus) {
 
 const ImagesDrawer: FC = () => {
   const { apolloErrorCatcher } = useContext(ErrorContext);
+  const { data: cachedImages, workspaceNamespace } = useContext(
+    WorkspaceImagesContext,
+  );
+  const [open, setOpen] = useState(false);
   const {
-    data,
+    data: currentImages,
     loading: loadingImages,
     error: imagesError,
-    workspaceNamespace,
-  } = useContext(WorkspaceImagesContext);
-  const [open, setOpen] = useState(false);
+    refetch,
+  } = useWorkspaceImagesQuery({
+    variables: { workspaceNamespace: workspaceNamespace ?? '' },
+    skip: !open || !workspaceNamespace,
+    fetchPolicy: 'network-only',
+    pollInterval: open ? 10_000 : 0,
+    onError: apolloErrorCatcher,
+  });
+  const data = open ? currentImages : cachedImages;
   const [selectedId, setSelectedId] = useState<string>();
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
 
-  const [deleteWorkspaceImage, { loading: deletingImage }] =
-    useDeleteWorkspaceImageMutation({
-      onError: apolloErrorCatcher,
-    });
+  const [deletingImage, setDeletingImage] = useState(false);
+  const [deleteWorkspaceImage] = useDeleteWorkspaceImageMutation({
+    onError: apolloErrorCatcher,
+  });
 
   const images = useMemo<WorkspaceImage[]>(
     () =>
@@ -86,11 +106,7 @@ const ImagesDrawer: FC = () => {
           createdAt: formatCreationDate(image?.metadata?.creationTimestamp),
           phase: image?.status?.phase,
           deleteBlockedReason: deleteBlockedReason(
-            loadingImages || imagesError
-              ? undefined
-              : image?.status?.conditions?.find(
-                  condition => condition?.type === 'InUse',
-                )?.status,
+            loadingImages || imagesError ? undefined : image,
           ),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -100,20 +116,39 @@ const ImagesDrawer: FC = () => {
   const selectedImage = images.find(image => image.id === selectedId);
   const confirmDelete = async () => {
     if (
+      deletingImage ||
       !selectedImage ||
       selectedImage.deleteBlockedReason ||
       !workspaceNamespace
     )
       return;
 
-    await deleteWorkspaceImage({
-      variables: {
-        workspaceNamespace,
-        imageName: selectedImage.resourceName,
-      },
-    });
-    setShowDeleteModalConfirm(false);
-    setSelectedId(undefined);
+    setDeletingImage(true);
+    try {
+      const { data: latest } = await refetch();
+      const image = latest.imageList?.images.find(
+        item => item?.metadata?.uid === selectedImage.id,
+      );
+      const resourceVersion = image?.metadata?.resourceVersion;
+      if (!resourceVersion || deleteBlockedReason(image)) return;
+
+      const result = await deleteWorkspaceImage({
+        variables: {
+          workspaceNamespace,
+          imageName: selectedImage.resourceName,
+          uid: selectedImage.id,
+          resourceVersion,
+        },
+      });
+      if (!result.data?.deletedImage) {
+        await refetch();
+        return;
+      }
+      setShowDeleteModalConfirm(false);
+      setSelectedId(undefined);
+    } finally {
+      setDeletingImage(false);
+    }
   };
 
   const columns = [
@@ -282,7 +317,9 @@ const ImagesDrawer: FC = () => {
             </Button>,
           ]}
           show={showDeleteModalConfirm}
-          setShow={setShowDeleteModalConfirm}
+          setShow={visible => {
+            if (!deletingImage) setShowDeleteModalConfirm(visible);
+          }}
         />
       </Drawer>
     </div>

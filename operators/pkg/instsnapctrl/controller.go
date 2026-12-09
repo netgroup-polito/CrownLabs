@@ -20,12 +20,14 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/tools/record"
@@ -309,16 +311,17 @@ func (r *InstanceSnapshotReconciler) populateMetadata(snapshot *clv1alpha2.Insta
 
 // protectArtifact keeps the PVC finalizer in sync and reports whether a Template holds this snapshot.
 func (r *InstanceSnapshotReconciler) protectArtifact(ctx context.Context, key client.ObjectKey, snapshot *clv1alpha2.InstanceSnapshot, dv *cdiv1beta1.DataVolume, pvc *corev1.PersistentVolumeClaim) (bool, error) {
+	published := snapshot.Status.Phase == clv1alpha2.SnapshotPhaseCompleted &&
+		forge.NamespacedNameFromGenericRef(snapshot.Status.Artifact.DataVolumeRef) == key
 	ownsDV := metav1.IsControlledBy(dv, snapshot)
-	owned := metav1.IsControlledBy(pvc, snapshot) || (ownsDV && metav1.IsControlledBy(pvc, dv))
+	owned := hasPVCOwner(pvc, snapshot, clv1alpha2.GroupVersion.WithKind("InstanceSnapshot"), published) ||
+		(ownsDV && hasPVCOwner(pvc, dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"), published))
 	if pvc.Name == "" {
 		// A referenced snapshot can still be waiting for CDI to create its claim.
 		owned = snapshot.Name != "" && (dv.Name == "" || ownsDV)
 	}
 
 	protected := ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
-	published := snapshot.Status.Phase == clv1alpha2.SnapshotPhaseCompleted &&
-		forge.NamespacedNameFromGenericRef(snapshot.Status.Artifact.DataVolumeRef) == key
 	if snapshot.Name == "" && !protected {
 		return false, nil
 	}
@@ -354,6 +357,17 @@ func (r *InstanceSnapshotReconciler) protectArtifact(ctx context.Context, key cl
 		ctrlutil.RemoveFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
 	}
 	return inUse, r.Patch(ctx, pvc, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
+}
+
+func hasPVCOwner(pvc *corev1.PersistentVolumeClaim, owner metav1.Object, kind schema.GroupVersionKind, published bool) bool {
+	if metav1.IsControlledBy(pvc, owner) {
+		return true
+	}
+	// A published PVC can be a garbage-collection dependent without a controlling owner.
+	return published && owner.GetUID() != "" && slices.ContainsFunc(pvc.OwnerReferences, func(ref metav1.OwnerReference) bool {
+		return ref.UID == owner.GetUID() && ref.Name == owner.GetName() &&
+			ref.Kind == kind.Kind && ref.APIVersion == kind.GroupVersion().String()
+	})
 }
 
 func templateUsingImage(ctx context.Context, reader client.Reader, key client.ObjectKey) (*clv1alpha2.Template, error) {
