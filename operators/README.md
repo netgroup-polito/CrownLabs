@@ -719,6 +719,7 @@ status:
 `volumeSize` is a Kubernetes quantity copied from the DataVolume PVC storage request. It describes the provisioned disk request, not a compressed image size. The DataVolume also carries the `crownlabs.polito.it/image-name`, `crownlabs.polito.it/snapshot-description` and `crownlabs.polito.it/snapshot-tenant` annotations when the corresponding values are available.
 
 With the default deletion policy, an Instance keeps its Template available, including when the Instance is stopped or in another namespace. A LocalVM Template keeps its source InstanceSnapshot and PVC until the last Template reference is removed.
+For Templates that already exist during an upgrade, protection takes effect when the operator adds the `crownlabs.polito.it/instctrl-template-protection` finalizer.
 
 On deletion, the finalizer requests deletion of the referenced DataVolume only if it is controlled by that snapshot, then removes itself. An absent artifact is accepted; an unowned DataVolume is left untouched. CDI/Kubernetes handle the dependent PVC cleanup. A failed clone is retained until the snapshot is deleted so it can be inspected.
 
