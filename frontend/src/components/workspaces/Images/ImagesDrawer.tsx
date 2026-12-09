@@ -8,6 +8,7 @@ import { Badge, Button, Drawer, Empty, Table, Tooltip } from 'antd';
 import { useContext, useMemo, useState, type FC } from 'react';
 import {
   Phase4,
+  Status5,
   useDeleteWorkspaceImageMutation,
 } from '../../../generated-types';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
@@ -23,6 +24,7 @@ type WorkspaceImage = {
   size: string;
   createdAt: string;
   phase?: Phase4;
+  deleteBlockedReason?: string;
 };
 
 const formatCreationDate = (value?: string | null) => {
@@ -37,15 +39,22 @@ const formatCreationDate = (value?: string | null) => {
   }).format(date);
 };
 
+function deleteBlockedReason(usage?: Status5) {
+  if (usage === Status5.False) return undefined;
+  if (usage === Status5.True) return 'A LocalVM template uses this image.';
+  return 'Waiting for the operator to check template references.';
+}
+
 const ImagesDrawer: FC = () => {
   const { apolloErrorCatcher } = useContext(ErrorContext);
   const {
     data,
     loading: loadingImages,
+    error: imagesError,
     workspaceNamespace,
   } = useContext(WorkspaceImagesContext);
   const [open, setOpen] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<WorkspaceImage>();
+  const [selectedId, setSelectedId] = useState<string>();
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
 
   const [deleteWorkspaceImage, { loading: deletingImage }] =
@@ -75,13 +84,26 @@ const ImagesDrawer: FC = () => {
             : '—',
           createdAt: formatCreationDate(image?.metadata?.creationTimestamp),
           phase: image?.status?.phase,
+          deleteBlockedReason: deleteBlockedReason(
+            loadingImages || imagesError
+              ? undefined
+              : image?.status?.conditions?.find(
+                  condition => condition?.type === 'InUse',
+                )?.status,
+          ),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [data?.imageList?.images],
+    [data?.imageList?.images, loadingImages, imagesError],
   );
 
+  const selectedImage = images.find(image => image.id === selectedId);
   const confirmDelete = async () => {
-    if (!selectedImage || !workspaceNamespace) return;
+    if (
+      !selectedImage ||
+      selectedImage.deleteBlockedReason ||
+      !workspaceNamespace
+    )
+      return;
 
     await deleteWorkspaceImage({
       variables: {
@@ -90,7 +112,7 @@ const ImagesDrawer: FC = () => {
       },
     });
     setShowDeleteModalConfirm(false);
-    setSelectedImage(undefined);
+    setSelectedId(undefined);
   };
 
   const columns = [
@@ -158,16 +180,19 @@ const ImagesDrawer: FC = () => {
       key: 'action',
       width: 90,
       render: (_: unknown, image: WorkspaceImage) => (
-        <Tooltip title="Delete image">
-          <DeleteOutlined
-            className="cursor-pointer"
-            aria-label={`Delete ${image.name}`}
-            onClick={() => {
-              if (deletingImage) return;
-              setSelectedImage(image);
-              setShowDeleteModalConfirm(true);
-            }}
-          />
+        <Tooltip title={image.deleteBlockedReason ?? 'Delete image'}>
+          <span>
+            <Button
+              type="text"
+              icon={<DeleteOutlined />}
+              disabled={deletingImage || !!image.deleteBlockedReason}
+              aria-label={`Delete ${image.name}`}
+              onClick={() => {
+                setSelectedId(image.id);
+                setShowDeleteModalConfirm(true);
+              }}
+            />
+          </span>
         </Tooltip>
       ),
     },
@@ -226,7 +251,10 @@ const ImagesDrawer: FC = () => {
               The image and its associated data will no longer be available.
             </>
           }
-          description="This action cannot be undone."
+          description={
+            selectedImage?.deleteBlockedReason ??
+            'This action cannot be undone.'
+          }
           type="warning"
           buttons={[
             <Button
@@ -245,6 +273,7 @@ const ImagesDrawer: FC = () => {
               className="ml-2 w-24"
               type="primary"
               danger
+              disabled={!selectedImage || !!selectedImage.deleteBlockedReason}
               loading={deletingImage}
               onClick={() => void confirmDelete().catch(() => undefined)}
             >

@@ -397,6 +397,31 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(kerrors.IsNotFound(err)).To(BeTrue())
 		})
 
+		DescribeTable("keeps a published image used by a Template even without a controlling reference on its PVC", func(dvPresent bool) {
+			snap := deletingSnapshot(tenantNamespace, artifactName)
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseCompleted
+			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.Labels = map[string]string{forge.LabelSnapshotArtifactKey: forge.LabelSnapshotArtifactValue}
+
+			objs := []client.Object{snap, pvc, referencingTemplate()}
+			if dvPresent {
+				// Kubernetes also garbage-collects dependents with a non-controller owner reference.
+				ref := metav1.NewControllerRef(dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))
+				ref.Controller = nil
+				pvc.OwnerReferences = []metav1.OwnerReference{*ref}
+				objs = append(objs, dv)
+			}
+			cl := reconcile(objs...)
+			key := client.ObjectKeyFromObject(snap)
+			if dvPresent {
+				Expect(cl.Get(context.Background(), key, dv)).To(Succeed())
+				Expect(dv.DeletionTimestamp.IsZero()).To(BeTrue())
+			}
+			Expect(cl.Get(context.Background(), key, snap)).To(Succeed())
+			Expect(snap.Finalizers).To(ContainElement(clv1alpha2.InstSnapCtrlFinalizerName))
+		}, Entry("with the owned DataVolume", true), Entry("after the DataVolume disappears", false))
+
 		It("Should leave untouched a DataVolume the snapshot does not control", func() {
 			// The status points at the disk of the VM of another tenant, controlled by its Instance:
 			// this is what tampering with the status subresource would look like.
