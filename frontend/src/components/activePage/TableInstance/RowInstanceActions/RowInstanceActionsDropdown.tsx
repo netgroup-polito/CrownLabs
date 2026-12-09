@@ -46,6 +46,10 @@ import {
 } from '../../../common/ImageCreationModal';
 import { OwnedInstancesContext } from '../../../../contexts/OwnedInstancesContext';
 import { ThemeContext } from '../../../../contexts/ThemeContext';
+import {
+  canConnectEnvironment,
+  supportsEnvironmentSSH,
+} from '../../../../utils/cluster';
 
 export interface IRowInstanceActionsDropdownProps {
   instance: Instance;
@@ -75,6 +79,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     environmentType,
     gui,
   } = instance;
+  const sshEnvironments = instance.environments?.filter(supportsEnvironmentSSH);
+  const hasMultipleEnvs = (instance.environments?.length ?? 0) > 1;
 
   const font20px = { fontSize: '20px' };
 
@@ -238,10 +244,14 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     environmentType === EnvironmentType.Container ||
     environmentType === EnvironmentType.Standalone;
 
-  const sshDisabled = status !== Phase2.Ready || isContainer;
+  const sshDisabled = instance.environments?.length
+    ? !sshEnvironments?.some(env => env.phase === Phase2.Ready)
+    : status !== Phase2.Ready || isContainer;
   const fileManagerDisabled = status !== Phase2.Ready && isContainer;
 
-  const connectDisabled = status !== Phase2.Ready || (isContainer && !gui);
+  const connectDisabled = instance.environments?.length
+    ? !instance.environments.some(canConnectEnvironment)
+    : status !== Phase2.Ready || (isContainer && !gui);
 
   const defaultImageName = `image-of-${instance.name}`
     .slice(0, 47)
@@ -401,9 +411,33 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
               label: 'Connect',
               disabled: connectDisabled,
               icon: <SelectOutlined style={font20px} />,
-              onClick: gui
-                ? () => window.open(url!, '_blank')
-                : () => setSshModal(true),
+              children: hasMultipleEnvs
+                ? instance.environments?.map(env => ({
+                    key: `connect-${env.name}`,
+                    label:
+                      !env.guiEnabled &&
+                      !supportsEnvironmentSSH(env) &&
+                      env.environmentType === EnvironmentType.Cluster
+                        ? `${env.name} (cluster connection unavailable)`
+                        : env.name,
+                    disabled: !canConnectEnvironment(env),
+                    onClick: () => {
+                      if (env.guiEnabled) {
+                        window.open(
+                          `${url?.replace(/\/$/, '')}/${env.name}/`,
+                          '_blank',
+                        );
+                      } else if (supportsEnvironmentSSH(env)) {
+                        setSshModal(true);
+                      }
+                    },
+                  }))
+                : undefined,
+              onClick: hasMultipleEnvs
+                ? undefined
+                : gui
+                  ? () => window.open(url!, '_blank')
+                  : () => setSshModal(true),
               className: `flex items-center sm:hidden ${
                 !connectDisabled
                   ? extended
@@ -458,7 +492,11 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
               key: 'ssh',
               icon: <CodeOutlined style={font20px} />,
               disabled: sshDisabled,
-              label: 'SSH',
+              label:
+                environmentType === EnvironmentType.Cluster &&
+                !sshEnvironments?.length
+                  ? 'Cluster connection (not available yet)'
+                  : 'SSH',
               onClick: () => setSshModal(true),
               className: `flex items-center ${extended ? 'xl:hidden' : ''} ${sshDisabled ? 'pointer-events-none' : ''}`,
             },
