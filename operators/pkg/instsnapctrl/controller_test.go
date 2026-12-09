@@ -137,6 +137,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 		return &cdiv1beta1.DataVolume{ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: namespace,
+			UID:       types.UID("dv-" + name),
 			OwnerReferences: []metav1.OwnerReference{{
 				APIVersion: clv1alpha2.GroupVersion.String(),
 				Kind:       ownerKind,
@@ -153,6 +154,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			WithStatusSubresource(&clv1alpha2.InstanceSnapshot{}).Build()
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         cl,
+			APIReader:      cl,
 			Scheme:         scheme,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -235,6 +237,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 				WithStatusSubresource(&clv1alpha2.InstanceSnapshot{}).Build()
 			reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 				Client:         cl,
+				APIReader:      cl,
 				Scheme:         scheme,
 				EventsRecorder: record.NewFakeRecorder(10),
 			}
@@ -253,14 +256,17 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 	Describe("Completing the snapshot", func() {
 		// The clone is over: the artifact PVC exists, and the snapshot must be usable as a VM image.
 		var succeededDataVolume *cdiv1beta1.DataVolume
+		var artifactPVC *corev1.PersistentVolumeClaim
 
 		BeforeEach(func() {
 			succeededDataVolume = dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snapshotUID)
 			succeededDataVolume.Status.Phase = cdiv1beta1.Succeeded
+			artifactPVC = persistentVolumeClaim(artifactName)
+			artifactPVC.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(succeededDataVolume, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))}
 		})
 
 		It("Should label the artifact PVC, so that it can be booted from", func() {
-			cl := reconcile(snapshot(), stoppedInstance(), singleEnvTemplate(), succeededDataVolume, persistentVolumeClaim(artifactName))
+			cl := reconcile(snapshot(), stoppedInstance(), singleEnvTemplate(), succeededDataVolume, artifactPVC)
 
 			var pvc corev1.PersistentVolumeClaim
 			Expect(cl.Get(context.Background(),
@@ -268,8 +274,8 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(pvc.Labels).To(HaveKeyWithValue(forge.LabelSnapshotArtifactKey, forge.LabelSnapshotArtifactValue))
 		})
 
-		It("Should report the snapshot as completed", func() {
-			cl := reconcile(snapshot(), stoppedInstance(), singleEnvTemplate(), succeededDataVolume, persistentVolumeClaim(artifactName))
+		It("Should report completion even when the source Instance is gone", func() {
+			cl := reconcile(snapshot(), succeededDataVolume, artifactPVC)
 
 			var snap clv1alpha2.InstanceSnapshot
 			Expect(cl.Get(context.Background(),
@@ -281,6 +287,108 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 	})
 
 	Describe("Deleting the snapshot", func() {
+		referencingTemplate := func() *clv1alpha2.Template {
+			tmpl := singleEnvTemplate()
+			tmpl.Namespace = "workspace"
+			tmpl.Spec.EnvironmentList[0].EnvironmentType = clv1alpha2.ClassLocalVM
+			tmpl.Spec.EnvironmentList[0].Image = tenantNamespace + "/" + artifactName
+			return tmpl
+		}
+
+		DescribeTable("keeps the referenced PVC and records completion after CDI transfers ownership", func(dvPresent, sourcePresent bool) {
+			ctx := context.Background()
+			snap := deletingSnapshot(tenantNamespace, artifactName)
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseProcessing
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(snap, clv1alpha2.GroupVersion.WithKind("InstanceSnapshot"))}
+			pvc.Annotations = map[string]string{"cdi.kubevirt.io/garbageCollected": "true"}
+			objs := []client.Object{snap, pvc, referencingTemplate()}
+			if sourcePresent {
+				objs = append(objs, stoppedInstance(), singleEnvTemplate(), persistentVolumeClaim(sourcePVCName))
+			}
+			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
+			if dvPresent {
+				dv.Status.Phase = cdiv1beta1.Succeeded
+				objs = append(objs, dv)
+			}
+			cl := reconcile(objs...)
+			key := client.ObjectKeyFromObject(snap)
+			Expect(cl.Get(ctx, key, snap)).To(Succeed())
+			Expect(snap.Finalizers).To(ContainElement(clv1alpha2.InstSnapCtrlFinalizerName))
+			Expect(snap.Status.Phase).To(Equal(clv1alpha2.SnapshotPhaseCompleted))
+			Expect(snap.Status.Artifact.VolumeSize.Equal(resource.MustParse("10Gi"))).To(BeTrue())
+			Expect(cl.Get(ctx, key, pvc)).To(Succeed())
+			Expect(pvc.Finalizers).To(ContainElement(clv1alpha2.SnapshotPVCProtectionFinalizer))
+			Expect(pvc.Labels).To(HaveKeyWithValue(forge.LabelSnapshotArtifactKey, forge.LabelSnapshotArtifactValue))
+			err := cl.Get(ctx, key, dv)
+			if dvPresent {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(dv.DeletionTimestamp.IsZero()).To(BeTrue())
+			} else {
+				Expect(kerrors.IsNotFound(err)).To(BeTrue())
+			}
+		},
+			Entry("before CDI deletes its DataVolume", true, false),
+			Entry("after CDI deletes its DataVolume and the source is gone", false, false),
+			Entry("after CDI deletes its DataVolume while the source still exists", false, true),
+		)
+
+		It("leaves a replacement PVC with another controller UID untouched", func() {
+			snap := snapshot()
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseProcessing
+			snap.Status.Artifact.DataVolumeRef = clv1alpha2.GenericRef{Name: artifactName, Namespace: tenantNamespace}
+			pvc := persistentVolumeClaim(artifactName)
+			previous := snap.DeepCopy()
+			previous.UID = "previous-snapshot"
+			pvc.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(previous, clv1alpha2.GroupVersion.WithKind("InstanceSnapshot"))}
+			pvc.Labels = map[string]string{forge.LabelSnapshotArtifactKey: forge.LabelSnapshotArtifactValue}
+			pvc.Annotations = map[string]string{"cdi.kubevirt.io/garbageCollected": "true"}
+			cl := reconcile(snap, pvc, referencingTemplate())
+			Expect(cl.Get(context.Background(), client.ObjectKeyFromObject(pvc), pvc)).To(Succeed())
+			Expect(pvc.Finalizers).NotTo(ContainElement(clv1alpha2.SnapshotPVCProtectionFinalizer))
+			Expect(cl.Get(context.Background(), client.ObjectKeyFromObject(snap), snap)).To(Succeed())
+			Expect(snap.Status.Phase).To(Equal(clv1alpha2.SnapshotPhaseFailed))
+		})
+
+		It("finishes a referenced clone after ordinary deletion is requested", func() {
+			ctx := context.Background()
+			snap := snapshot()
+			tmpl := referencingTemplate()
+			cl := fake.NewClientBuilder().WithScheme(scheme).
+				WithObjects(snap, tmpl, stoppedInstance(), singleEnvTemplate(), persistentVolumeClaim(sourcePVCName)).
+				WithStatusSubresource(snap, &cdiv1beta1.DataVolume{}).Build()
+			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl, APIReader: cl, Scheme: scheme, EventsRecorder: record.NewFakeRecorder(10)}
+			key := client.ObjectKeyFromObject(snap)
+			run := func() {
+				_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+				Expect(err).NotTo(HaveOccurred())
+			}
+			Expect(cl.Delete(ctx, snap)).To(Succeed())
+			run()
+			var dv cdiv1beta1.DataVolume
+			Expect(cl.Get(ctx, key, &dv)).To(Succeed())
+			Expect(dv.Spec.Source.PVC.Name).To(Equal(sourcePVCName))
+			Expect(metav1.IsControlledBy(&dv, snap)).To(BeTrue())
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(&dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))}
+			Expect(cl.Create(ctx, pvc)).To(Succeed())
+			// CDI can finish after the source Instance is deleted.
+			Expect(cl.Delete(ctx, stoppedInstance())).To(Succeed())
+			dv.Status.Phase = cdiv1beta1.Succeeded
+			Expect(cl.Status().Update(ctx, &dv)).To(Succeed())
+			run()
+			Expect(cl.Get(ctx, key, snap)).To(Succeed())
+			Expect(snap.DeletionTimestamp.IsZero()).To(BeFalse())
+			Expect(snap.Status.Phase).To(Equal(clv1alpha2.SnapshotPhaseCompleted))
+			Expect(cl.Get(ctx, key, pvc)).To(Succeed())
+			Expect(pvc.Labels).To(HaveKeyWithValue(forge.LabelSnapshotArtifactKey, forge.LabelSnapshotArtifactValue))
+			Expect(pvc.Finalizers).To(ContainElement(clv1alpha2.SnapshotPVCProtectionFinalizer))
+			Expect(cl.Delete(ctx, tmpl)).To(Succeed())
+			run()
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, snap))).To(BeTrue())
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, &dv))).To(BeTrue())
+		})
+
 		It("Should delete the DataVolume the snapshot controls", func() {
 			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snapshotUID)
 			cl := reconcile(deletingSnapshot(dv.Namespace, dv.Name), dv)
@@ -296,6 +404,41 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			cl := reconcile(deletingSnapshot(dv.Namespace, dv.Name), dv)
 
 			Expect(cl.Get(context.Background(), client.ObjectKeyFromObject(dv), &cdiv1beta1.DataVolume{})).To(Succeed())
+		})
+
+		It("deletes a failed snapshot without blocking or releasing an independent same-name PVC", func() {
+			ctx := context.Background()
+			snap := deletingSnapshot(tenantNamespace, artifactName)
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseFailed
+			dv := dataVolume(tenantNamespace, artifactName, "Instance", "other-instance")
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))}
+			pvc.Finalizers = []string{"example.org/independent"}
+			cl := reconcile(snap, dv, pvc, referencingTemplate())
+			key := client.ObjectKeyFromObject(snap)
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, snap))).To(BeTrue())
+			Expect(cl.Get(ctx, key, pvc)).To(Succeed())
+			Expect(pvc.Finalizers).To(ConsistOf("example.org/independent"))
+			Expect(cl.Get(ctx, key, dv)).To(Succeed())
+		})
+
+		It("repairs a stranded PVC finalizer after the snapshot is gone and the last Template stops using the disk", func() {
+			ctx := context.Background()
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.Finalizers = []string{clv1alpha2.SnapshotPVCProtectionFinalizer}
+			tmpl := referencingTemplate()
+			cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(pvc, tmpl).Build()
+			Expect(cl.Delete(ctx, pvc)).To(Succeed())
+			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl, APIReader: cl}
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(pvc)}
+			_, err := r.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cl.Get(ctx, req.NamespacedName, pvc)).To(Succeed())
+			Expect(pvc.Finalizers).To(ContainElement(clv1alpha2.SnapshotPVCProtectionFinalizer))
+			Expect(cl.Delete(ctx, tmpl)).To(Succeed())
+			_, err = r.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(kerrors.IsNotFound(cl.Get(ctx, req.NamespacedName, pvc))).To(BeTrue())
 		})
 
 		It("Should complete the deletion when the DataVolume is already gone", func() {
@@ -422,6 +565,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
+			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -458,6 +602,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
+			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -494,6 +639,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
+			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -531,6 +677,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
+			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}

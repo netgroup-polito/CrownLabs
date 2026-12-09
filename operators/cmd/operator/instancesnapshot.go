@@ -65,6 +65,7 @@ func setupInstanceSnapshotWebhook(mgr ctrl.Manager) error {
 func setupInstanceSnapshot(mgr manager.Manager) error {
 	if err := (&instsnapctrl.InstanceSnapshotReconciler{
 		Client:         mgr.GetClient(),
+		APIReader:      mgr.GetAPIReader(),
 		Scheme:         mgr.GetScheme(),
 		EventsRecorder: mgr.GetEventRecorderFor("InstanceSnapshot"),
 	}).SetupWithManager(mgr, 1); err != nil {
