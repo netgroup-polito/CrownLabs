@@ -17,11 +17,13 @@ package instsnapctrl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -52,7 +54,7 @@ type InstanceSnapshotReconciler struct {
 // Reconcile reconciles the state of an InstanceSnapshot resource.
 //
 //nolint:gocyclo // This method coordinates the snapshot state machine and its dependent resources.
-func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ctrl.Result, retErr error) {
 	log := ctrl.LoggerFrom(ctx, "instancesnapshot", req.NamespacedName)
 
 	key := req.NamespacedName
@@ -79,6 +81,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	if err := r.APIReader.Get(ctx, key, &pvc); err != nil && !kerrors.IsNotFound(err) {
 		return ctrl.Result{}, err
 	}
+	original := snapshot.DeepCopy()
 	inUse, err := r.protectArtifact(ctx, key, &snapshot, &dv, &pvc)
 	if err != nil || snapshot.Name == "" {
 		return ctrl.Result{}, err
@@ -98,13 +101,11 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, nil
 	}
 
-	defer func(original *clv1alpha2.InstanceSnapshot) {
+	defer func() {
 		if !reflect.DeepEqual(original.Status, snapshot.Status) {
-			if err := r.Status().Patch(ctx, &snapshot, client.MergeFrom(original)); err != nil {
-				log.Error(err, "failed to update snapshot status")
-			}
+			retErr = errors.Join(retErr, r.Status().Patch(ctx, &snapshot, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})))
 		}
-	}(snapshot.DeepCopy())
+	}()
 
 	if snapshot.Status.Phase == "" {
 		snapshot.Status.Phase = clv1alpha2.SnapshotPhasePending
@@ -316,27 +317,30 @@ func (r *InstanceSnapshotReconciler) protectArtifact(ctx context.Context, key cl
 	}
 
 	protected := ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
-	keep := owned && snapshot.DeletionTimestamp.IsZero()
-	inUse := false
-	if !keep && (owned || protected) {
-		var templates clv1alpha2.TemplateList
-		if err := r.APIReader.List(ctx, &templates); err != nil {
-			return false, err
-		}
-		for i := range templates.Items {
-			tmpl := &templates.Items[i]
-			if !localVMSourceImages(tmpl).Has(key) {
-				continue
-			}
-			keep = true
-			if owned {
-				inUse = true
-				r.EventsRecorder.Eventf(snapshot, corev1.EventTypeWarning, "DeletionBlocked",
-					"Snapshot is still referenced by LocalVM Template %s", client.ObjectKeyFromObject(tmpl))
-			}
-			break
-		}
+	published := snapshot.Status.Phase == clv1alpha2.SnapshotPhaseCompleted &&
+		forge.NamespacedNameFromGenericRef(snapshot.Status.Artifact.DataVolumeRef) == key
+	if snapshot.Name == "" && !protected {
+		return false, nil
 	}
+	heldBySnapshot := snapshot.DeletionTimestamp.IsZero() && (owned || published)
+	var reader client.Reader = r.Client
+	if !snapshot.DeletionTimestamp.IsZero() || (protected && !heldBySnapshot) {
+		reader = r.APIReader // Verify references directly before releasing a finalizer.
+	}
+	reference, err := templateUsingImage(ctx, reader, key)
+	if err != nil {
+		return false, err
+	}
+	// Retaining the published image is independent of permission to modify a same-name PVC.
+	inUse := reference != nil && (published || ownsDV || owned)
+	if snapshot.Name != "" {
+		setImageUsage(snapshot, inUse)
+	}
+	if inUse && !snapshot.DeletionTimestamp.IsZero() {
+		r.EventsRecorder.Eventf(snapshot, corev1.EventTypeWarning, "DeletionBlocked",
+			"Snapshot is still referenced by LocalVM Template %s", client.ObjectKeyFromObject(reference))
+	}
+	keep := (owned || protected) && (heldBySnapshot || reference != nil)
 	if pvc.Name == "" || keep == protected {
 		return inUse, nil
 	}
@@ -350,6 +354,32 @@ func (r *InstanceSnapshotReconciler) protectArtifact(ctx context.Context, key cl
 		ctrlutil.RemoveFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
 	}
 	return inUse, r.Patch(ctx, pvc, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
+}
+
+func templateUsingImage(ctx context.Context, reader client.Reader, key client.ObjectKey) (*clv1alpha2.Template, error) {
+	var templates clv1alpha2.TemplateList
+	if err := reader.List(ctx, &templates); err != nil {
+		return nil, err
+	}
+	for i := range templates.Items {
+		if localVMSourceImages(&templates.Items[i]).Has(key) {
+			return &templates.Items[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func setImageUsage(snapshot *clv1alpha2.InstanceSnapshot, inUse bool) {
+	condition := metav1.Condition{
+		Type: "InUse", ObservedGeneration: snapshot.Generation,
+		Status: metav1.ConditionFalse, Reason: "NoTemplateReference", Message: "No LocalVM template uses this image.",
+	}
+	if inUse {
+		condition.Status = metav1.ConditionTrue
+		condition.Reason = "ReferencedByTemplate"
+		condition.Message = "A LocalVM template uses this image."
+	}
+	meta.SetStatusCondition(&snapshot.Status.Conditions, condition)
 }
 
 func (r *InstanceSnapshotReconciler) cleanupDataVolume(ctx context.Context, snapshot *clv1alpha2.InstanceSnapshot) error {

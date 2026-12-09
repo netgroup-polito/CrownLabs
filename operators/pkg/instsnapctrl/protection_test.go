@@ -20,8 +20,11 @@ import (
 	"time"
 
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admission/v1"
+	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -32,11 +35,15 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlutil "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	apicommon "github.com/netgroup-polito/CrownLabs/operators/api/common"
+	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
+	instancewebhook "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/instance/webhook"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/template"
+	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/instsnapctrl"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/utils/tests"
 )
@@ -51,6 +58,7 @@ func TestDeletionProtection(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	g.Expect(corev1.AddToScheme(scheme)).To(Succeed())
+	g.Expect(clv1alpha1.AddToScheme(scheme)).To(Succeed())
 	g.Expect(clv1alpha2.AddToScheme(scheme)).To(Succeed())
 	g.Expect(virtv1.AddToScheme(scheme)).To(Succeed())
 	g.Expect(cdiv1beta1.AddToScheme(scheme)).To(Succeed())
@@ -61,12 +69,20 @@ func TestDeletionProtection(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	for _, ns := range []string{"catalog", "workspace", "tenant"} {
+	for _, ns := range []string{"workspace-catalog", "workspace-lab", "tenant-alice"} {
 		g.Expect(cl.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
 	}
-	meta := metav1.ObjectMeta{Name: "golden", Namespace: "catalog"}
+	g.Expect(cl.Create(ctx, &clv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "lab"},
+		Spec: clv1alpha1.WorkspaceSpec{Quota: apicommon.WorkspaceResourceQuota{Instances: 1,
+			ResourceSpec: apicommon.ResourceSpec{CPU: 1, Memory: resource.MustParse("1Gi")}}},
+	})).To(Succeed())
+	g.Expect(cl.Create(ctx, &clv1alpha2.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "alice"},
+		Spec: clv1alpha2.TenantSpec{Email: "alice@example.org", FirstName: "Alice", LastName: "Test",
+			Workspaces: []clv1alpha2.TenantWorkspaceEntry{{Name: "catalog", Role: clv1alpha2.User}}},
+	})).To(Succeed())
+	meta := metav1.ObjectMeta{Name: "golden", Namespace: "workspace-catalog"}
 	snap := &clv1alpha2.InstanceSnapshot{ObjectMeta: meta, Spec: clv1alpha2.InstanceSnapshotSpec{
-		Environment: "desktop", Instance: clv1alpha2.GenericRef{Name: "source", Namespace: "tenant"},
+		Environment: "desktop", Instance: clv1alpha2.GenericRef{Name: "source", Namespace: "tenant-alice"},
 	}}
 	g.Expect(cl.Create(ctx, snap)).To(Succeed())
 	snap.Status.Phase = clv1alpha2.SnapshotPhaseCompleted
@@ -79,23 +95,21 @@ func TestDeletionProtection(t *testing.T) {
 		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 		Resources:   corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")}},
 	}}
+	pvc.Labels = map[string]string{forge.LabelSnapshotArtifactKey: forge.LabelSnapshotArtifactValue}
 	g.Expect(ctrlutil.SetControllerReference(dv, pvc, scheme)).To(Succeed())
 	g.Expect(cl.Create(ctx, pvc)).To(Succeed())
 
-	tmpl := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: "desktop", Namespace: "workspace"}, Spec: clv1alpha2.TemplateSpec{
-		WorkspaceRef: clv1alpha2.GenericRef{Name: "workspace"},
+	tmpl := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: "desktop", Namespace: "workspace-lab"}, Spec: clv1alpha2.TemplateSpec{
+		WorkspaceRef: clv1alpha2.GenericRef{Name: "lab"},
 		Cleanup:      clv1alpha2.CleanupOptions{DeleteAfterCreation: "never", StopAfterInactivity: "never", DeleteAfterInactivity: "never"},
-		EnvironmentList: []clv1alpha2.Environment{{Name: "desktop", Image: "catalog/golden", EnvironmentType: clv1alpha2.ClassLocalVM,
-			Resources: clv1alpha2.EnvironmentResources{ReservedCPUPercentage: 50, ResourceSpec: apicommon.ResourceSpec{CPU: 1, Memory: resource.MustParse("1Gi")}}}},
+		EnvironmentList: []clv1alpha2.Environment{{Name: "desktop", Image: "workspace-catalog/golden", EnvironmentType: clv1alpha2.ClassLocalVM,
+			Resources: clv1alpha2.EnvironmentResources{ReservedCPUPercentage: 50, ResourceSpec: apicommon.ResourceSpec{CPU: 1, Memory: resource.MustParse("1Gi"), Disk: resource.MustParse("1Gi")}}}},
 	}}
 	other := tmpl.DeepCopy()
 	other.Name = "second-template"
-	g.Expect(cl.Create(ctx, tmpl)).To(Succeed())
-	g.Expect(cl.Create(ctx, other)).To(Succeed())
-	instance := &clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: "tenant"}, Spec: clv1alpha2.InstanceSpec{
-		Template: clv1alpha2.GenericRef{Name: tmpl.Name, Namespace: tmpl.Namespace}, Tenant: clv1alpha2.GenericRef{Name: "tenant"},
+	instance := &clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: "tenant-alice"}, Spec: clv1alpha2.InstanceSpec{
+		Template: clv1alpha2.GenericRef{Name: tmpl.Name, Namespace: tmpl.Namespace}, Tenant: clv1alpha2.GenericRef{Name: "alice"},
 	}}
-	g.Expect(cl.Create(ctx, instance)).To(Succeed())
 	tmplEvents, snapEvents := record.NewFakeRecorder(100), record.NewFakeRecorder(100)
 	templateController := template.Reconciler{Client: mgr.GetClient(), APIReader: cl, EventsRecorder: tmplEvents, TargetLabel: ctrlcommon.NewLabel("managed", "yes")}
 	snapshotController := instsnapctrl.InstanceSnapshotReconciler{Client: mgr.GetClient(), APIReader: cl, Scheme: scheme, EventsRecorder: snapEvents}
@@ -110,8 +124,26 @@ func TestDeletionProtection(t *testing.T) {
 		return cl.Get(ctx, client.ObjectKeyFromObject(obj), current) == nil && ctrlutil.ContainsFinalizer(current, finalizer)
 	}
 	g.Eventually(func() bool { return hasFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer) }, 10*time.Second).Should(BeTrue())
+	expectUsage := func(status metav1.ConditionStatus) {
+		t.Helper()
+		g.Eventually(func() bool {
+			return cl.Get(ctx, client.ObjectKeyFromObject(snap), snap) == nil &&
+				apimeta.IsStatusConditionPresentAndEqual(snap.Status.Conditions, "InUse", status)
+		}, 10*time.Second).Should(BeTrue())
+	}
+	expectUsage(metav1.ConditionFalse)
+	g.Expect(cl.Create(ctx, tmpl)).To(Succeed())
+	expectUsage(metav1.ConditionTrue)
+	tmpl.Spec.EnvironmentList[0].Image = "workspace-catalog/another"
+	g.Expect(cl.Update(ctx, tmpl)).To(Succeed())
+	expectUsage(metav1.ConditionFalse)
+	tmpl.Spec.EnvironmentList[0].Image = other.Spec.EnvironmentList[0].Image
+	g.Expect(cl.Update(ctx, tmpl)).To(Succeed())
+	g.Expect(cl.Create(ctx, other)).To(Succeed())
+	g.Expect(cl.Create(ctx, instance)).To(Succeed())
+	expectUsage(metav1.ConditionTrue)
 	var workspace corev1.Namespace
-	g.Expect(cl.Get(ctx, client.ObjectKey{Name: "workspace"}, &workspace)).To(Succeed())
+	g.Expect(cl.Get(ctx, client.ObjectKey{Name: tmpl.Namespace}, &workspace)).To(Succeed())
 	g.Expect(hasFinalizer(tmpl, clv1alpha2.TemplateProtectionFinalizer)).To(BeFalse())
 	workspace.Labels["managed"] = "yes"
 	g.Expect(cl.Update(ctx, &workspace)).To(Succeed())
@@ -119,6 +151,19 @@ func TestDeletionProtection(t *testing.T) {
 
 	g.Expect(cl.Delete(ctx, snap)).To(Succeed())
 	g.Eventually(snapEvents.Events, 10*time.Second).Should(Receive(ContainSubstring("DeletionBlocked")))
+	restarted := instance.DeepCopy()
+	restarted.Spec.Running = true
+	req := admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{UserInfo: authenticationv1.UserInfo{Username: "alice"}}}
+	validator := instancewebhook.InstanceValidator{Client: cl, APIReader: cl}
+	_, err = validator.ValidateUpdate(admission.NewContextWithRequest(ctx, req), instance, restarted)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(cl.Update(ctx, restarted)).To(Succeed())
+	clone, err := forge.DataVolumeSpec(&tmpl.Spec.EnvironmentList[0])
+	g.Expect(err).NotTo(HaveOccurred())
+	source := &corev1.PersistentVolumeClaim{}
+	g.Expect(cl.Get(ctx, client.ObjectKey{Namespace: clone.Source.PVC.Namespace, Name: clone.Source.PVC.Name}, source)).To(Succeed())
+	g.Expect(source.UID).To(Equal(pvc.UID))
+	g.Expect(source.DeletionTimestamp.IsZero()).To(BeTrue())
 	g.Expect(cl.Delete(ctx, tmpl)).To(Succeed())
 	g.Eventually(tmplEvents.Events, 10*time.Second).Should(Receive(ContainSubstring("DeletionBlocked")))
 	g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(dv), dv)).To(Succeed())
