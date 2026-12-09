@@ -118,6 +118,19 @@ spec:
                   description: Environment defines the characteristics of an environment
                     composing the Template.
                   properties:
+                    cluster:
+                      description: The specification of the cluster to be created
+                        when instantiating the environment.
+                      properties:
+                        workersCount:
+                          description: The number of worker nodes in the cluster.
+                          format: int32
+                          maximum: 10
+                          minimum: 1
+                          type: integer
+                      required:
+                      - workersCount
+                      type: object
                     containerStartupOptions:
                       description: Options to customize container startup
                       properties:
@@ -151,13 +164,14 @@ spec:
                     environmentType:
                       description: |-
                         The type of environment to be instantiated, among VirtualMachine,
-                        Container, CloudVM, LocalVM and Standalone.
+                        Container, CloudVM, LocalVM, Standalone and Cluster.
                       enum:
                       - VirtualMachine
                       - Container
                       - CloudVM
                       - Standalone
                       - LocalVM
+                      - Cluster
                       type: string
                     guiEnabled:
                       default: true
@@ -165,8 +179,10 @@ spec:
                         desktop or not.
                       type: boolean
                     image:
-                      description: The VM or container to be started when instantiating
-                        the environment.
+                      description: |-
+                        The VM or container to be started when instantiating the environment.
+                        For Cluster environments, it references the ClusterFlavor to use,
+                        in the form <namespace>/<clusterflavor-name>.
                       type: string
                     mountMyDriveVolume:
                       default: true
@@ -188,8 +204,9 @@ spec:
                         corresponding instance is terminated) or not.
                       type: boolean
                     resources:
-                      description: The amount of computational resources associated
-                        with the environment.
+                      description: |-
+                        The amount of computational resources associated with the environment.
+                        For Cluster environments, these resources are assigned to each worker node.
                       properties:
                         cpu:
                           description: The maximum amount of CPU required by this
@@ -293,6 +310,11 @@ spec:
                   - name
                   - resources
                   type: object
+                  x-kubernetes-validations:
+                  - message: cluster can only be set for Cluster environments
+                    rule: self.environmentType == 'Cluster' || !has(self.cluster)
+                  - message: cluster is required for Cluster environments
+                    rule: self.environmentType != 'Cluster' || has(self.cluster)
                 maxItems: 10
                 type: array
                 x-kubernetes-list-map-keys:

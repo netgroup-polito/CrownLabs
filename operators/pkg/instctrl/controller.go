@@ -17,6 +17,7 @@ package instctrl
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"time"
@@ -305,7 +306,7 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 		switch tmplEnv.EnvironmentType {
 		case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 			urlNeeded = true
-		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
+		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassCluster:
 			if tmplEnv.GuiEnabled {
 				urlNeeded = true
 			}
@@ -350,6 +351,10 @@ func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplE
 			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
+	case clv1alpha2.ClassCluster:
+		err := fmt.Errorf("environment type %q is not supported yet", tmplEnv.EnvironmentType)
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+		return err
 	}
 
 	r.setInitialReadyTimeIfNecessary(ctx)

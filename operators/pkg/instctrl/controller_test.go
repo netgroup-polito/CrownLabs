@@ -613,6 +613,29 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				Expect(RunReconciler()).To(HaveOccurred())
 			})
 		})
+
+		When("the environment is a Cluster, which is not supported yet", func() {
+			BeforeEach(func() {
+				testName = "test-cluster-unsupported"
+				environmentList = []clv1alpha2.Environment{{
+					Name:            "wl-cluster",
+					Image:           "crownlabs-clusterflavors/k8s-1-30-basic",
+					EnvironmentType: clv1alpha2.ClassCluster,
+					Resources: clv1alpha2.EnvironmentResources{
+						ResourceSpec: apicommon.ResourceSpec{
+							CPU:    1,
+							Memory: resource.MustParse("1Gi"),
+						},
+						ReservedCPUPercentage: 20,
+					},
+					Cluster: &clv1alpha2.ClusterSpec{WorkersCount: 1},
+				}}
+			})
+
+			It("Should fail instance reconcile", func() {
+				Expect(RunReconciler()).To(MatchError(ContainSubstring(`environment type "Cluster" is not supported yet`)))
+			})
+		})
 	})
 
 	Context("Public Exposure functionality", func() {
