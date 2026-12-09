@@ -86,3 +86,16 @@ spec:
               cpu: "4"
               memory: "8Gi"
               nvidia.com/gpu: "1"
+---
+apiVersion: crownlabs.polito.it/v1alpha1
+kind: Workspace
+metadata:
+  name: olympia
+  labels:
+    crownlabs.polito.it/operator-selector: local
+spec:
+  prettyName: Mr Olympia
+  quota:
+    cpu: 10
+    memory: "10Gi"
+    instances: 8
