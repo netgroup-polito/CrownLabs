@@ -486,7 +486,7 @@ Each workspace the tenant has been notified about has its own annotation on the 
 - A failed email leaves the annotation of that workspace unchanged, so it is retried at the next reconcile, without affecting the tenant readiness.
 - An annotation for a workspace the tenant is not part of is treated as a removal: it is deleted, and a removal email is sent. To mark a workspace as already notified (e.g., in a bulk import), set its annotation in the same request that adds the tenant to the workspace, or keep notification disabled for the first reconciliation run (in order to update annotations).
 - The annotations are kept up to date in the same way even when notifications are disabled, so enabling them never sends emails for earlier changes.
-  In that case, the timestamp is when the operator detected the addition (shortly after the tenant was added, as the change triggers a reconcile).
+  In that case, the value is prefixed by `dry-run:` (e.g., `dry-run:2026-11-18T10:30:00Z`), to tell that no email was sent, and the timestamp is when the operator detected the addition (shortly after the tenant was added, as the change triggers a reconcile).
 - Any workspace without an annotation is notified, including those of the tenants created before this feature. To avoid emailing all of them, **deploy the first version with notifications disabled**, so that the operator records their current workspaces without sending any email, and enable notifications afterwards.
 
 ### Usage

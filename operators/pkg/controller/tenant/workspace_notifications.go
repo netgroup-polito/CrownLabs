@@ -38,6 +38,10 @@ const (
 	// WorkspaceRemovedMailTemplatePath is the path, relative to the mail template directory,
 	// of the template used to notify a tenant that it has been removed from a workspace.
 	WorkspaceRemovedMailTemplatePath = "tenant_workspace_removed_notification.yaml"
+
+	// DryRunNotificationPrefix prefixes the timestamp of the workspace additions recorded while
+	// notifications are disabled, i.e., without sending any email.
+	DryRunNotificationPrefix = "dry-run:"
 )
 
 // Mailer sends templated CrownLabs emails. It is implemented by *mail.Client.
@@ -60,7 +64,7 @@ const (
 // tenant has been told it left it.
 //
 // The annotations are kept up to date in the same way even when no Mailer is configured (i.e.,
-// notifications are disabled).
+// notifications are disabled), with the timestamp prefixed by DryRunNotificationPrefix.
 //
 // Nothing is done until the tenant has verified its email address in Keycloak, whatever the value
 // of WaitUserVerification, so that no email reaches an address the tenant has not confirmed: once
@@ -110,7 +114,7 @@ func (r *Reconciler) syncWorkspaceNotifications(
 			errs = append(errs, err)
 			continue // not recorded, so that the addition is notified again
 		}
-		set[notifiedWorkspaceAnnotation(ws.Name)] = time.Now().UTC().Format(time.RFC3339)
+		set[notifiedWorkspaceAnnotation(ws.Name)] = r.notifiedWorkspaceValue()
 	}
 
 	if len(set) > 0 || len(remove) > 0 {
@@ -120,6 +124,17 @@ func (r *Reconciler) syncWorkspaceNotifications(
 	}
 
 	return errors.Join(errs...)
+}
+
+// notifiedWorkspaceValue returns the value of the annotation recording a workspace addition: the
+// current RFC 3339 timestamp, prefixed by DryRunNotificationPrefix if notifications are disabled
+// (i.e., no email has been sent).
+func (r *Reconciler) notifiedWorkspaceValue() string {
+	timestamp := time.Now().UTC().Format(time.RFC3339)
+	if r.Mailer == nil {
+		return DryRunNotificationPrefix + timestamp
+	}
+	return timestamp
 }
 
 // isNotifiableRole returns whether being part of the given workspace deserves a notification:

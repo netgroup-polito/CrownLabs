@@ -129,7 +129,7 @@ const (
 
 	// NotifiedWorkspaceAnnotationPrefix -> prefix of the annotations, one per workspace, recording that the tenant has been
 	// notified (via email) about being added to a workspace: the key is the prefix followed by the workspace name, and the value
-	// is the RFC 3339 timestamp of when the addition was recorded.
+	// is the RFC 3339 timestamp of when the addition was recorded, prefixed by "dry-run:" if notifications were disabled.
 	NotifiedWorkspaceAnnotationPrefix = "notified-workspace.crownlabs.polito.it/"
 
 	// AuthorizationAnnotationKey is the key of the annotation that shows which labels are requested on the target namespace to mirror the PVC.

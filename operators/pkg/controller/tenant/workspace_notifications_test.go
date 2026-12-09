@@ -394,9 +394,14 @@ var _ = Describe("Workspace notifications", func() {
 			}
 		})
 
-		It("Should record the workspaces with the time they were added, without sending any email", func() {
+		It("Should record the workspaces as dry runs, with the time they were added, without sending any email", func() {
 			Expect(mailer.sent).To(BeEmpty())
-			Expect(notified()).To(SatisfyAll(HaveLen(1), HaveKeyWithValue("ws1", recentTimestamp())))
+			Expect(notified()).To(SatisfyAll(HaveLen(1), HaveKeyWithValue("ws1", SatisfyAll(
+				HavePrefix(tenant.DryRunNotificationPrefix),
+				WithTransform(func(value string) string {
+					return strings.TrimPrefix(value, tenant.DryRunNotificationPrefix)
+				}, recentTimestamp()),
+			))))
 		})
 
 		It("Should not send emails for those workspaces once notifications are enabled", func() {
