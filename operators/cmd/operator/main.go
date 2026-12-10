@@ -175,9 +175,11 @@ func main() {
 
 	if enableInstance {
 		log.Info("Starting the Template controller and instance webhook")
-		err := setupInstance(mgr, targetLabel)
-		if err != nil {
-			klog.Fatal(err, "Unable to set up instance module")
+		if err := setupTemplate(mgr, targetLabel); err != nil {
+			klog.Fatal(err, "Unable to create template controller")
+		}
+		if err := setupInstance(mgr); err != nil {
+			klog.Fatal(err, "Unable to set up instance webhook")
 		}
 	}
 
