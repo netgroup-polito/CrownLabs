@@ -21,13 +21,19 @@ import type {
 import {
   AutoEnroll,
   EnvironmentType,
-  Phase,
-  Phase2,
-  Phase5,
+  type InstanceStatusPublicExposurePhase,
+  InstanceStatusPhase,
+  SharedVolumeStatusPhase,
   Role,
   UpdateType,
 } from './generated-types';
 import { getInstancePatchJson } from './graphql-components/utils';
+import {
+  convertToGiB,
+  WorkspaceRole,
+  WorkspacesAvailableAction,
+  getOriginalK8sKey,
+} from './utils';
 import type {
   Instance,
   InstanceEnvironment,
@@ -38,12 +44,6 @@ import type {
   WorkspacesAvailable,
   PublicExposure,
   Tenant,
-} from './utils';
-import {
-  convertToGiB,
-  WorkspaceRole,
-  WorkspacesAvailableAction,
-  getOriginalK8sKey,
 } from './utils';
 import type { DeepPartial } from '@apollo/client/utilities';
 import type { JointContent } from 'antd/lib/message/interface';
@@ -231,16 +231,16 @@ export function getInstanceTemplateName(
 }
 
 // Helper functions for type conversions
-const safePhaseConversion = (phase: unknown): Phase => {
-  return (phase as Phase) || Phase.Starting;
+const safeInstanceStatusPhaseConversion = (
+  phase: unknown,
+): InstanceStatusPhase => {
+  return (phase as InstanceStatusPhase) || InstanceStatusPhase.Running;
 };
 
-const safePhase2Conversion = (phase: unknown): Phase2 => {
-  return (phase as Phase2) || Phase2.Running;
-};
-
-const safePhase5Conversion = (phase: unknown): Phase5 => {
-  return (phase as Phase5) || Phase5.Pending;
+const safeSharedVolumeStatusPhaseConversion = (
+  phase: unknown,
+): SharedVolumeStatusPhase => {
+  return (phase as SharedVolumeStatusPhase) || SharedVolumeStatusPhase.Empty;
 };
 
 const safeWorkspaceRoleConversion = (role: unknown): WorkspaceRole => {
@@ -261,7 +261,7 @@ interface PublicExposureSpec {
 
 interface PublicExposureStatus {
   externalIP?: string;
-  phase?: Phase;
+  phase?: InstanceStatusPublicExposurePhase;
   ports?: PublicExposurePort[];
 }
 
@@ -276,7 +276,8 @@ const hasActivePublicExposure = (
     (spec?.ports && spec.ports.length > 0) ||
       (status?.ports &&
         status.ports.length > 0 &&
-        safePhaseConversion(status.phase) !== Phase.Off),
+        safeInstanceStatusPhaseConversion(status.phase) !==
+          InstanceStatusPhase.Off),
   );
 };
 
@@ -329,7 +330,7 @@ const buildPublicExposureObject = (
 
   return {
     externalIP: status?.externalIP || '',
-    phase: safePhase2Conversion(status?.phase),
+    phase: safeInstanceStatusPhaseConversion(status?.phase),
     ports: portsToUse
       .filter((p): p is PublicExposurePort => p != null)
       .map(p => {
@@ -442,7 +443,9 @@ export const makeGuiInstance = (
     templateId: makeTemplateKey(templateName, workspaceName),
     environmentType: environmentType || EnvironmentType.CloudVm,
     ip: primaryStatus?.ip ?? '',
-    status: safePhase2Conversion(primaryStatus?.phase ?? status?.phase),
+    status: safeInstanceStatusPhaseConversion(
+      primaryStatus?.phase ?? status?.phase,
+    ),
     url: status?.url || '',
     timeStamp: metadata?.creationTimestamp || '',
     lastActivity:
@@ -847,7 +850,7 @@ const makeNotificationContent = (
     content: (
       <div className="flex justify-between items-start gap-1 p-1 w-72">
         <div className="flex flex-none items-start ">
-          {status === Phase2.Ready ? (
+          {status === InstanceStatusPhase.Ready ? (
             <CheckCircleOutlined
               className="success-color-fg mr-3"
               style={font20px}
@@ -871,9 +874,9 @@ const makeNotificationContent = (
             <div>
               Status:
               <i>
-                {status === Phase2.Ready
+                {status === InstanceStatusPhase.Ready
                   ? ' running'
-                  : status === Phase2.Off
+                  : status === InstanceStatusPhase.Off
                     ? ' stopped'
                     : status === UpdateType.Deleted
                       ? ' deleted'
@@ -973,7 +976,7 @@ export const notifyStatus = (
   }
 
   switch (status) {
-    case Phase2.Off:
+    case InstanceStatusPhase.Off:
       if (!instance.spec?.running) {
         notify(
           'warning',
@@ -982,7 +985,7 @@ export const notifyStatus = (
         );
       }
       break;
-    case Phase2.Ready:
+    case InstanceStatusPhase.Ready:
       if (instance.spec?.running) {
         notify(
           'success',
@@ -1121,7 +1124,7 @@ export const makeGuiSharedVolume = (
     name: metadata?.name,
     prettyName: spec?.prettyName,
     size: spec?.size,
-    status: safePhase5Conversion(status?.phase),
+    phase: safeSharedVolumeStatusPhaseConversion(status?.phase),
     timeStamp: metadata?.creationTimestamp,
     namespace: metadata?.namespace,
   } as SharedVolume;

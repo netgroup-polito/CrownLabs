@@ -1,5 +1,5 @@
 import type { IQuota } from '../contexts/OwnedInstancesContext';
-import { Phase2, type TenantQuery } from '../generated-types';
+import { InstanceStatusPhase, type TenantQuery } from '../generated-types';
 import { convertToGiB, getOriginalK8sKey, type Instance } from '../utils';
 
 // Internal helper to convert GraphQL camelCase keys into standard K8s format
@@ -34,7 +34,7 @@ export function calculateWorkspaceConsumedQuota(
     }
 
     const current = workspaceUsedResources[instance.workspaceName];
-    const isRunning = instance.status !== Phase2.Off;
+    const isRunning = instance.status !== InstanceStatusPhase.Off;
 
     // CPU, RAM, instance count, and extended resources are consumed only when the instance is running
     if (isRunning) {

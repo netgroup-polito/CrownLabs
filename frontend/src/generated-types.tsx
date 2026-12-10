@@ -110,6 +110,12 @@ export type CleanupInput = {
   stopAfterInactivity: Scalars['String']['input'];
 };
 
+export enum CommandPolicy {
+  Editable = 'Editable',
+  Fixed = 'Fixed',
+  ImageDefault = 'ImageDefault'
+}
+
 /** Condition contains details for one aspect of the current state of this API Resource. */
 export type ConditionsListItem = {
   __typename?: 'ConditionsListItem';
@@ -138,7 +144,7 @@ export type ConditionsListItem = {
    */
   reason: Scalars['String']['output'];
   /** status of the condition, one of True, False, Unknown. */
-  status: Status5;
+  status: ConditionsListItemStatus;
   /** type of condition in CamelCase or in foo.example.com/CamelCase. */
   type: Scalars['String']['output'];
 };
@@ -170,10 +176,16 @@ export type ConditionsListItemInput = {
    */
   reason: Scalars['String']['input'];
   /** status of the condition, one of True, False, Unknown. */
-  status: Status5;
+  status: ConditionsListItemStatus;
   /** type of condition in CamelCase or in foo.example.com/CamelCase. */
   type: Scalars['String']['input'];
 };
+
+export enum ConditionsListItemStatus {
+  False = 'False',
+  True = 'True',
+  Unknown = 'Unknown'
+}
 
 /** Options to customize container startup */
 export type ContainerStartupOptions = {
@@ -205,6 +217,133 @@ export type ContainerStartupOptionsInput = {
   /** Arguments to be passed to the application container on startup */
   startupArgs?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
 };
+
+/** CrownJobSpec defines the desired state of CrownJob. */
+export type CrownJobSpec = {
+  __typename?: 'CrownJobSpec';
+  /**
+   * Command is the command of the job, as a list of arguments (e.g., ["python", "train.py"]).
+   * It is used only if the commandPolicy of the job section of the Template
+   * is Editable (this is checked by the operator).
+   */
+  command?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  /**
+   * Instance is the reference to the Instance whose environment is copied to
+   * run the job. If the namespace is empty, the namespace of the CrownJob is used.
+   */
+  instanceRef: CrownJobSpecInstanceRef;
+  /**
+   * MaxRunTime is the maximum time this job may run, as a positive number of
+   * at most four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * It can only lower the maxRunTime of the Template (this is checked by the
+   * operator). If empty, the maxRunTime of the Template applies.
+   */
+  maxRunTime?: Maybe<Scalars['String']['output']>;
+};
+
+/** CrownJobSpec defines the desired state of CrownJob. */
+export type CrownJobSpecInput = {
+  /**
+   * Command is the command of the job, as a list of arguments (e.g., ["python", "train.py"]).
+   * It is used only if the commandPolicy of the job section of the Template
+   * is Editable (this is checked by the operator).
+   */
+  command?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  /**
+   * Instance is the reference to the Instance whose environment is copied to
+   * run the job. If the namespace is empty, the namespace of the CrownJob is used.
+   */
+  instanceRef: CrownJobSpecInstanceRefInput;
+  /**
+   * MaxRunTime is the maximum time this job may run, as a positive number of
+   * at most four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * It can only lower the maxRunTime of the Template (this is checked by the
+   * operator). If empty, the maxRunTime of the Template applies.
+   */
+  maxRunTime?: InputMaybe<Scalars['String']['input']>;
+};
+
+/**
+ * Instance is the reference to the Instance whose environment is copied to
+ * run the job. If the namespace is empty, the namespace of the CrownJob is used.
+ */
+export type CrownJobSpecInstanceRef = {
+  __typename?: 'CrownJobSpecInstanceRef';
+  /** The name of the resource to be referenced. */
+  name: Scalars['String']['output'];
+  /**
+   * The namespace containing the resource to be referenced. It should be left
+   * empty in case of cluster-wide resources.
+   */
+  namespace?: Maybe<Scalars['String']['output']>;
+};
+
+/**
+ * Instance is the reference to the Instance whose environment is copied to
+ * run the job. If the namespace is empty, the namespace of the CrownJob is used.
+ */
+export type CrownJobSpecInstanceRefInput = {
+  /** The name of the resource to be referenced. */
+  name: Scalars['String']['input'];
+  /**
+   * The namespace containing the resource to be referenced. It should be left
+   * empty in case of cluster-wide resources.
+   */
+  namespace?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** CrownJobStatus defines the observed state of CrownJob. */
+export type CrownJobStatus = {
+  __typename?: 'CrownJobStatus';
+  /** Deadline is the time at which the job will be stopped if it is still running. */
+  deadline?: Maybe<Scalars['String']['output']>;
+  /** Message is a plain sentence for the user describing the current phase and its reason. */
+  message?: Maybe<Scalars['String']['output']>;
+  /** Phase is the current phase of the job. */
+  phase?: Maybe<CrownJobStatusPhase>;
+  /** QueuePosition is the position of the job in the queue of the Workspace while it is waiting. */
+  queuePosition?: Maybe<Scalars['Int']['output']>;
+  /**
+   * Reason is the reason for the current phase, as a single CamelCase word
+   * (e.g., InQueue, QuotaReached, ExitCode, TimeLimit, Canceled, CannotStart).
+   */
+  reason?: Maybe<Scalars['String']['output']>;
+  /**
+   * RunFolder is the path, on the disk of the Instance, of the folder that
+   * holds the logs and outputs of this run (e.g., runs/<name>).
+   */
+  runFolder?: Maybe<Scalars['String']['output']>;
+};
+
+/** CrownJobStatus defines the observed state of CrownJob. */
+export type CrownJobStatusInput = {
+  /** Deadline is the time at which the job will be stopped if it is still running. */
+  deadline?: InputMaybe<Scalars['String']['input']>;
+  /** Message is a plain sentence for the user describing the current phase and its reason. */
+  message?: InputMaybe<Scalars['String']['input']>;
+  /** Phase is the current phase of the job. */
+  phase?: InputMaybe<CrownJobStatusPhase>;
+  /** QueuePosition is the position of the job in the queue of the Workspace while it is waiting. */
+  queuePosition?: InputMaybe<Scalars['Int']['input']>;
+  /**
+   * Reason is the reason for the current phase, as a single CamelCase word
+   * (e.g., InQueue, QuotaReached, ExitCode, TimeLimit, Canceled, CannotStart).
+   */
+  reason?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * RunFolder is the path, on the disk of the Instance, of the folder that
+   * holds the logs and outputs of this run (e.g., runs/<name>).
+   */
+  runFolder?: InputMaybe<Scalars['String']['input']>;
+};
+
+export enum CrownJobStatusPhase {
+  Failed = 'Failed',
+  Running = 'Running',
+  Starting = 'Starting',
+  Succeeded = 'Succeeded',
+  Waiting = 'Waiting'
+}
 
 /** Optional urls for advanced integration features. */
 export type CustomizationUrls = {
@@ -250,6 +389,16 @@ export type DataVolumeRefInput = {
   namespace?: InputMaybe<Scalars['String']['input']>;
 };
 
+export enum DaysListItem {
+  Fri = 'Fri',
+  Mon = 'Mon',
+  Sat = 'Sat',
+  Sun = 'Sun',
+  Thu = 'Thu',
+  Tue = 'Tue',
+  Wed = 'Wed'
+}
+
 /** Environment defines the characteristics of an environment composing the Template. */
 export type EnvironmentListListItem = {
   __typename?: 'EnvironmentListListItem';
@@ -262,8 +411,18 @@ export type EnvironmentListListItem = {
    * Container, CloudVM, LocalVM and Standalone.
    */
   environmentType: EnvironmentType;
-  /** Whether the environment is characterized by a graphical desktop or not. */
+  /**
+   * Whether the environment is characterized by a graphical desktop or not.
+   *
+   * Deprecated: use guiMode, which takes precedence when set.
+   */
   guiEnabled?: Maybe<Scalars['Boolean']['output']>;
+  /**
+   * How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
+   * VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
+   * When unset, guiEnabled decides: true means Web, false means no graphical desktop.
+   */
+  guiMode?: Maybe<GuiMode>;
   /** The VM or container to be started when instantiating the environment. */
   image: Scalars['String']['output'];
   /** The mode associated with the environment (Standard, Exam, Exercise) */
@@ -303,8 +462,18 @@ export type EnvironmentListListItemInput = {
    * Container, CloudVM, LocalVM and Standalone.
    */
   environmentType: EnvironmentType;
-  /** Whether the environment is characterized by a graphical desktop or not. */
+  /**
+   * Whether the environment is characterized by a graphical desktop or not.
+   *
+   * Deprecated: use guiMode, which takes precedence when set.
+   */
   guiEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
+   * VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
+   * When unset, guiEnabled decides: true means Web, false means no graphical desktop.
+   */
+  guiMode?: InputMaybe<GuiMode>;
   /** The VM or container to be started when instantiating the environment. */
   image: Scalars['String']['input'];
   /** The mode associated with the environment (Standard, Exam, Exercise) */
@@ -374,7 +543,7 @@ export type EnvironmentsListItem = {
    * whether the associated VM is being scheduled, is running or ready to
    * accept incoming connections.
    */
-  phase?: Maybe<Phase>;
+  phase?: Maybe<EnvironmentsListItemPhase>;
 };
 
 /** InstanceStatusEnv reflects the status of an instance's environment. */
@@ -409,7 +578,46 @@ export type EnvironmentsListItemInput = {
    * whether the associated VM is being scheduled, is running or ready to
    * accept incoming connections.
    */
-  phase?: InputMaybe<Phase>;
+  phase?: InputMaybe<EnvironmentsListItemPhase>;
+};
+
+export enum EnvironmentsListItemPhase {
+  CreationLoopBackoff = 'CreationLoopBackoff',
+  Failed = 'Failed',
+  Importing = 'Importing',
+  Off = 'Off',
+  Ready = 'Ready',
+  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
+  Running = 'Running',
+  Starting = 'Starting',
+  Stopping = 'Stopping',
+  Empty = '_EMPTY_'
+}
+
+export enum GuiMode {
+  Native = 'Native',
+  Web = 'Web'
+}
+
+/** ImageListSpec is the specification of the desired state of the ImageList. */
+export type ImageListSpec = {
+  __typename?: 'ImageListSpec';
+  /** The list of VM images currently available in CrownLabs. */
+  images: Array<Maybe<ImagesListItem>>;
+  /** The base name of the project in which the images are stored. */
+  projectBaseName?: Maybe<Scalars['String']['output']>;
+  /** The host name that can be used to access the registry. */
+  registryName: Scalars['String']['output'];
+};
+
+/** ImageListSpec is the specification of the desired state of the ImageList. */
+export type ImageListSpecInput = {
+  /** The list of VM images currently available in CrownLabs. */
+  images: Array<InputMaybe<ImagesListItemInput>>;
+  /** The base name of the project in which the images are stored. */
+  projectBaseName?: InputMaybe<Scalars['String']['input']>;
+  /** The host name that can be used to access the registry. */
+  registryName: Scalars['String']['input'];
 };
 
 /** ImageListItem describes a single VM image. */
@@ -433,9 +641,34 @@ export type ImagesListItemInput = {
   versions: Array<InputMaybe<Scalars['String']['input']>>;
 };
 
+/** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
+export type InstanceSnapshotSpec = {
+  __typename?: 'InstanceSnapshotSpec';
+  /** Description is an optional human-readable description of the snapshot. */
+  description?: Maybe<Scalars['String']['output']>;
+  /** Environment represents the name of the environment to be snapshotted. */
+  environment: Scalars['String']['output'];
+  /** ImageName is an optional user-defined name for the snapshot image. */
+  imageName?: Maybe<Scalars['String']['output']>;
+  /** Instance is the reference to the persistent VM instance to be snapshotted. */
+  instanceRef: InstanceSnapshotSpecInstanceRef;
+};
+
+/** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
+export type InstanceSnapshotSpecInput = {
+  /** Description is an optional human-readable description of the snapshot. */
+  description?: InputMaybe<Scalars['String']['input']>;
+  /** Environment represents the name of the environment to be snapshotted. */
+  environment: Scalars['String']['input'];
+  /** ImageName is an optional user-defined name for the snapshot image. */
+  imageName?: InputMaybe<Scalars['String']['input']>;
+  /** Instance is the reference to the persistent VM instance to be snapshotted. */
+  instanceRef: InstanceSnapshotSpecInstanceRefInput;
+};
+
 /** Instance is the reference to the persistent VM instance to be snapshotted. */
-export type InstanceRef = {
-  __typename?: 'InstanceRef';
+export type InstanceSnapshotSpecInstanceRef = {
+  __typename?: 'InstanceSnapshotSpecInstanceRef';
   /** The name of the resource to be referenced. */
   name: Scalars['String']['output'];
   /**
@@ -446,7 +679,7 @@ export type InstanceRef = {
 };
 
 /** Instance is the reference to the persistent VM instance to be snapshotted. */
-export type InstanceRefInput = {
+export type InstanceSnapshotSpecInstanceRefInput = {
   /** The name of the resource to be referenced. */
   name: Scalars['String']['input'];
   /**
@@ -455,6 +688,257 @@ export type InstanceRefInput = {
    */
   namespace?: InputMaybe<Scalars['String']['input']>;
 };
+
+/** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
+export type InstanceSnapshotStatus = {
+  __typename?: 'InstanceSnapshotStatus';
+  /** Artifact contains references to the generated resources. */
+  artifact?: Maybe<Artifact>;
+  /** Conditions hold the latest available observations of the snapshot state. */
+  conditions?: Maybe<Array<Maybe<ConditionsListItem>>>;
+  /** Phase is the current phase of the snapshot. */
+  phase: InstanceSnapshotStatusPhase;
+};
+
+/** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
+export type InstanceSnapshotStatusInput = {
+  /** Artifact contains references to the generated resources. */
+  artifact?: InputMaybe<ArtifactInput>;
+  /** Conditions hold the latest available observations of the snapshot state. */
+  conditions?: InputMaybe<Array<InputMaybe<ConditionsListItemInput>>>;
+  /** Phase is the current phase of the snapshot. */
+  phase: InstanceSnapshotStatusPhase;
+};
+
+export enum InstanceSnapshotStatusPhase {
+  Completed = 'Completed',
+  Failed = 'Failed',
+  Pending = 'Pending',
+  Processing = 'Processing',
+  Empty = '_EMPTY_'
+}
+
+/** InstanceSpec is the specification of the desired state of the Instance. */
+export type InstanceSpec = {
+  __typename?: 'InstanceSpec';
+  contentUrls?: Maybe<Scalars['JSON']['output']>;
+  /** Optional urls for advanced integration features. */
+  customizationUrls?: Maybe<CustomizationUrls>;
+  /** Labels that are used for the selection of the node. */
+  nodeSelector?: Maybe<Scalars['JSON']['output']>;
+  /**
+   * Custom name the user can assign and change at any time
+   * in order to more easily identify the instance.
+   */
+  prettyName?: Maybe<Scalars['String']['output']>;
+  /**
+   * Optional specification of the Instance service exposure.
+   * If set, it will be used to expose the Instance services to the outside world.
+   * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
+   */
+  publicExposure?: Maybe<InstanceSpecPublicExposure>;
+  /**
+   * Whether the current instance is running or not.
+   * The meaning of this flag is different depending on whether the instance
+   * refers to a persistent environment or not. If the first case, it allows to
+   * stop the environment (e.g. the underlying VM) without deleting the associated
+   * disk. Setting the flag to true will restart the environment, attaching it
+   * to the same disk used previously. Differently, if the environment is not
+   * persistent, it only tears down the exposition objects, making the instance
+   * effectively unreachable from outside the cluster, but allowing the
+   * subsequent recreation without data loss.
+   */
+  running?: Maybe<Scalars['Boolean']['output']>;
+  /** Optional urls for advanced integration features. */
+  statusCheckUrl?: Maybe<Scalars['String']['output']>;
+  /** The reference to the Template to be instantiated. */
+  templateCrownlabsPolitoItTemplateRef: TemplateCrownlabsPolitoItTemplateRef;
+  /** The reference to the Tenant which owns the Instance object. */
+  tenantCrownlabsPolitoItTenantRef: TenantCrownlabsPolitoItTenantRef;
+};
+
+/** InstanceSpec is the specification of the desired state of the Instance. */
+export type InstanceSpecInput = {
+  contentUrls?: InputMaybe<Scalars['JSON']['input']>;
+  /** Optional urls for advanced integration features. */
+  customizationUrls?: InputMaybe<CustomizationUrlsInput>;
+  /** Labels that are used for the selection of the node. */
+  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
+  /**
+   * Custom name the user can assign and change at any time
+   * in order to more easily identify the instance.
+   */
+  prettyName?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * Optional specification of the Instance service exposure.
+   * If set, it will be used to expose the Instance services to the outside world.
+   * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
+   */
+  publicExposure?: InputMaybe<InstanceSpecPublicExposureInput>;
+  /**
+   * Whether the current instance is running or not.
+   * The meaning of this flag is different depending on whether the instance
+   * refers to a persistent environment or not. If the first case, it allows to
+   * stop the environment (e.g. the underlying VM) without deleting the associated
+   * disk. Setting the flag to true will restart the environment, attaching it
+   * to the same disk used previously. Differently, if the environment is not
+   * persistent, it only tears down the exposition objects, making the instance
+   * effectively unreachable from outside the cluster, but allowing the
+   * subsequent recreation without data loss.
+   */
+  running?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Optional urls for advanced integration features. */
+  statusCheckUrl?: InputMaybe<Scalars['String']['input']>;
+  /** The reference to the Template to be instantiated. */
+  templateCrownlabsPolitoItTemplateRef: TemplateCrownlabsPolitoItTemplateRefInput;
+  /** The reference to the Tenant which owns the Instance object. */
+  tenantCrownlabsPolitoItTenantRef: TenantCrownlabsPolitoItTenantRefInput;
+};
+
+/**
+ * Optional specification of the Instance service exposure.
+ * If set, it will be used to expose the Instance services to the outside world.
+ * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
+ */
+export type InstanceSpecPublicExposure = {
+  __typename?: 'InstanceSpecPublicExposure';
+  /**
+   * The list of ports to expose.
+   * If 'Port' is set to 0, a random port from the ephemeral range will be assigned.
+   * If no ports are specified, the service will not be exposed with a LoadBalancer
+   */
+  ports: Array<Maybe<PortsListItem>>;
+};
+
+/**
+ * Optional specification of the Instance service exposure.
+ * If set, it will be used to expose the Instance services to the outside world.
+ * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
+ */
+export type InstanceSpecPublicExposureInput = {
+  /**
+   * The list of ports to expose.
+   * If 'Port' is set to 0, a random port from the ephemeral range will be assigned.
+   * If no ports are specified, the service will not be exposed with a LoadBalancer
+   */
+  ports: Array<InputMaybe<PortsListItemInput>>;
+};
+
+/** InstanceStatus reflects the most recently observed status of the Instance. */
+export type InstanceStatus = {
+  __typename?: 'InstanceStatus';
+  /** Timestamps of the Instance automation phases (check, termination and submission). */
+  automation?: Maybe<Automation>;
+  /** Environments contains the status of the instance's environments. */
+  environments?: Maybe<Array<Maybe<EnvironmentsListItem>>>;
+  /**
+   * The amount of time the Instance required to become ready for the first time
+   * upon creation.
+   */
+  initialReadyTime?: Maybe<Scalars['String']['output']>;
+  /**
+   * The internal IP address associated with the remote environment, which can
+   * be used to access it through the SSH protocol (leveraging the SSH bastion
+   * in case it is not contacted from another CrownLabs Instance).
+   */
+  ip?: Maybe<Scalars['String']['output']>;
+  /** URL where the MyDrive is deployed */
+  myDriveUrl?: Maybe<Scalars['String']['output']>;
+  /** The node on which the Instance is running. */
+  nodeName?: Maybe<Scalars['String']['output']>;
+  /** The actual nodeSelector assigned to the Instance. */
+  nodeSelector?: Maybe<Scalars['JSON']['output']>;
+  /** The current phase of the Instance based on all environments. */
+  phase?: Maybe<InstanceStatusPhase>;
+  /** The status of the Instance service exposure, if any. */
+  publicExposure?: Maybe<InstanceStatusPublicExposure>;
+  /**
+   * The URL that consitutes the root for the urls of each environment within the instance.
+   * It is possible to access the remote desktop of the instance
+   * (in case of graphical environments).
+   */
+  url?: Maybe<Scalars['String']['output']>;
+};
+
+/** InstanceStatus reflects the most recently observed status of the Instance. */
+export type InstanceStatusInput = {
+  /** Timestamps of the Instance automation phases (check, termination and submission). */
+  automation?: InputMaybe<AutomationInput>;
+  /** Environments contains the status of the instance's environments. */
+  environments?: InputMaybe<Array<InputMaybe<EnvironmentsListItemInput>>>;
+  /**
+   * The amount of time the Instance required to become ready for the first time
+   * upon creation.
+   */
+  initialReadyTime?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The internal IP address associated with the remote environment, which can
+   * be used to access it through the SSH protocol (leveraging the SSH bastion
+   * in case it is not contacted from another CrownLabs Instance).
+   */
+  ip?: InputMaybe<Scalars['String']['input']>;
+  /** URL where the MyDrive is deployed */
+  myDriveUrl?: InputMaybe<Scalars['String']['input']>;
+  /** The node on which the Instance is running. */
+  nodeName?: InputMaybe<Scalars['String']['input']>;
+  /** The actual nodeSelector assigned to the Instance. */
+  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
+  /** The current phase of the Instance based on all environments. */
+  phase?: InputMaybe<InstanceStatusPhase>;
+  /** The status of the Instance service exposure, if any. */
+  publicExposure?: InputMaybe<InstanceStatusPublicExposureInput>;
+  /**
+   * The URL that consitutes the root for the urls of each environment within the instance.
+   * It is possible to access the remote desktop of the instance
+   * (in case of graphical environments).
+   */
+  url?: InputMaybe<Scalars['String']['input']>;
+};
+
+export enum InstanceStatusPhase {
+  CreationLoopBackoff = 'CreationLoopBackoff',
+  Failed = 'Failed',
+  Importing = 'Importing',
+  Off = 'Off',
+  Ready = 'Ready',
+  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
+  Running = 'Running',
+  Starting = 'Starting',
+  Stopping = 'Stopping',
+  Empty = '_EMPTY_'
+}
+
+/** The status of the Instance service exposure, if any. */
+export type InstanceStatusPublicExposure = {
+  __typename?: 'InstanceStatusPublicExposure';
+  /** The external IP address assigned to the LoadBalancer service. */
+  externalIP?: Maybe<Scalars['String']['output']>;
+  /** Message provides more details about the status, especially in case of an error. */
+  message?: Maybe<Scalars['String']['output']>;
+  /** The current phase of the public exposure. */
+  phase?: Maybe<InstanceStatusPublicExposurePhase>;
+  /** The list of port mappings with the actually assigned public ports in 'Port' field. */
+  ports?: Maybe<Array<Maybe<Ports2ListItem>>>;
+};
+
+/** The status of the Instance service exposure, if any. */
+export type InstanceStatusPublicExposureInput = {
+  /** The external IP address assigned to the LoadBalancer service. */
+  externalIP?: InputMaybe<Scalars['String']['input']>;
+  /** Message provides more details about the status, especially in case of an error. */
+  message?: InputMaybe<Scalars['String']['input']>;
+  /** The current phase of the public exposure. */
+  phase?: InputMaybe<InstanceStatusPublicExposurePhase>;
+  /** The list of port mappings with the actually assigned public ports in 'Port' field. */
+  ports?: InputMaybe<Array<InputMaybe<Ports2ListItemInput>>>;
+};
+
+export enum InstanceStatusPublicExposurePhase {
+  Error = 'Error',
+  Provisioning = 'Provisioning',
+  Ready = 'Ready',
+  Empty = '_EMPTY_'
+}
 
 /** DeleteOptions may be provided when deleting an API object. */
 export type IoK8sApimachineryPkgApisMetaV1DeleteOptionsInput = {
@@ -749,7 +1233,7 @@ export type ItPolitoCrownlabsV1alpha1ImageList = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** ImageListSpec is the specification of the desired state of the ImageList. */
-  spec?: Maybe<Spec>;
+  spec?: Maybe<ImageListSpec>;
   /** ImageListStatus reflects the most recently observed status of the ImageList. */
   status?: Maybe<Scalars['JSON']['output']>;
 };
@@ -763,7 +1247,7 @@ export type ItPolitoCrownlabsV1alpha1ImageListInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** ImageListSpec is the specification of the desired state of the ImageList. */
-  spec?: InputMaybe<SpecInput>;
+  spec?: InputMaybe<ImageListSpecInput>;
   /** ImageListStatus reflects the most recently observed status of the ImageList. */
   status?: InputMaybe<Scalars['JSON']['input']>;
 };
@@ -797,9 +1281,9 @@ export type ItPolitoCrownlabsV1alpha1Workspace = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** WorkspaceSpec is the specification of the desired state of the Workspace. */
-  spec?: Maybe<Spec2>;
+  spec?: Maybe<WorkspaceSpec>;
   /** WorkspaceStatus reflects the most recently observed status of the Workspace. */
-  status?: Maybe<Status2>;
+  status?: Maybe<WorkspaceStatus>;
 };
 
 /** Workspace describes a workspace in CrownLabs. */
@@ -811,9 +1295,9 @@ export type ItPolitoCrownlabsV1alpha1WorkspaceInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** WorkspaceSpec is the specification of the desired state of the Workspace. */
-  spec?: InputMaybe<Spec2Input>;
+  spec?: InputMaybe<WorkspaceSpecInput>;
   /** WorkspaceStatus reflects the most recently observed status of the Workspace. */
-  status?: InputMaybe<Status2Input>;
+  status?: InputMaybe<WorkspaceStatusInput>;
 };
 
 /** WorkspaceList is a list of Workspace */
@@ -835,6 +1319,54 @@ export type ItPolitoCrownlabsV1alpha1WorkspaceUpdate = {
   updateType?: Maybe<UpdateType>;
 };
 
+/**
+ * CrownJob is the Schema for the crownjobs API.
+ * Each CrownJob is one run of a batch job started from an Instance.
+ */
+export type ItPolitoCrownlabsV1alpha2CrownJob = {
+  __typename?: 'ItPolitoCrownlabsV1alpha2CrownJob';
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: Maybe<Scalars['String']['output']>;
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: Maybe<Scalars['String']['output']>;
+  /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
+  metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
+  /** CrownJobSpec defines the desired state of CrownJob. */
+  spec: CrownJobSpec;
+  /** CrownJobStatus defines the observed state of CrownJob. */
+  status?: Maybe<CrownJobStatus>;
+};
+
+/**
+ * CrownJob is the Schema for the crownjobs API.
+ * Each CrownJob is one run of a batch job started from an Instance.
+ */
+export type ItPolitoCrownlabsV1alpha2CrownJobInput = {
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: InputMaybe<Scalars['String']['input']>;
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: InputMaybe<Scalars['String']['input']>;
+  /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
+  metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
+  /** CrownJobSpec defines the desired state of CrownJob. */
+  spec: CrownJobSpecInput;
+  /** CrownJobStatus defines the observed state of CrownJob. */
+  status?: InputMaybe<CrownJobStatusInput>;
+};
+
+/** CrownJobList is a list of CrownJob */
+export type ItPolitoCrownlabsV1alpha2CrownJobList = {
+  __typename?: 'ItPolitoCrownlabsV1alpha2CrownJobList';
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: Maybe<Scalars['String']['output']>;
+  /** List of crownjobs. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md */
+  items: Array<Maybe<ItPolitoCrownlabsV1alpha2CrownJob>>;
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: Maybe<Scalars['String']['output']>;
+  /** ListMeta describes metadata that synthetic resources must have, including lists and various status objects. A resource may have only one of {ObjectMeta, ListMeta}. */
+  metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ListMeta>;
+};
+
 /** Instance describes the instance of a CrownLabs environment Template. */
 export type ItPolitoCrownlabsV1alpha2Instance = {
   __typename?: 'ItPolitoCrownlabsV1alpha2Instance';
@@ -845,9 +1377,9 @@ export type ItPolitoCrownlabsV1alpha2Instance = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** InstanceSpec is the specification of the desired state of the Instance. */
-  spec?: Maybe<Spec3>;
+  spec?: Maybe<InstanceSpec>;
   /** InstanceStatus reflects the most recently observed status of the Instance. */
-  status?: Maybe<Status3>;
+  status?: Maybe<InstanceStatus>;
 };
 
 /** Instance describes the instance of a CrownLabs environment Template. */
@@ -859,9 +1391,9 @@ export type ItPolitoCrownlabsV1alpha2InstanceInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** InstanceSpec is the specification of the desired state of the Instance. */
-  spec?: InputMaybe<Spec3Input>;
+  spec?: InputMaybe<InstanceSpecInput>;
   /** InstanceStatus reflects the most recently observed status of the Instance. */
-  status?: InputMaybe<Status3Input>;
+  status?: InputMaybe<InstanceStatusInput>;
 };
 
 /** InstanceList is a list of Instance */
@@ -887,9 +1419,9 @@ export type ItPolitoCrownlabsV1alpha2InstanceSnapshot = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
-  spec?: Maybe<Spec4>;
+  spec?: Maybe<InstanceSnapshotSpec>;
   /** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
-  status?: Maybe<Status4>;
+  status?: Maybe<InstanceSnapshotStatus>;
 };
 
 /** InstanceSnapshot is the Schema for the instancesnapshots API. */
@@ -901,9 +1433,9 @@ export type ItPolitoCrownlabsV1alpha2InstanceSnapshotInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
-  spec?: InputMaybe<Spec4Input>;
+  spec?: InputMaybe<InstanceSnapshotSpecInput>;
   /** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
-  status?: InputMaybe<Status4Input>;
+  status?: InputMaybe<InstanceSnapshotStatusInput>;
 };
 
 /** InstanceSnapshotList is a list of InstanceSnapshot */
@@ -941,9 +1473,9 @@ export type ItPolitoCrownlabsV1alpha2SharedVolume = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** SharedVolumeSpec is the specification of the desired state of the Shared Volume. */
-  spec?: Maybe<Spec5>;
+  spec?: Maybe<SharedVolumeSpec>;
   /** SharedVolumeStatus reflects the most recently observed status of the Shared Volume. */
-  status?: Maybe<Status6>;
+  status?: Maybe<SharedVolumeStatus>;
 };
 
 /** SharedVolume describes a shared volume between tenants in CrownLabs. */
@@ -955,9 +1487,9 @@ export type ItPolitoCrownlabsV1alpha2SharedVolumeInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** SharedVolumeSpec is the specification of the desired state of the Shared Volume. */
-  spec?: InputMaybe<Spec5Input>;
+  spec?: InputMaybe<SharedVolumeSpecInput>;
   /** SharedVolumeStatus reflects the most recently observed status of the Shared Volume. */
-  status?: InputMaybe<Status6Input>;
+  status?: InputMaybe<SharedVolumeStatusInput>;
 };
 
 /** SharedVolumeList is a list of SharedVolume */
@@ -973,6 +1505,12 @@ export type ItPolitoCrownlabsV1alpha2SharedVolumeList = {
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ListMeta>;
 };
 
+export type ItPolitoCrownlabsV1alpha2SharedVolumeUpdate = {
+  __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeUpdate';
+  payload?: Maybe<ItPolitoCrownlabsV1alpha2SharedVolume>;
+  updateType?: Maybe<UpdateType>;
+};
+
 /** Template describes the template of a CrownLabs environment to be instantiated. */
 export type ItPolitoCrownlabsV1alpha2Template = {
   __typename?: 'ItPolitoCrownlabsV1alpha2Template';
@@ -983,7 +1521,7 @@ export type ItPolitoCrownlabsV1alpha2Template = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** TemplateSpec is the specification of the desired state of the Template. */
-  spec?: Maybe<Spec6>;
+  spec?: Maybe<TemplateSpec>;
   /** TemplateStatus reflects the most recently observed status of the Template. */
   status?: Maybe<Scalars['JSON']['output']>;
 };
@@ -997,7 +1535,7 @@ export type ItPolitoCrownlabsV1alpha2TemplateInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** TemplateSpec is the specification of the desired state of the Template. */
-  spec?: InputMaybe<Spec6Input>;
+  spec?: InputMaybe<TemplateSpecInput>;
   /** TemplateStatus reflects the most recently observed status of the Template. */
   status?: InputMaybe<Scalars['JSON']['input']>;
 };
@@ -1031,9 +1569,9 @@ export type ItPolitoCrownlabsV1alpha2Tenant = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ObjectMeta>;
   /** TenantSpec is the specification of the desired state of the Tenant. */
-  spec?: Maybe<Spec7>;
+  spec?: Maybe<TenantSpec>;
   /** TenantStatus reflects the most recently observed status of the Tenant. */
-  status?: Maybe<Status8>;
+  status?: Maybe<TenantStatus>;
 };
 
 /** Tenant describes a user of CrownLabs. */
@@ -1045,9 +1583,9 @@ export type ItPolitoCrownlabsV1alpha2TenantInput = {
   /** ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create. */
   metadata?: InputMaybe<IoK8sApimachineryPkgApisMetaV1ObjectMetaInput>;
   /** TenantSpec is the specification of the desired state of the Tenant. */
-  spec?: InputMaybe<Spec7Input>;
+  spec?: InputMaybe<TenantSpecInput>;
   /** TenantStatus reflects the most recently observed status of the Tenant. */
-  status?: InputMaybe<Status8Input>;
+  status?: InputMaybe<TenantStatusInput>;
 };
 
 /** TenantList is a list of Tenant */
@@ -1067,6 +1605,118 @@ export type ItPolitoCrownlabsV1alpha2TenantUpdate = {
   __typename?: 'ItPolitoCrownlabsV1alpha2TenantUpdate';
   payload?: Maybe<ItPolitoCrownlabsV1alpha2Tenant>;
   updateType?: Maybe<UpdateType>;
+};
+
+/**
+ * How batch jobs are started from the Instances of this Template.
+ * If omitted, no job can be started from this Template.
+ */
+export type Job = {
+  __typename?: 'Job';
+  /**
+   * The command of the job, as a list of arguments (e.g., ["python", "train.py"]).
+   * It is required if commandPolicy is Fixed, optional if Editable, and must
+   * be omitted (or empty) if ImageDefault. An empty list is the same as no command.
+   */
+  command?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  /**
+   * How the command of the job is chosen:
+   * Fixed: the job runs command, and the user cannot change it;
+   * Editable: the user types the command when starting the job, and command, if set, pre-fills it;
+   * ImageDefault: the job has no command, and the entrypoint of the image runs
+   * (it can detect the job through the environment variable CROWNLABS_JOB=true).
+   */
+  commandPolicy?: Maybe<CommandPolicy>;
+  /**
+   * The name of the environment (in environmentList) whose instance is copied
+   * to run the job. It must be a persistent environment of type Container or
+   * Standalone.
+   */
+  environmentName: Scalars['String']['output'];
+  /**
+   * The maximum time a job started from this Template may run, as a positive
+   * number of at most four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * It cannot exceed the maxRunTime of the job queue of the Workspace (this
+   * is checked by the operator). If empty, the maxRunTime of the Workspace applies.
+   */
+  maxRunTime?: Maybe<Scalars['String']['output']>;
+  /**
+   * The extended resources the job requests in addition to those of the
+   * environment, by resource name (e.g., nvidia.com/gpu: 1).
+   */
+  otherResources?: Maybe<Scalars['JSON']['output']>;
+};
+
+/**
+ * How batch jobs are started from the Instances of this Template.
+ * If omitted, no job can be started from this Template.
+ */
+export type JobInput = {
+  /**
+   * The command of the job, as a list of arguments (e.g., ["python", "train.py"]).
+   * It is required if commandPolicy is Fixed, optional if Editable, and must
+   * be omitted (or empty) if ImageDefault. An empty list is the same as no command.
+   */
+  command?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  /**
+   * How the command of the job is chosen:
+   * Fixed: the job runs command, and the user cannot change it;
+   * Editable: the user types the command when starting the job, and command, if set, pre-fills it;
+   * ImageDefault: the job has no command, and the entrypoint of the image runs
+   * (it can detect the job through the environment variable CROWNLABS_JOB=true).
+   */
+  commandPolicy?: InputMaybe<CommandPolicy>;
+  /**
+   * The name of the environment (in environmentList) whose instance is copied
+   * to run the job. It must be a persistent environment of type Container or
+   * Standalone.
+   */
+  environmentName: Scalars['String']['input'];
+  /**
+   * The maximum time a job started from this Template may run, as a positive
+   * number of at most four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * It cannot exceed the maxRunTime of the job queue of the Workspace (this
+   * is checked by the operator). If empty, the maxRunTime of the Workspace applies.
+   */
+  maxRunTime?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The extended resources the job requests in addition to those of the
+   * environment, by resource name (e.g., nvidia.com/gpu: 1).
+   */
+  otherResources?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+/** The settings applied to every job run by the members of this Workspace. */
+export type JobPolicy = {
+  __typename?: 'JobPolicy';
+  /**
+   * The name of the Kueue WorkloadPriorityClass assigned to the jobs of the
+   * members of this Workspace. A Tenant can override it for a single member
+   * (spec.workspaces[].jobPriorityClass). The job windows cannot change it.
+   */
+  priorityClass?: Maybe<Scalars['String']['output']>;
+  /**
+   * The IANA name of the time zone used to read the start and end times of
+   * the job windows (e.g., Europe/Rome). If empty, the default time zone of
+   * the operator is used. The name is validated by the operator.
+   */
+  timeZone?: Maybe<Scalars['String']['output']>;
+};
+
+/** The settings applied to every job run by the members of this Workspace. */
+export type JobPolicyInput = {
+  /**
+   * The name of the Kueue WorkloadPriorityClass assigned to the jobs of the
+   * members of this Workspace. A Tenant can override it for a single member
+   * (spec.workspaces[].jobPriorityClass). The job windows cannot change it.
+   */
+  priorityClass?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The IANA name of the time zone used to read the start and end times of
+   * the job windows (e.g., Europe/Rome). If empty, the default time zone of
+   * the operator is used. The name is validated by the operator.
+   */
+  timeZone?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** The status of Keycloak authentication flow */
@@ -1139,6 +1789,12 @@ export type Mutation = {
    */
   createCrownlabsPolitoItV1alpha1Workspace?: Maybe<ItPolitoCrownlabsV1alpha1Workspace>;
   /**
+   * create a CrownJob
+   *
+   * Equivalent to POST /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs
+   */
+  createCrownlabsPolitoItV1alpha2NamespacedCrownJob?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
    * create an Instance
    *
    * Equivalent to POST /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/instances
@@ -1193,6 +1849,12 @@ export type Mutation = {
    */
   deleteCrownlabsPolitoItV1alpha1Workspace?: Maybe<IoK8sApimachineryPkgApisMetaV1Status>;
   /**
+   * delete collection of CrownJob
+   *
+   * Equivalent to DELETE /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs
+   */
+  deleteCrownlabsPolitoItV1alpha2CollectionNamespacedCrownJob?: Maybe<IoK8sApimachineryPkgApisMetaV1Status>;
+  /**
    * delete collection of Instance
    *
    * Equivalent to DELETE /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/instances
@@ -1222,6 +1884,12 @@ export type Mutation = {
    * Equivalent to DELETE /apis/crownlabs.polito.it/v1alpha2/tenants
    */
   deleteCrownlabsPolitoItV1alpha2CollectionTenant?: Maybe<IoK8sApimachineryPkgApisMetaV1Status>;
+  /**
+   * delete a CrownJob
+   *
+   * Equivalent to DELETE /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}
+   */
+  deleteCrownlabsPolitoItV1alpha2NamespacedCrownJob?: Maybe<IoK8sApimachineryPkgApisMetaV1Status>;
   /**
    * delete an Instance
    *
@@ -1300,6 +1968,30 @@ export type Mutation = {
    * Equivalent to PATCH /apis/crownlabs.polito.it/v1alpha1/workspaces/{name}/status#application/json-patch+json
    */
   patchCrownlabsPolitoItV1alpha1WorkspaceStatusJsonPatch?: Maybe<ItPolitoCrownlabsV1alpha1Workspace>;
+  /**
+   * partially update the specified CrownJob
+   *
+   * Equivalent to PATCH /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}
+   */
+  patchCrownlabsPolitoItV1alpha2NamespacedCrownJob?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
+   * partially update the specified CrownJob
+   *
+   * Equivalent to PATCH /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}#application/json-patch+json
+   */
+  patchCrownlabsPolitoItV1alpha2NamespacedCrownJobJsonPatch?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
+   * partially update status of the specified CrownJob
+   *
+   * Equivalent to PATCH /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}/status
+   */
+  patchCrownlabsPolitoItV1alpha2NamespacedCrownJobStatus?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
+   * partially update status of the specified CrownJob
+   *
+   * Equivalent to PATCH /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}/status#application/json-patch+json
+   */
+  patchCrownlabsPolitoItV1alpha2NamespacedCrownJobStatusJsonPatch?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
   /**
    * partially update the specified Instance
    *
@@ -1445,6 +2137,18 @@ export type Mutation = {
    */
   replaceCrownlabsPolitoItV1alpha1WorkspaceStatus?: Maybe<ItPolitoCrownlabsV1alpha1Workspace>;
   /**
+   * replace the specified CrownJob
+   *
+   * Equivalent to PUT /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}
+   */
+  replaceCrownlabsPolitoItV1alpha2NamespacedCrownJob?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
+   * replace status of the specified CrownJob
+   *
+   * Equivalent to PUT /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}/status
+   */
+  replaceCrownlabsPolitoItV1alpha2NamespacedCrownJobStatus?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
    * replace the specified Instance
    *
    * Equivalent to PUT /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/instances/{name}
@@ -1521,6 +2225,16 @@ export type MutationCreateCrownlabsPolitoItV1alpha1WorkspaceArgs = {
   fieldManager?: InputMaybe<Scalars['String']['input']>;
   fieldValidation?: InputMaybe<Scalars['String']['input']>;
   itPolitoCrownlabsV1alpha1WorkspaceInput: ItPolitoCrownlabsV1alpha1WorkspaceInput;
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationCreateCrownlabsPolitoItV1alpha2NamespacedCrownJobArgs = {
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  itPolitoCrownlabsV1alpha2CrownJobInput: ItPolitoCrownlabsV1alpha2CrownJobInput;
+  namespace: Scalars['String']['input'];
   pretty?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -1628,6 +2342,22 @@ export type MutationDeleteCrownlabsPolitoItV1alpha1WorkspaceArgs = {
 };
 
 
+export type MutationDeleteCrownlabsPolitoItV1alpha2CollectionNamespacedCrownJobArgs = {
+  allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
+  continue?: InputMaybe<Scalars['String']['input']>;
+  fieldSelector?: InputMaybe<Scalars['String']['input']>;
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  resourceVersion?: InputMaybe<Scalars['String']['input']>;
+  resourceVersionMatch?: InputMaybe<Scalars['String']['input']>;
+  sendInitialEvents?: InputMaybe<Scalars['Boolean']['input']>;
+  timeoutSeconds?: InputMaybe<Scalars['Int']['input']>;
+  watch?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
 export type MutationDeleteCrownlabsPolitoItV1alpha2CollectionNamespacedInstanceArgs = {
   allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
   continue?: InputMaybe<Scalars['String']['input']>;
@@ -1704,6 +2434,19 @@ export type MutationDeleteCrownlabsPolitoItV1alpha2CollectionTenantArgs = {
   sendInitialEvents?: InputMaybe<Scalars['Boolean']['input']>;
   timeoutSeconds?: InputMaybe<Scalars['Int']['input']>;
   watch?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type MutationDeleteCrownlabsPolitoItV1alpha2NamespacedCrownJobArgs = {
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  gracePeriodSeconds?: InputMaybe<Scalars['Int']['input']>;
+  ignoreStoreReadErrorWithClusterBreakingPotential?: InputMaybe<Scalars['Boolean']['input']>;
+  ioK8sApimachineryPkgApisMetaV1DeleteOptionsInput?: InputMaybe<IoK8sApimachineryPkgApisMetaV1DeleteOptionsInput>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  orphanDependents?: InputMaybe<Scalars['Boolean']['input']>;
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  propagationPolicy?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1851,6 +2594,52 @@ export type MutationPatchCrownlabsPolitoItV1alpha1WorkspaceStatusJsonPatchArgs =
   fieldManager?: InputMaybe<Scalars['String']['input']>;
   fieldValidation?: InputMaybe<Scalars['String']['input']>;
   name: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationPatchCrownlabsPolitoItV1alpha2NamespacedCrownJobArgs = {
+  applicationApplyPatchYamlInput: Scalars['String']['input'];
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationPatchCrownlabsPolitoItV1alpha2NamespacedCrownJobJsonPatchArgs = {
+  applicationJsonPatchJsonInput: Scalars['String']['input'];
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationPatchCrownlabsPolitoItV1alpha2NamespacedCrownJobStatusArgs = {
+  applicationApplyPatchYamlInput: Scalars['String']['input'];
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  force?: InputMaybe<Scalars['Boolean']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationPatchCrownlabsPolitoItV1alpha2NamespacedCrownJobStatusJsonPatchArgs = {
+  applicationJsonPatchJsonInput: Scalars['String']['input'];
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
   pretty?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -2121,6 +2910,28 @@ export type MutationReplaceCrownlabsPolitoItV1alpha1WorkspaceStatusArgs = {
 };
 
 
+export type MutationReplaceCrownlabsPolitoItV1alpha2NamespacedCrownJobArgs = {
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  itPolitoCrownlabsV1alpha2CrownJobInput: ItPolitoCrownlabsV1alpha2CrownJobInput;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationReplaceCrownlabsPolitoItV1alpha2NamespacedCrownJobStatusArgs = {
+  dryRun?: InputMaybe<Scalars['String']['input']>;
+  fieldManager?: InputMaybe<Scalars['String']['input']>;
+  fieldValidation?: InputMaybe<Scalars['String']['input']>;
+  itPolitoCrownlabsV1alpha2CrownJobInput: ItPolitoCrownlabsV1alpha2CrownJobInput;
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type MutationReplaceCrownlabsPolitoItV1alpha2NamespacedInstanceArgs = {
   dryRun?: InputMaybe<Scalars['String']['input']>;
   fieldManager?: InputMaybe<Scalars['String']['input']>;
@@ -2256,6 +3067,116 @@ export type NamespaceInput = {
 };
 
 /**
+ * The limits in force during the window. Each field set here (maxAtOnce,
+ * guaranteed, maxRunTime, perUser) replaces the corresponding default of
+ * spec.queueLimits as a whole, without merging the content; the fields
+ * omitted here keep the default value.
+ */
+export type Overrides = {
+  __typename?: 'Overrides';
+  /**
+   * The amount of resources reserved for the jobs of the Workspace, by
+   * resource name. If absent in queueLimits, nothing is reserved, and the
+   * jobs only use resources that other Workspaces are not using; if absent
+   * in a window's overrides, the value in queueLimits applies.
+   * The operator checks that it does not exceed maxAtOnce, on the values in
+   * force at each moment.
+   */
+  guaranteed?: Maybe<Scalars['JSON']['output']>;
+  /**
+   * The maximum amount of resources that all the jobs of the Workspace may
+   * use at the same time, by resource name (e.g., cpu, memory, nvidia.com/gpu).
+   * If absent in a window's overrides, the value in queueLimits applies.
+   */
+  maxAtOnce?: Maybe<Scalars['JSON']['output']>;
+  /**
+   * The maximum time a single job may run, as a positive number of at most
+   * four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * A job still running after this time is stopped. If absent in a window's
+   * overrides, the value in queueLimits applies.
+   */
+  maxRunTime?: Maybe<Scalars['String']['output']>;
+  /**
+   * The limits that apply to each member of the Workspace. If set in a
+   * window's overrides, it replaces the whole perUser of queueLimits.
+   */
+  perUser?: Maybe<PerUser>;
+};
+
+/**
+ * The limits in force during the window. Each field set here (maxAtOnce,
+ * guaranteed, maxRunTime, perUser) replaces the corresponding default of
+ * spec.queueLimits as a whole, without merging the content; the fields
+ * omitted here keep the default value.
+ */
+export type OverridesInput = {
+  /**
+   * The amount of resources reserved for the jobs of the Workspace, by
+   * resource name. If absent in queueLimits, nothing is reserved, and the
+   * jobs only use resources that other Workspaces are not using; if absent
+   * in a window's overrides, the value in queueLimits applies.
+   * The operator checks that it does not exceed maxAtOnce, on the values in
+   * force at each moment.
+   */
+  guaranteed?: InputMaybe<Scalars['JSON']['input']>;
+  /**
+   * The maximum amount of resources that all the jobs of the Workspace may
+   * use at the same time, by resource name (e.g., cpu, memory, nvidia.com/gpu).
+   * If absent in a window's overrides, the value in queueLimits applies.
+   */
+  maxAtOnce?: InputMaybe<Scalars['JSON']['input']>;
+  /**
+   * The maximum time a single job may run, as a positive number of at most
+   * four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * A job still running after this time is stopped. If absent in a window's
+   * overrides, the value in queueLimits applies.
+   */
+  maxRunTime?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The limits that apply to each member of the Workspace. If set in a
+   * window's overrides, it replaces the whole perUser of queueLimits.
+   */
+  perUser?: InputMaybe<PerUserInput>;
+};
+
+/**
+ * The limits that apply to each member of the Workspace. If set in a
+ * window's overrides, it replaces the whole perUser of queueLimits.
+ */
+export type PerUser = {
+  __typename?: 'PerUser';
+  /**
+   * The maximum number of jobs (waiting and running) that one member may
+   * have at the same time. This limit is not enforced yet: enforcement will
+   * be added in a later version of the operator.
+   */
+  maxActiveJobs?: Maybe<Scalars['Int']['output']>;
+  /**
+   * The maximum amount of resources that one member may use in total across
+   * all of their running jobs, by resource name.
+   */
+  resources?: Maybe<Scalars['JSON']['output']>;
+};
+
+/**
+ * The limits that apply to each member of the Workspace. If set in a
+ * window's overrides, it replaces the whole perUser of queueLimits.
+ */
+export type PerUserInput = {
+  /**
+   * The maximum number of jobs (waiting and running) that one member may
+   * have at the same time. This limit is not enforced yet: enforcement will
+   * be added in a later version of the operator.
+   */
+  maxActiveJobs?: InputMaybe<Scalars['Int']['input']>;
+  /**
+   * The maximum amount of resources that one member may use in total across
+   * all of their running jobs, by resource name.
+   */
+  resources?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+/**
  * The namespace containing all CrownLabs related objects of the Tenant.
  * This is the namespace that groups his/her own Instances, together with
  * all the accessory resources (e.g. RBACs, resource quota, network policies,
@@ -2317,57 +3238,6 @@ export type PersonalWorkspaceInput = {
   otherResources?: InputMaybe<Scalars['JSON']['input']>;
 };
 
-export enum Phase {
-  CreationLoopBackoff = 'CreationLoopBackoff',
-  Failed = 'Failed',
-  Importing = 'Importing',
-  Off = 'Off',
-  Ready = 'Ready',
-  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
-  Running = 'Running',
-  Starting = 'Starting',
-  Stopping = 'Stopping',
-  Empty = '_EMPTY_'
-}
-
-export enum Phase2 {
-  CreationLoopBackoff = 'CreationLoopBackoff',
-  Failed = 'Failed',
-  Importing = 'Importing',
-  Off = 'Off',
-  Ready = 'Ready',
-  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
-  Running = 'Running',
-  Starting = 'Starting',
-  Stopping = 'Stopping',
-  Empty = '_EMPTY_'
-}
-
-export enum Phase3 {
-  Error = 'Error',
-  Provisioning = 'Provisioning',
-  Ready = 'Ready',
-  Empty = '_EMPTY_'
-}
-
-export enum Phase4 {
-  Completed = 'Completed',
-  Failed = 'Failed',
-  Pending = 'Pending',
-  Processing = 'Processing',
-  Empty = '_EMPTY_'
-}
-
-export enum Phase5 {
-  Deleting = 'Deleting',
-  Error = 'Error',
-  Pending = 'Pending',
-  Provisioning = 'Provisioning',
-  Ready = 'Ready',
-  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
-  Empty = '_EMPTY_'
-}
-
 /** PublicServicePort defines the mapping of ports for a service. */
 export type Ports2ListItem = {
   __typename?: 'Ports2ListItem';
@@ -2424,60 +3294,6 @@ export enum Protocol {
   Udp = 'UDP'
 }
 
-/**
- * Optional specification of the Instance service exposure.
- * If set, it will be used to expose the Instance services to the outside world.
- * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
- */
-export type PublicExposure = {
-  __typename?: 'PublicExposure';
-  /**
-   * The list of ports to expose.
-   * If 'Port' is set to 0, a random port from the ephemeral range will be assigned.
-   * If no ports are specified, the service will not be exposed with a LoadBalancer
-   */
-  ports: Array<Maybe<PortsListItem>>;
-};
-
-/** The status of the Instance service exposure, if any. */
-export type PublicExposure2 = {
-  __typename?: 'PublicExposure2';
-  /** The external IP address assigned to the LoadBalancer service. */
-  externalIP?: Maybe<Scalars['String']['output']>;
-  /** Message provides more details about the status, especially in case of an error. */
-  message?: Maybe<Scalars['String']['output']>;
-  /** The current phase of the public exposure. */
-  phase?: Maybe<Phase3>;
-  /** The list of port mappings with the actually assigned public ports in 'Port' field. */
-  ports?: Maybe<Array<Maybe<Ports2ListItem>>>;
-};
-
-/** The status of the Instance service exposure, if any. */
-export type PublicExposure2Input = {
-  /** The external IP address assigned to the LoadBalancer service. */
-  externalIP?: InputMaybe<Scalars['String']['input']>;
-  /** Message provides more details about the status, especially in case of an error. */
-  message?: InputMaybe<Scalars['String']['input']>;
-  /** The current phase of the public exposure. */
-  phase?: InputMaybe<Phase3>;
-  /** The list of port mappings with the actually assigned public ports in 'Port' field. */
-  ports?: InputMaybe<Array<InputMaybe<Ports2ListItemInput>>>;
-};
-
-/**
- * Optional specification of the Instance service exposure.
- * If set, it will be used to expose the Instance services to the outside world.
- * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
- */
-export type PublicExposureInput = {
-  /**
-   * The list of ports to expose.
-   * If 'Port' is set to 0, a random port from the ephemeral range will be assigned.
-   * If no ports are specified, the service will not be exposed with a LoadBalancer
-   */
-  ports: Array<InputMaybe<PortsListItemInput>>;
-};
-
 export type Query = {
   __typename?: 'Query';
   getLabels?: Maybe<Array<Label>>;
@@ -2505,6 +3321,18 @@ export type Query = {
    * Equivalent to GET /apis/crownlabs.polito.it/v1alpha1/workspaces
    */
   itPolitoCrownlabsV1alpha1WorkspaceList?: Maybe<ItPolitoCrownlabsV1alpha1WorkspaceList>;
+  /**
+   * read the specified CrownJob
+   *
+   * Equivalent to GET /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}
+   */
+  itPolitoCrownlabsV1alpha2CrownJob?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  /**
+   * list objects of kind CrownJob
+   *
+   * Equivalent to GET /apis/crownlabs.polito.it/v1alpha2/crownjobs
+   */
+  itPolitoCrownlabsV1alpha2CrownJobList?: Maybe<ItPolitoCrownlabsV1alpha2CrownJobList>;
   /**
    * read the specified Instance
    *
@@ -2566,6 +3394,12 @@ export type Query = {
    */
   itPolitoCrownlabsV1alpha2TenantList?: Maybe<ItPolitoCrownlabsV1alpha2TenantList>;
   /**
+   * list objects of kind CrownJob
+   *
+   * Equivalent to GET /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs
+   */
+  listCrownlabsPolitoItV1alpha2NamespacedCrownJob?: Maybe<ItPolitoCrownlabsV1alpha2CrownJobList>;
+  /**
    * list objects of kind Instance
    *
    * Equivalent to GET /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/instances
@@ -2601,6 +3435,12 @@ export type Query = {
    * Equivalent to GET /apis/crownlabs.polito.it/v1alpha1/workspaces/{name}/status
    */
   readCrownlabsPolitoItV1alpha1WorkspaceStatus?: Maybe<ItPolitoCrownlabsV1alpha1Workspace>;
+  /**
+   * read status of the specified CrownJob
+   *
+   * Equivalent to GET /apis/crownlabs.polito.it/v1alpha2/namespaces/{namespace}/crownjobs/{name}/status
+   */
+  readCrownlabsPolitoItV1alpha2NamespacedCrownJobStatus?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
   /**
    * read status of the specified InstanceSnapshot
    *
@@ -2664,6 +3504,29 @@ export type QueryItPolitoCrownlabsV1alpha1WorkspaceArgs = {
 
 
 export type QueryItPolitoCrownlabsV1alpha1WorkspaceListArgs = {
+  allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
+  continue?: InputMaybe<Scalars['String']['input']>;
+  fieldSelector?: InputMaybe<Scalars['String']['input']>;
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  resourceVersion?: InputMaybe<Scalars['String']['input']>;
+  resourceVersionMatch?: InputMaybe<Scalars['String']['input']>;
+  sendInitialEvents?: InputMaybe<Scalars['Boolean']['input']>;
+  timeoutSeconds?: InputMaybe<Scalars['Int']['input']>;
+  watch?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type QueryItPolitoCrownlabsV1alpha2CrownJobArgs = {
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  resourceVersion?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryItPolitoCrownlabsV1alpha2CrownJobListArgs = {
   allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
   continue?: InputMaybe<Scalars['String']['input']>;
   fieldSelector?: InputMaybe<Scalars['String']['input']>;
@@ -2794,6 +3657,22 @@ export type QueryItPolitoCrownlabsV1alpha2TenantListArgs = {
 };
 
 
+export type QueryListCrownlabsPolitoItV1alpha2NamespacedCrownJobArgs = {
+  allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
+  continue?: InputMaybe<Scalars['String']['input']>;
+  fieldSelector?: InputMaybe<Scalars['String']['input']>;
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  resourceVersion?: InputMaybe<Scalars['String']['input']>;
+  resourceVersionMatch?: InputMaybe<Scalars['String']['input']>;
+  sendInitialEvents?: InputMaybe<Scalars['Boolean']['input']>;
+  timeoutSeconds?: InputMaybe<Scalars['Int']['input']>;
+  watch?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
 export type QueryListCrownlabsPolitoItV1alpha2NamespacedInstanceArgs = {
   allowWatchBookmarks?: InputMaybe<Scalars['Boolean']['input']>;
   continue?: InputMaybe<Scalars['String']['input']>;
@@ -2870,6 +3749,14 @@ export type QueryReadCrownlabsPolitoItV1alpha1WorkspaceStatusArgs = {
 };
 
 
+export type QueryReadCrownlabsPolitoItV1alpha2NamespacedCrownJobStatusArgs = {
+  name: Scalars['String']['input'];
+  namespace: Scalars['String']['input'];
+  pretty?: InputMaybe<Scalars['String']['input']>;
+  resourceVersion?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type QueryReadCrownlabsPolitoItV1alpha2NamespacedInstanceSnapshotStatusArgs = {
   name: Scalars['String']['input'];
   namespace: Scalars['String']['input'];
@@ -2908,81 +3795,73 @@ export type QueryReadCrownlabsPolitoItV1alpha2TenantStatusArgs = {
   resourceVersion?: InputMaybe<Scalars['String']['input']>;
 };
 
-/** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
-export type Quota = {
-  __typename?: 'Quota';
-  /** The maximum amount of CPU required by this resource set. */
-  cpu: Scalars['BigInt']['output'];
-  /** The maximum amount of disk occupancy required by this resource set. */
-  disk?: Maybe<Scalars['JSON']['output']>;
-  /** The maximum number of concurrent instances required by this Workspace. */
-  instances: Scalars['BigInt']['output'];
-  /** The maximum amount of RAM memory required by this resource set. */
-  memory: Scalars['JSON']['output'];
+/**
+ * The default limits of the job queue of this Workspace.
+ * If omitted, the Workspace has no job queue.
+ */
+export type QueueLimits = {
+  __typename?: 'QueueLimits';
   /**
-   * Generic map to handle any extended hardware resources (e.g., nvidia.com/gpu, amd.com/gpu)
-   * without hardcoding specific vendor keys.
+   * The amount of resources reserved for the jobs of the Workspace, by
+   * resource name. If absent in queueLimits, nothing is reserved, and the
+   * jobs only use resources that other Workspaces are not using; if absent
+   * in a window's overrides, the value in queueLimits applies.
+   * The operator checks that it does not exceed maxAtOnce, on the values in
+   * force at each moment.
    */
-  otherResources?: Maybe<Scalars['JSON']['output']>;
-};
-
-/** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
-export type Quota2 = {
-  __typename?: 'Quota2';
-  /** The maximum amount of CPU which can be used by this Tenant. */
-  cpu: Scalars['JSON']['output'];
-  /** The maximum number of concurrent instances which can be created by this Tenant. */
-  instances: Scalars['Int']['output'];
-  /** The maximum amount of RAM memory which can be used by this Tenant. */
-  memory: Scalars['JSON']['output'];
-};
-
-/** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
-export type Quota2Input = {
-  /** The maximum amount of CPU which can be used by this Tenant. */
-  cpu: Scalars['JSON']['input'];
-  /** The maximum number of concurrent instances which can be created by this Tenant. */
-  instances: Scalars['Int']['input'];
-  /** The maximum amount of RAM memory which can be used by this Tenant. */
-  memory: Scalars['JSON']['input'];
-};
-
-/** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
-export type Quota3 = {
-  __typename?: 'Quota3';
-  /** The maximum amount of CPU which can be used by this Tenant. */
-  cpu: Scalars['JSON']['output'];
-  /** The maximum number of concurrent instances which can be created by this Tenant. */
-  instances: Scalars['Int']['output'];
-  /** The maximum amount of RAM memory which can be used by this Tenant. */
-  memory: Scalars['JSON']['output'];
-};
-
-/** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
-export type Quota3Input = {
-  /** The maximum amount of CPU which can be used by this Tenant. */
-  cpu: Scalars['JSON']['input'];
-  /** The maximum number of concurrent instances which can be created by this Tenant. */
-  instances: Scalars['Int']['input'];
-  /** The maximum amount of RAM memory which can be used by this Tenant. */
-  memory: Scalars['JSON']['input'];
-};
-
-/** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
-export type QuotaInput = {
-  /** The maximum amount of CPU required by this resource set. */
-  cpu: Scalars['BigInt']['input'];
-  /** The maximum amount of disk occupancy required by this resource set. */
-  disk?: InputMaybe<Scalars['JSON']['input']>;
-  /** The maximum number of concurrent instances required by this Workspace. */
-  instances: Scalars['BigInt']['input'];
-  /** The maximum amount of RAM memory required by this resource set. */
-  memory: Scalars['JSON']['input'];
+  guaranteed?: Maybe<Scalars['JSON']['output']>;
   /**
-   * Generic map to handle any extended hardware resources (e.g., nvidia.com/gpu, amd.com/gpu)
-   * without hardcoding specific vendor keys.
+   * The maximum amount of resources that all the jobs of the Workspace may
+   * use at the same time, by resource name (e.g., cpu, memory, nvidia.com/gpu).
+   * If absent in a window's overrides, the value in queueLimits applies.
    */
-  otherResources?: InputMaybe<Scalars['JSON']['input']>;
+  maxAtOnce?: Maybe<Scalars['JSON']['output']>;
+  /**
+   * The maximum time a single job may run, as a positive number of at most
+   * four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * A job still running after this time is stopped. If absent in a window's
+   * overrides, the value in queueLimits applies.
+   */
+  maxRunTime?: Maybe<Scalars['String']['output']>;
+  /**
+   * The limits that apply to each member of the Workspace. If set in a
+   * window's overrides, it replaces the whole perUser of queueLimits.
+   */
+  perUser?: Maybe<PerUser>;
+};
+
+/**
+ * The default limits of the job queue of this Workspace.
+ * If omitted, the Workspace has no job queue.
+ */
+export type QueueLimitsInput = {
+  /**
+   * The amount of resources reserved for the jobs of the Workspace, by
+   * resource name. If absent in queueLimits, nothing is reserved, and the
+   * jobs only use resources that other Workspaces are not using; if absent
+   * in a window's overrides, the value in queueLimits applies.
+   * The operator checks that it does not exceed maxAtOnce, on the values in
+   * force at each moment.
+   */
+  guaranteed?: InputMaybe<Scalars['JSON']['input']>;
+  /**
+   * The maximum amount of resources that all the jobs of the Workspace may
+   * use at the same time, by resource name (e.g., cpu, memory, nvidia.com/gpu).
+   * If absent in a window's overrides, the value in queueLimits applies.
+   */
+  maxAtOnce?: InputMaybe<Scalars['JSON']['input']>;
+  /**
+   * The maximum time a single job may run, as a positive number of at most
+   * four digits followed by a unit among m, h and d (e.g., 30m, 6h, 2d).
+   * A job still running after this time is stopped. If absent in a window's
+   * overrides, the value in queueLimits applies.
+   */
+  maxRunTime?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The limits that apply to each member of the Workspace. If set in a
+   * window's overrides, it replaces the whole perUser of queueLimits.
+   */
+  perUser?: InputMaybe<PerUserInput>;
 };
 
 /** The amount of computational resources associated with the environment. */
@@ -3107,143 +3986,9 @@ export type SharedVolumeMountsListItemInput = {
   sharedVolume: SharedVolumeInput;
 };
 
-/** ImageListSpec is the specification of the desired state of the ImageList. */
-export type Spec = {
-  __typename?: 'Spec';
-  /** The list of VM images currently available in CrownLabs. */
-  images: Array<Maybe<ImagesListItem>>;
-  /** The base name of the project in which the images are stored. */
-  projectBaseName?: Maybe<Scalars['String']['output']>;
-  /** The host name that can be used to access the registry. */
-  registryName: Scalars['String']['output'];
-};
-
-/** WorkspaceSpec is the specification of the desired state of the Workspace. */
-export type Spec2 = {
-  __typename?: 'Spec2';
-  /** AutoEnroll capability definition. If omitted, no autoenroll features will be added. */
-  autoEnroll?: Maybe<AutoEnroll>;
-  /** The human-readable name of the Workspace. */
-  prettyName: Scalars['String']['output'];
-  /** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
-  quota: Quota;
-};
-
-/** WorkspaceSpec is the specification of the desired state of the Workspace. */
-export type Spec2Input = {
-  /** AutoEnroll capability definition. If omitted, no autoenroll features will be added. */
-  autoEnroll?: InputMaybe<AutoEnroll>;
-  /** The human-readable name of the Workspace. */
-  prettyName: Scalars['String']['input'];
-  /** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
-  quota: QuotaInput;
-};
-
-/** InstanceSpec is the specification of the desired state of the Instance. */
-export type Spec3 = {
-  __typename?: 'Spec3';
-  contentUrls?: Maybe<Scalars['JSON']['output']>;
-  /** Optional urls for advanced integration features. */
-  customizationUrls?: Maybe<CustomizationUrls>;
-  /** Labels that are used for the selection of the node. */
-  nodeSelector?: Maybe<Scalars['JSON']['output']>;
-  /**
-   * Custom name the user can assign and change at any time
-   * in order to more easily identify the instance.
-   */
-  prettyName?: Maybe<Scalars['String']['output']>;
-  /**
-   * Optional specification of the Instance service exposure.
-   * If set, it will be used to expose the Instance services to the outside world.
-   * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
-   */
-  publicExposure?: Maybe<PublicExposure>;
-  /**
-   * Whether the current instance is running or not.
-   * The meaning of this flag is different depending on whether the instance
-   * refers to a persistent environment or not. If the first case, it allows to
-   * stop the environment (e.g. the underlying VM) without deleting the associated
-   * disk. Setting the flag to true will restart the environment, attaching it
-   * to the same disk used previously. Differently, if the environment is not
-   * persistent, it only tears down the exposition objects, making the instance
-   * effectively unreachable from outside the cluster, but allowing the
-   * subsequent recreation without data loss.
-   */
-  running?: Maybe<Scalars['Boolean']['output']>;
-  /** Optional urls for advanced integration features. */
-  statusCheckUrl?: Maybe<Scalars['String']['output']>;
-  /** The reference to the Template to be instantiated. */
-  templateCrownlabsPolitoItTemplateRef: TemplateCrownlabsPolitoItTemplateRef;
-  /** The reference to the Tenant which owns the Instance object. */
-  tenantCrownlabsPolitoItTenantRef: TenantCrownlabsPolitoItTenantRef;
-};
-
-/** InstanceSpec is the specification of the desired state of the Instance. */
-export type Spec3Input = {
-  contentUrls?: InputMaybe<Scalars['JSON']['input']>;
-  /** Optional urls for advanced integration features. */
-  customizationUrls?: InputMaybe<CustomizationUrlsInput>;
-  /** Labels that are used for the selection of the node. */
-  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
-  /**
-   * Custom name the user can assign and change at any time
-   * in order to more easily identify the instance.
-   */
-  prettyName?: InputMaybe<Scalars['String']['input']>;
-  /**
-   * Optional specification of the Instance service exposure.
-   * If set, it will be used to expose the Instance services to the outside world.
-   * LoadBalancer will be created with the specified ports thanks to MetalLB and annotations.
-   */
-  publicExposure?: InputMaybe<PublicExposureInput>;
-  /**
-   * Whether the current instance is running or not.
-   * The meaning of this flag is different depending on whether the instance
-   * refers to a persistent environment or not. If the first case, it allows to
-   * stop the environment (e.g. the underlying VM) without deleting the associated
-   * disk. Setting the flag to true will restart the environment, attaching it
-   * to the same disk used previously. Differently, if the environment is not
-   * persistent, it only tears down the exposition objects, making the instance
-   * effectively unreachable from outside the cluster, but allowing the
-   * subsequent recreation without data loss.
-   */
-  running?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Optional urls for advanced integration features. */
-  statusCheckUrl?: InputMaybe<Scalars['String']['input']>;
-  /** The reference to the Template to be instantiated. */
-  templateCrownlabsPolitoItTemplateRef: TemplateCrownlabsPolitoItTemplateRefInput;
-  /** The reference to the Tenant which owns the Instance object. */
-  tenantCrownlabsPolitoItTenantRef: TenantCrownlabsPolitoItTenantRefInput;
-};
-
-/** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
-export type Spec4 = {
-  __typename?: 'Spec4';
-  /** Description is an optional human-readable description of the snapshot. */
-  description?: Maybe<Scalars['String']['output']>;
-  /** Environment represents the name of the environment to be snapshotted. */
-  environment: Scalars['String']['output'];
-  /** ImageName is an optional user-defined name for the snapshot image. */
-  imageName?: Maybe<Scalars['String']['output']>;
-  /** Instance is the reference to the persistent VM instance to be snapshotted. */
-  instanceRef: InstanceRef;
-};
-
-/** InstanceSnapshotSpec defines the desired state of InstanceSnapshot. */
-export type Spec4Input = {
-  /** Description is an optional human-readable description of the snapshot. */
-  description?: InputMaybe<Scalars['String']['input']>;
-  /** Environment represents the name of the environment to be snapshotted. */
-  environment: Scalars['String']['input'];
-  /** ImageName is an optional user-defined name for the snapshot image. */
-  imageName?: InputMaybe<Scalars['String']['input']>;
-  /** Instance is the reference to the persistent VM instance to be snapshotted. */
-  instanceRef: InstanceRefInput;
-};
-
 /** SharedVolumeSpec is the specification of the desired state of the Shared Volume. */
-export type Spec5 = {
-  __typename?: 'Spec5';
+export type SharedVolumeSpec = {
+  __typename?: 'SharedVolumeSpec';
   /** The human-readable name of the Shared Volume. */
   prettyName: Scalars['String']['output'];
   /** The size of the volume. */
@@ -3251,435 +3996,43 @@ export type Spec5 = {
 };
 
 /** SharedVolumeSpec is the specification of the desired state of the Shared Volume. */
-export type Spec5Input = {
+export type SharedVolumeSpecInput = {
   /** The human-readable name of the Shared Volume. */
   prettyName: Scalars['String']['input'];
   /** The size of the volume. */
   size: Scalars['JSON']['input'];
 };
 
-/** TemplateSpec is the specification of the desired state of the Template. */
-export type Spec6 = {
-  __typename?: 'Spec6';
-  /** Whether the Template has the authorization to be Public Exposed or not, using a LoadBalancer service. */
-  allowPublicExposure?: Maybe<Scalars['Boolean']['output']>;
-  /** Automatic actions to enforce termination policies. */
-  cleanup: Cleanup;
-  /**
-   * The maximum lifetime of an Instance referencing the current Template.
-   * Once this period is expired, the Instance may be automatically deleted
-   * or stopped to save resources. If set to "never", the instance will not be
-   * automatically terminated.
-   */
-  deleteAfter?: Maybe<Scalars['String']['output']>;
-  /** A textual description of the Template. */
-  description: Scalars['String']['output'];
-  /**
-   * The maximum period of time a persistent instance can remain powered off
-   * after being stopped for inactivity, before being completely deleted.
-   */
-  destroyAfterInactivity?: Maybe<Scalars['String']['output']>;
-  /**
-   * The list of environments (i.e. VMs or containers) that compose the Template.
-   * Each environment must have a unique name within the Template.
-   */
-  environmentList: Array<Maybe<EnvironmentListListItem>>;
-  /**
-   * The maximum period of inactivity after which an Instance referencing
-   * the current Template will be automatically stopped or deleted to
-   * save resources.
-   */
-  inactivityTimeout?: Maybe<Scalars['String']['output']>;
-  /**
-   * Labels that are used for the selection of the node.
-   * They are given by means of a pointer to check the presence of the field.
-   * In case it is present, the labels that are chosen are the ones present on the instance
-   */
-  nodeSelector?: Maybe<Scalars['JSON']['output']>;
-  /** The human-readable name of the Template. */
-  prettyName: Scalars['String']['output'];
-  /** The scope associated with the environments belonging to the template (Standard, Exam, Exercise) */
-  scope?: Maybe<Scope>;
-  /** The reference to the Workspace this Template belongs to. */
-  workspaceCrownlabsPolitoItWorkspaceRef?: Maybe<WorkspaceCrownlabsPolitoItWorkspaceRef>;
-};
-
-/** TemplateSpec is the specification of the desired state of the Template. */
-export type Spec6Input = {
-  /** Whether the Template has the authorization to be Public Exposed or not, using a LoadBalancer service. */
-  allowPublicExposure?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Automatic actions to enforce termination policies. */
-  cleanup: CleanupInput;
-  /**
-   * The maximum lifetime of an Instance referencing the current Template.
-   * Once this period is expired, the Instance may be automatically deleted
-   * or stopped to save resources. If set to "never", the instance will not be
-   * automatically terminated.
-   */
-  deleteAfter?: InputMaybe<Scalars['String']['input']>;
-  /** A textual description of the Template. */
-  description: Scalars['String']['input'];
-  /**
-   * The maximum period of time a persistent instance can remain powered off
-   * after being stopped for inactivity, before being completely deleted.
-   */
-  destroyAfterInactivity?: InputMaybe<Scalars['String']['input']>;
-  /**
-   * The list of environments (i.e. VMs or containers) that compose the Template.
-   * Each environment must have a unique name within the Template.
-   */
-  environmentList: Array<InputMaybe<EnvironmentListListItemInput>>;
-  /**
-   * The maximum period of inactivity after which an Instance referencing
-   * the current Template will be automatically stopped or deleted to
-   * save resources.
-   */
-  inactivityTimeout?: InputMaybe<Scalars['String']['input']>;
-  /**
-   * Labels that are used for the selection of the node.
-   * They are given by means of a pointer to check the presence of the field.
-   * In case it is present, the labels that are chosen are the ones present on the instance
-   */
-  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
-  /** The human-readable name of the Template. */
-  prettyName: Scalars['String']['input'];
-  /** The scope associated with the environments belonging to the template (Standard, Exam, Exercise) */
-  scope?: InputMaybe<Scope>;
-  /** The reference to the Workspace this Template belongs to. */
-  workspaceCrownlabsPolitoItWorkspaceRef?: InputMaybe<WorkspaceCrownlabsPolitoItWorkspaceRefInput>;
-};
-
-/** TenantSpec is the specification of the desired state of the Tenant. */
-export type Spec7 = {
-  __typename?: 'Spec7';
-  /** Whether a personal workspace should be created for the tenant */
-  createPersonalWorkspace?: Maybe<Scalars['Boolean']['output']>;
-  /**
-   * Whether a sandbox namespace should be created to allow the Tenant play
-   * with Kubernetes.
-   */
-  createSandbox?: Maybe<Scalars['Boolean']['output']>;
-  /**
-   * The email associated with the Tenant, which will be used to log-in
-   * into the system.
-   */
-  email: Scalars['String']['output'];
-  /** The first name of the Tenant. */
-  firstName: Scalars['String']['output'];
-  /** The last login timestamp. */
-  lastLogin?: Maybe<Scalars['String']['output']>;
-  /** The last name of the Tenant. */
-  lastName: Scalars['String']['output'];
-  /** The amount of resources associated with the Tenant's personal workspace. If defined, the personal workspace is enabled. */
-  personalWorkspace?: Maybe<PersonalWorkspace>;
-  /**
-   * The list of the SSH public keys associated with the Tenant. These will be
-   * used to enable to access the remote environments through the SSH protocol.
-   */
-  publicKeys?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
-  /** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
-  quota?: Maybe<Quota2>;
-  /**
-   * The list of the Workspaces the Tenant is subscribed to, along with his/her
-   * role in each of them.
-   */
-  workspaces?: Maybe<Array<Maybe<WorkspacesListItem>>>;
-};
-
-/** TenantSpec is the specification of the desired state of the Tenant. */
-export type Spec7Input = {
-  /** Whether a personal workspace should be created for the tenant */
-  createPersonalWorkspace?: InputMaybe<Scalars['Boolean']['input']>;
-  /**
-   * Whether a sandbox namespace should be created to allow the Tenant play
-   * with Kubernetes.
-   */
-  createSandbox?: InputMaybe<Scalars['Boolean']['input']>;
-  /**
-   * The email associated with the Tenant, which will be used to log-in
-   * into the system.
-   */
-  email: Scalars['String']['input'];
-  /** The first name of the Tenant. */
-  firstName: Scalars['String']['input'];
-  /** The last login timestamp. */
-  lastLogin?: InputMaybe<Scalars['String']['input']>;
-  /** The last name of the Tenant. */
-  lastName: Scalars['String']['input'];
-  /** The amount of resources associated with the Tenant's personal workspace. If defined, the personal workspace is enabled. */
-  personalWorkspace?: InputMaybe<PersonalWorkspaceInput>;
-  /**
-   * The list of the SSH public keys associated with the Tenant. These will be
-   * used to enable to access the remote environments through the SSH protocol.
-   */
-  publicKeys?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
-  /** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
-  quota?: InputMaybe<Quota2Input>;
-  /**
-   * The list of the Workspaces the Tenant is subscribed to, along with his/her
-   * role in each of them.
-   */
-  workspaces?: InputMaybe<Array<InputMaybe<WorkspacesListItemInput>>>;
-};
-
-/** ImageListSpec is the specification of the desired state of the ImageList. */
-export type SpecInput = {
-  /** The list of VM images currently available in CrownLabs. */
-  images: Array<InputMaybe<ImagesListItemInput>>;
-  /** The base name of the project in which the images are stored. */
-  projectBaseName?: InputMaybe<Scalars['String']['input']>;
-  /** The host name that can be used to access the registry. */
-  registryName: Scalars['String']['input'];
-};
-
-/** WorkspaceStatus reflects the most recently observed status of the Workspace. */
-export type Status2 = {
-  __typename?: 'Status2';
-  /**
-   * The namespace containing all CrownLabs related objects of the Workspace.
-   * This is the namespace that groups multiple related templates, together
-   * with all the accessory resources (e.g. RBACs) created by the tenant
-   * operator.
-   */
-  namespace?: Maybe<Namespace>;
-  /**
-   * Whether all subscriptions and resource creations succeeded or an error
-   * occurred. In case of errors, the other status fields provide additional
-   * information about which problem occurred.
-   */
-  ready?: Maybe<Scalars['Boolean']['output']>;
-  /**
-   * The list of the subscriptions to external services (e.g. Keycloak,
-   * ...), indicating for each one whether it succeeded or an error
-   * occurred.
-   */
-  subscription?: Maybe<Scalars['JSON']['output']>;
-};
-
-/** WorkspaceStatus reflects the most recently observed status of the Workspace. */
-export type Status2Input = {
-  /**
-   * The namespace containing all CrownLabs related objects of the Workspace.
-   * This is the namespace that groups multiple related templates, together
-   * with all the accessory resources (e.g. RBACs) created by the tenant
-   * operator.
-   */
-  namespace?: InputMaybe<NamespaceInput>;
-  /**
-   * Whether all subscriptions and resource creations succeeded or an error
-   * occurred. In case of errors, the other status fields provide additional
-   * information about which problem occurred.
-   */
-  ready?: InputMaybe<Scalars['Boolean']['input']>;
-  /**
-   * The list of the subscriptions to external services (e.g. Keycloak,
-   * ...), indicating for each one whether it succeeded or an error
-   * occurred.
-   */
-  subscription?: InputMaybe<Scalars['JSON']['input']>;
-};
-
-/** InstanceStatus reflects the most recently observed status of the Instance. */
-export type Status3 = {
-  __typename?: 'Status3';
-  /** Timestamps of the Instance automation phases (check, termination and submission). */
-  automation?: Maybe<Automation>;
-  /** Environments contains the status of the instance's environments. */
-  environments?: Maybe<Array<Maybe<EnvironmentsListItem>>>;
-  /**
-   * The amount of time the Instance required to become ready for the first time
-   * upon creation.
-   */
-  initialReadyTime?: Maybe<Scalars['String']['output']>;
-  /**
-   * The internal IP address associated with the remote environment, which can
-   * be used to access it through the SSH protocol (leveraging the SSH bastion
-   * in case it is not contacted from another CrownLabs Instance).
-   */
-  ip?: Maybe<Scalars['String']['output']>;
-  /** URL where the MyDrive is deployed */
-  myDriveUrl?: Maybe<Scalars['String']['output']>;
-  /** The node on which the Instance is running. */
-  nodeName?: Maybe<Scalars['String']['output']>;
-  /** The actual nodeSelector assigned to the Instance. */
-  nodeSelector?: Maybe<Scalars['JSON']['output']>;
-  /** The current phase of the Instance based on all environments. */
-  phase?: Maybe<Phase2>;
-  /** The status of the Instance service exposure, if any. */
-  publicExposure?: Maybe<PublicExposure2>;
-  /**
-   * The URL that consitutes the root for the urls of each environment within the instance.
-   * It is possible to access the remote desktop of the instance
-   * (in case of graphical environments).
-   */
-  url?: Maybe<Scalars['String']['output']>;
-};
-
-/** InstanceStatus reflects the most recently observed status of the Instance. */
-export type Status3Input = {
-  /** Timestamps of the Instance automation phases (check, termination and submission). */
-  automation?: InputMaybe<AutomationInput>;
-  /** Environments contains the status of the instance's environments. */
-  environments?: InputMaybe<Array<InputMaybe<EnvironmentsListItemInput>>>;
-  /**
-   * The amount of time the Instance required to become ready for the first time
-   * upon creation.
-   */
-  initialReadyTime?: InputMaybe<Scalars['String']['input']>;
-  /**
-   * The internal IP address associated with the remote environment, which can
-   * be used to access it through the SSH protocol (leveraging the SSH bastion
-   * in case it is not contacted from another CrownLabs Instance).
-   */
-  ip?: InputMaybe<Scalars['String']['input']>;
-  /** URL where the MyDrive is deployed */
-  myDriveUrl?: InputMaybe<Scalars['String']['input']>;
-  /** The node on which the Instance is running. */
-  nodeName?: InputMaybe<Scalars['String']['input']>;
-  /** The actual nodeSelector assigned to the Instance. */
-  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
-  /** The current phase of the Instance based on all environments. */
-  phase?: InputMaybe<Phase2>;
-  /** The status of the Instance service exposure, if any. */
-  publicExposure?: InputMaybe<PublicExposure2Input>;
-  /**
-   * The URL that consitutes the root for the urls of each environment within the instance.
-   * It is possible to access the remote desktop of the instance
-   * (in case of graphical environments).
-   */
-  url?: InputMaybe<Scalars['String']['input']>;
-};
-
-/** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
-export type Status4 = {
-  __typename?: 'Status4';
-  /** Artifact contains references to the generated resources. */
-  artifact?: Maybe<Artifact>;
-  /** Conditions hold the latest available observations of the snapshot state. */
-  conditions?: Maybe<Array<Maybe<ConditionsListItem>>>;
-  /** Phase is the current phase of the snapshot. */
-  phase: Phase4;
-};
-
-/** InstanceSnapshotStatus defines the observed state of InstanceSnapshot. */
-export type Status4Input = {
-  /** Artifact contains references to the generated resources. */
-  artifact?: InputMaybe<ArtifactInput>;
-  /** Conditions hold the latest available observations of the snapshot state. */
-  conditions?: InputMaybe<Array<InputMaybe<ConditionsListItemInput>>>;
-  /** Phase is the current phase of the snapshot. */
-  phase: Phase4;
-};
-
-export enum Status5 {
-  False = 'False',
-  True = 'True',
-  Unknown = 'Unknown'
-}
-
 /** SharedVolumeStatus reflects the most recently observed status of the Shared Volume. */
-export type Status6 = {
-  __typename?: 'Status6';
+export type SharedVolumeStatus = {
+  __typename?: 'SharedVolumeStatus';
   /** The NFS path. */
   exportPath?: Maybe<Scalars['String']['output']>;
   /** The current phase of the lifecycle of the Shared Volume. */
-  phase?: Maybe<Phase5>;
+  phase?: Maybe<SharedVolumeStatusPhase>;
   /** The NFS server address. */
   serverAddress?: Maybe<Scalars['String']['output']>;
 };
 
 /** SharedVolumeStatus reflects the most recently observed status of the Shared Volume. */
-export type Status6Input = {
+export type SharedVolumeStatusInput = {
   /** The NFS path. */
   exportPath?: InputMaybe<Scalars['String']['input']>;
   /** The current phase of the lifecycle of the Shared Volume. */
-  phase?: InputMaybe<Phase5>;
+  phase?: InputMaybe<SharedVolumeStatusPhase>;
   /** The NFS server address. */
   serverAddress?: InputMaybe<Scalars['String']['input']>;
 };
 
-/** TenantStatus reflects the most recently observed status of the Tenant. */
-export type Status8 = {
-  __typename?: 'Status8';
-  /**
-   * The list of Workspaces that are throwing errors during subscription.
-   * This mainly happens if .spec.Workspaces contains references to Workspaces
-   * which do not exist.
-   */
-  failingWorkspaces?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
-  /** The status of Keycloak authentication flow */
-  keycloak: Keycloak;
-  /**
-   * The namespace containing all CrownLabs related objects of the Tenant.
-   * This is the namespace that groups his/her own Instances, together with
-   * all the accessory resources (e.g. RBACs, resource quota, network policies,
-   * ...) created by the tenant-operator.
-   */
-  personalNamespace: PersonalNamespace;
-  /** Whether a personal workspace has been created for the tenant. */
-  personalWorkspaceCreated: Scalars['Boolean']['output'];
-  /** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
-  quota?: Maybe<Quota3>;
-  /**
-   * Whether all subscriptions and resource creations succeeded or an error
-   * occurred. In case of errors, the other status fields provide additional
-   * information about which problem occurred.
-   * Will be set to true even when personal workspace is intentionally deleted.
-   */
-  ready: Scalars['Boolean']['output'];
-  /**
-   * The namespace that can be freely used by the Tenant to play with Kubernetes.
-   * This namespace is created only if the .spec.CreateSandbox flag is true.
-   */
-  sandboxNamespace: SandboxNamespace;
-  /**
-   * The list of the subscriptions to external services (e.g. Keycloak,
-   * ...), indicating for each one whether it succeeded or an error
-   * occurred.
-   */
-  subscriptions?: Maybe<Scalars['JSON']['output']>;
-};
-
-/** TenantStatus reflects the most recently observed status of the Tenant. */
-export type Status8Input = {
-  /**
-   * The list of Workspaces that are throwing errors during subscription.
-   * This mainly happens if .spec.Workspaces contains references to Workspaces
-   * which do not exist.
-   */
-  failingWorkspaces?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
-  /** The status of Keycloak authentication flow */
-  keycloak: KeycloakInput;
-  /**
-   * The namespace containing all CrownLabs related objects of the Tenant.
-   * This is the namespace that groups his/her own Instances, together with
-   * all the accessory resources (e.g. RBACs, resource quota, network policies,
-   * ...) created by the tenant-operator.
-   */
-  personalNamespace: PersonalNamespaceInput;
-  /** Whether a personal workspace has been created for the tenant. */
-  personalWorkspaceCreated: Scalars['Boolean']['input'];
-  /** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
-  quota?: InputMaybe<Quota3Input>;
-  /**
-   * Whether all subscriptions and resource creations succeeded or an error
-   * occurred. In case of errors, the other status fields provide additional
-   * information about which problem occurred.
-   * Will be set to true even when personal workspace is intentionally deleted.
-   */
-  ready: Scalars['Boolean']['input'];
-  /**
-   * The namespace that can be freely used by the Tenant to play with Kubernetes.
-   * This namespace is created only if the .spec.CreateSandbox flag is true.
-   */
-  sandboxNamespace: SandboxNamespaceInput;
-  /**
-   * The list of the subscriptions to external services (e.g. Keycloak,
-   * ...), indicating for each one whether it succeeded or an error
-   * occurred.
-   */
-  subscriptions?: InputMaybe<Scalars['JSON']['input']>;
-};
+export enum SharedVolumeStatusPhase {
+  Deleting = 'Deleting',
+  Error = 'Error',
+  Pending = 'Pending',
+  Provisioning = 'Provisioning',
+  Ready = 'Ready',
+  ResourceQuotaExceeded = 'ResourceQuotaExceeded',
+  Empty = '_EMPTY_'
+}
 
 export type Subscription = {
   __typename?: 'Subscription';
@@ -3688,6 +4041,9 @@ export type Subscription = {
   itPolitoCrownlabsV1alpha2InstanceLabelsUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceUpdate>;
   itPolitoCrownlabsV1alpha2InstanceSnapshotUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate>;
   itPolitoCrownlabsV1alpha2InstanceUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceUpdate>;
+  itPolitoCrownlabsV1alpha2SharedVolumeLabelsUpdate?: Maybe<ItPolitoCrownlabsV1alpha2SharedVolumeUpdate>;
+  itPolitoCrownlabsV1alpha2SharedVolumeUpdate?: Maybe<ItPolitoCrownlabsV1alpha2SharedVolumeUpdate>;
+  itPolitoCrownlabsV1alpha2TemplateLabelsUpdate?: Maybe<ItPolitoCrownlabsV1alpha2TemplateUpdate>;
   itPolitoCrownlabsV1alpha2TemplateUpdate?: Maybe<ItPolitoCrownlabsV1alpha2TemplateUpdate>;
   itPolitoCrownlabsV1alpha2TenantUpdate?: Maybe<ItPolitoCrownlabsV1alpha2TenantUpdate>;
 };
@@ -3719,6 +4075,22 @@ export type SubscriptionItPolitoCrownlabsV1alpha2InstanceSnapshotUpdateArgs = {
 export type SubscriptionItPolitoCrownlabsV1alpha2InstanceUpdateArgs = {
   name?: InputMaybe<Scalars['String']['input']>;
   namespace: Scalars['String']['input'];
+};
+
+
+export type SubscriptionItPolitoCrownlabsV1alpha2SharedVolumeLabelsUpdateArgs = {
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type SubscriptionItPolitoCrownlabsV1alpha2SharedVolumeUpdateArgs = {
+  name?: InputMaybe<Scalars['String']['input']>;
+  namespace: Scalars['String']['input'];
+};
+
+
+export type SubscriptionItPolitoCrownlabsV1alpha2TemplateLabelsUpdateArgs = {
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -3757,6 +4129,107 @@ export type TemplateCrownlabsPolitoItTemplateRefInput = {
   namespace?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** TemplateSpec is the specification of the desired state of the Template. */
+export type TemplateSpec = {
+  __typename?: 'TemplateSpec';
+  /** Whether the Template has the authorization to be Public Exposed or not, using a LoadBalancer service. */
+  allowPublicExposure?: Maybe<Scalars['Boolean']['output']>;
+  /** Automatic actions to enforce termination policies. */
+  cleanup: Cleanup;
+  /**
+   * The maximum lifetime of an Instance referencing the current Template.
+   * Once this period is expired, the Instance may be automatically deleted
+   * or stopped to save resources. If set to "never", the instance will not be
+   * automatically terminated.
+   */
+  deleteAfter?: Maybe<Scalars['String']['output']>;
+  /** A textual description of the Template. */
+  description: Scalars['String']['output'];
+  /**
+   * The maximum period of time a persistent instance can remain powered off
+   * after being stopped for inactivity, before being completely deleted.
+   */
+  destroyAfterInactivity?: Maybe<Scalars['String']['output']>;
+  /**
+   * The list of environments (i.e. VMs or containers) that compose the Template.
+   * Each environment must have a unique name within the Template.
+   */
+  environmentList: Array<Maybe<EnvironmentListListItem>>;
+  /**
+   * The maximum period of inactivity after which an Instance referencing
+   * the current Template will be automatically stopped or deleted to
+   * save resources.
+   */
+  inactivityTimeout?: Maybe<Scalars['String']['output']>;
+  /**
+   * How batch jobs are started from the Instances of this Template.
+   * If omitted, no job can be started from this Template.
+   */
+  job?: Maybe<Job>;
+  /**
+   * Labels that are used for the selection of the node.
+   * They are given by means of a pointer to check the presence of the field.
+   * In case it is present, the labels that are chosen are the ones present on the instance
+   */
+  nodeSelector?: Maybe<Scalars['JSON']['output']>;
+  /** The human-readable name of the Template. */
+  prettyName: Scalars['String']['output'];
+  /** The scope associated with the environments belonging to the template (Standard, Exam, Exercise) */
+  scope?: Maybe<Scope>;
+  /** The reference to the Workspace this Template belongs to. */
+  workspaceCrownlabsPolitoItWorkspaceRef?: Maybe<WorkspaceCrownlabsPolitoItWorkspaceRef>;
+};
+
+/** TemplateSpec is the specification of the desired state of the Template. */
+export type TemplateSpecInput = {
+  /** Whether the Template has the authorization to be Public Exposed or not, using a LoadBalancer service. */
+  allowPublicExposure?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Automatic actions to enforce termination policies. */
+  cleanup: CleanupInput;
+  /**
+   * The maximum lifetime of an Instance referencing the current Template.
+   * Once this period is expired, the Instance may be automatically deleted
+   * or stopped to save resources. If set to "never", the instance will not be
+   * automatically terminated.
+   */
+  deleteAfter?: InputMaybe<Scalars['String']['input']>;
+  /** A textual description of the Template. */
+  description: Scalars['String']['input'];
+  /**
+   * The maximum period of time a persistent instance can remain powered off
+   * after being stopped for inactivity, before being completely deleted.
+   */
+  destroyAfterInactivity?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * The list of environments (i.e. VMs or containers) that compose the Template.
+   * Each environment must have a unique name within the Template.
+   */
+  environmentList: Array<InputMaybe<EnvironmentListListItemInput>>;
+  /**
+   * The maximum period of inactivity after which an Instance referencing
+   * the current Template will be automatically stopped or deleted to
+   * save resources.
+   */
+  inactivityTimeout?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * How batch jobs are started from the Instances of this Template.
+   * If omitted, no job can be started from this Template.
+   */
+  job?: InputMaybe<JobInput>;
+  /**
+   * Labels that are used for the selection of the node.
+   * They are given by means of a pointer to check the presence of the field.
+   * In case it is present, the labels that are chosen are the ones present on the instance
+   */
+  nodeSelector?: InputMaybe<Scalars['JSON']['input']>;
+  /** The human-readable name of the Template. */
+  prettyName: Scalars['String']['input'];
+  /** The scope associated with the environments belonging to the template (Standard, Exam, Exercise) */
+  scope?: InputMaybe<Scope>;
+  /** The reference to the Workspace this Template belongs to. */
+  workspaceCrownlabsPolitoItWorkspaceRef?: InputMaybe<WorkspaceCrownlabsPolitoItWorkspaceRefInput>;
+};
+
 export type TemplateWrapper = {
   __typename?: 'TemplateWrapper';
   itPolitoCrownlabsV1alpha2Template?: Maybe<ItPolitoCrownlabsV1alpha2Template>;
@@ -3784,6 +4257,204 @@ export type TenantCrownlabsPolitoItTenantRefInput = {
    * empty in case of cluster-wide resources.
    */
   namespace?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** TenantSpec is the specification of the desired state of the Tenant. */
+export type TenantSpec = {
+  __typename?: 'TenantSpec';
+  /** Whether a personal workspace should be created for the tenant */
+  createPersonalWorkspace?: Maybe<Scalars['Boolean']['output']>;
+  /**
+   * Whether a sandbox namespace should be created to allow the Tenant play
+   * with Kubernetes.
+   */
+  createSandbox?: Maybe<Scalars['Boolean']['output']>;
+  /**
+   * The email associated with the Tenant, which will be used to log-in
+   * into the system.
+   */
+  email: Scalars['String']['output'];
+  /** The first name of the Tenant. */
+  firstName: Scalars['String']['output'];
+  /** The last login timestamp. */
+  lastLogin?: Maybe<Scalars['String']['output']>;
+  /** The last name of the Tenant. */
+  lastName: Scalars['String']['output'];
+  /** The amount of resources associated with the Tenant's personal workspace. If defined, the personal workspace is enabled. */
+  personalWorkspace?: Maybe<PersonalWorkspace>;
+  /**
+   * The list of the SSH public keys associated with the Tenant. These will be
+   * used to enable to access the remote environments through the SSH protocol.
+   */
+  publicKeys?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  /** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
+  quota?: Maybe<TenantSpecQuota>;
+  /**
+   * The list of the Workspaces the Tenant is subscribed to, along with his/her
+   * role in each of them.
+   */
+  workspaces?: Maybe<Array<Maybe<WorkspacesListItem>>>;
+};
+
+/** TenantSpec is the specification of the desired state of the Tenant. */
+export type TenantSpecInput = {
+  /** Whether a personal workspace should be created for the tenant */
+  createPersonalWorkspace?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * Whether a sandbox namespace should be created to allow the Tenant play
+   * with Kubernetes.
+   */
+  createSandbox?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * The email associated with the Tenant, which will be used to log-in
+   * into the system.
+   */
+  email: Scalars['String']['input'];
+  /** The first name of the Tenant. */
+  firstName: Scalars['String']['input'];
+  /** The last login timestamp. */
+  lastLogin?: InputMaybe<Scalars['String']['input']>;
+  /** The last name of the Tenant. */
+  lastName: Scalars['String']['input'];
+  /** The amount of resources associated with the Tenant's personal workspace. If defined, the personal workspace is enabled. */
+  personalWorkspace?: InputMaybe<PersonalWorkspaceInput>;
+  /**
+   * The list of the SSH public keys associated with the Tenant. These will be
+   * used to enable to access the remote environments through the SSH protocol.
+   */
+  publicKeys?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  /** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
+  quota?: InputMaybe<TenantSpecQuotaInput>;
+  /**
+   * The list of the Workspaces the Tenant is subscribed to, along with his/her
+   * role in each of them.
+   */
+  workspaces?: InputMaybe<Array<InputMaybe<WorkspacesListItemInput>>>;
+};
+
+/** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
+export type TenantSpecQuota = {
+  __typename?: 'TenantSpecQuota';
+  /** The maximum amount of CPU which can be used by this Tenant. */
+  cpu: Scalars['JSON']['output'];
+  /** The maximum number of concurrent instances which can be created by this Tenant. */
+  instances: Scalars['Int']['output'];
+  /** The maximum amount of RAM memory which can be used by this Tenant. */
+  memory: Scalars['JSON']['output'];
+};
+
+/** The amount of resources associated with this Tenant, if defined it overrides the one computed from the workspaces the tenant is enrolled in. */
+export type TenantSpecQuotaInput = {
+  /** The maximum amount of CPU which can be used by this Tenant. */
+  cpu: Scalars['JSON']['input'];
+  /** The maximum number of concurrent instances which can be created by this Tenant. */
+  instances: Scalars['Int']['input'];
+  /** The maximum amount of RAM memory which can be used by this Tenant. */
+  memory: Scalars['JSON']['input'];
+};
+
+/** TenantStatus reflects the most recently observed status of the Tenant. */
+export type TenantStatus = {
+  __typename?: 'TenantStatus';
+  /**
+   * The list of Workspaces that are throwing errors during subscription.
+   * This mainly happens if .spec.Workspaces contains references to Workspaces
+   * which do not exist.
+   */
+  failingWorkspaces?: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  /** The status of Keycloak authentication flow */
+  keycloak: Keycloak;
+  /**
+   * The namespace containing all CrownLabs related objects of the Tenant.
+   * This is the namespace that groups his/her own Instances, together with
+   * all the accessory resources (e.g. RBACs, resource quota, network policies,
+   * ...) created by the tenant-operator.
+   */
+  personalNamespace: PersonalNamespace;
+  /** Whether a personal workspace has been created for the tenant. */
+  personalWorkspaceCreated: Scalars['Boolean']['output'];
+  /** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
+  quota?: Maybe<TenantStatusQuota>;
+  /**
+   * Whether all subscriptions and resource creations succeeded or an error
+   * occurred. In case of errors, the other status fields provide additional
+   * information about which problem occurred.
+   * Will be set to true even when personal workspace is intentionally deleted.
+   */
+  ready: Scalars['Boolean']['output'];
+  /**
+   * The namespace that can be freely used by the Tenant to play with Kubernetes.
+   * This namespace is created only if the .spec.CreateSandbox flag is true.
+   */
+  sandboxNamespace: SandboxNamespace;
+  /**
+   * The list of the subscriptions to external services (e.g. Keycloak,
+   * ...), indicating for each one whether it succeeded or an error
+   * occurred.
+   */
+  subscriptions?: Maybe<Scalars['JSON']['output']>;
+};
+
+/** TenantStatus reflects the most recently observed status of the Tenant. */
+export type TenantStatusInput = {
+  /**
+   * The list of Workspaces that are throwing errors during subscription.
+   * This mainly happens if .spec.Workspaces contains references to Workspaces
+   * which do not exist.
+   */
+  failingWorkspaces?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  /** The status of Keycloak authentication flow */
+  keycloak: KeycloakInput;
+  /**
+   * The namespace containing all CrownLabs related objects of the Tenant.
+   * This is the namespace that groups his/her own Instances, together with
+   * all the accessory resources (e.g. RBACs, resource quota, network policies,
+   * ...) created by the tenant-operator.
+   */
+  personalNamespace: PersonalNamespaceInput;
+  /** Whether a personal workspace has been created for the tenant. */
+  personalWorkspaceCreated: Scalars['Boolean']['input'];
+  /** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
+  quota?: InputMaybe<TenantStatusQuotaInput>;
+  /**
+   * Whether all subscriptions and resource creations succeeded or an error
+   * occurred. In case of errors, the other status fields provide additional
+   * information about which problem occurred.
+   * Will be set to true even when personal workspace is intentionally deleted.
+   */
+  ready: Scalars['Boolean']['input'];
+  /**
+   * The namespace that can be freely used by the Tenant to play with Kubernetes.
+   * This namespace is created only if the .spec.CreateSandbox flag is true.
+   */
+  sandboxNamespace: SandboxNamespaceInput;
+  /**
+   * The list of the subscriptions to external services (e.g. Keycloak,
+   * ...), indicating for each one whether it succeeded or an error
+   * occurred.
+   */
+  subscriptions?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+/** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
+export type TenantStatusQuota = {
+  __typename?: 'TenantStatusQuota';
+  /** The maximum amount of CPU which can be used by this Tenant. */
+  cpu: Scalars['JSON']['output'];
+  /** The maximum number of concurrent instances which can be created by this Tenant. */
+  instances: Scalars['Int']['output'];
+  /** The maximum amount of RAM memory which can be used by this Tenant. */
+  memory: Scalars['JSON']['output'];
+};
+
+/** The amount of resources associated with this Tenant, either inherited from the Workspaces in which he/she is enrolled, or manually overridden. */
+export type TenantStatusQuotaInput = {
+  /** The maximum amount of CPU which can be used by this Tenant. */
+  cpu: Scalars['JSON']['input'];
+  /** The maximum number of concurrent instances which can be created by this Tenant. */
+  instances: Scalars['Int']['input'];
+  /** The maximum amount of RAM memory which can be used by this Tenant. */
+  memory: Scalars['JSON']['input'];
 };
 
 export type TenantV1alpha2Wrapper = {
@@ -3843,6 +4514,69 @@ export type VersionDetailsListItemInput = {
   volumeSize?: InputMaybe<Scalars['String']['input']>;
 };
 
+/**
+ * JobWindow defines a period of the week during which some limits of the job
+ * queue of a Workspace differ from the defaults. On each of its days, a window
+ * covers [start, end): start is included and end is excluded.
+ */
+export type WindowsListItem = {
+  __typename?: 'WindowsListItem';
+  /** The days of the week on which the window applies (Mon, Tue, Wed, Thu, Fri, Sat, Sun). */
+  days: Array<Maybe<DaysListItem>>;
+  /**
+   * The time of the day at which the window ends (excluded), as "HH:MM"
+   * (24-hour clock, from "00:01" to "24:00"), in the time zone set in
+   * spec.jobPolicy.timeZone. Quote the value in YAML. It must be later than
+   * start on the same day: a window cannot cross midnight, so a night needs
+   * two windows (e.g., "20:00"-"24:00" and "00:00"-"06:00").
+   */
+  end: Scalars['String']['output'];
+  /**
+   * The limits in force during the window. Each field set here (maxAtOnce,
+   * guaranteed, maxRunTime, perUser) replaces the corresponding default of
+   * spec.queueLimits as a whole, without merging the content; the fields
+   * omitted here keep the default value.
+   */
+  overrides: Overrides;
+  /**
+   * The time of the day at which the window starts (included), as "HH:MM"
+   * (24-hour clock, from "00:00" to "23:59"), in the time zone set in
+   * spec.jobPolicy.timeZone. Quote the value in YAML.
+   */
+  start: Scalars['String']['output'];
+};
+
+/**
+ * JobWindow defines a period of the week during which some limits of the job
+ * queue of a Workspace differ from the defaults. On each of its days, a window
+ * covers [start, end): start is included and end is excluded.
+ */
+export type WindowsListItemInput = {
+  /** The days of the week on which the window applies (Mon, Tue, Wed, Thu, Fri, Sat, Sun). */
+  days: Array<InputMaybe<DaysListItem>>;
+  /**
+   * The time of the day at which the window ends (excluded), as "HH:MM"
+   * (24-hour clock, from "00:01" to "24:00"), in the time zone set in
+   * spec.jobPolicy.timeZone. Quote the value in YAML. It must be later than
+   * start on the same day: a window cannot cross midnight, so a night needs
+   * two windows (e.g., "20:00"-"24:00" and "00:00"-"06:00").
+   */
+  end: Scalars['String']['input'];
+  /**
+   * The limits in force during the window. Each field set here (maxAtOnce,
+   * guaranteed, maxRunTime, perUser) replaces the corresponding default of
+   * spec.queueLimits as a whole, without merging the content; the fields
+   * omitted here keep the default value.
+   */
+  overrides: OverridesInput;
+  /**
+   * The time of the day at which the window starts (included), as "HH:MM"
+   * (24-hour clock, from "00:00" to "23:59"), in the time zone set in
+   * spec.jobPolicy.timeZone. Quote the value in YAML.
+   */
+  start: Scalars['String']['input'];
+};
+
 /** The reference to the Workspace this Template belongs to. */
 export type WorkspaceCrownlabsPolitoItWorkspaceRef = {
   __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef';
@@ -3866,6 +4600,135 @@ export type WorkspaceCrownlabsPolitoItWorkspaceRefInput = {
   namespace?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** WorkspaceSpec is the specification of the desired state of the Workspace. */
+export type WorkspaceSpec = {
+  __typename?: 'WorkspaceSpec';
+  /** AutoEnroll capability definition. If omitted, no autoenroll features will be added. */
+  autoEnroll?: Maybe<AutoEnroll>;
+  /** The settings applied to every job run by the members of this Workspace. */
+  jobPolicy?: Maybe<JobPolicy>;
+  /** The human-readable name of the Workspace. */
+  prettyName: Scalars['String']['output'];
+  /**
+   * The default limits of the job queue of this Workspace.
+   * If omitted, the Workspace has no job queue.
+   */
+  queueLimits?: Maybe<QueueLimits>;
+  /** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
+  quota: WorkspaceSpecQuota;
+  /**
+   * The periods of the week during which some limits of the job queue
+   * differ from the defaults in queueLimits (e.g., more GPUs at night).
+   * Windows can be set only together with queueLimits.
+   */
+  windows?: Maybe<Array<Maybe<WindowsListItem>>>;
+};
+
+/** WorkspaceSpec is the specification of the desired state of the Workspace. */
+export type WorkspaceSpecInput = {
+  /** AutoEnroll capability definition. If omitted, no autoenroll features will be added. */
+  autoEnroll?: InputMaybe<AutoEnroll>;
+  /** The settings applied to every job run by the members of this Workspace. */
+  jobPolicy?: InputMaybe<JobPolicyInput>;
+  /** The human-readable name of the Workspace. */
+  prettyName: Scalars['String']['input'];
+  /**
+   * The default limits of the job queue of this Workspace.
+   * If omitted, the Workspace has no job queue.
+   */
+  queueLimits?: InputMaybe<QueueLimitsInput>;
+  /** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
+  quota: WorkspaceSpecQuotaInput;
+  /**
+   * The periods of the week during which some limits of the job queue
+   * differ from the defaults in queueLimits (e.g., more GPUs at night).
+   * Windows can be set only together with queueLimits.
+   */
+  windows?: InputMaybe<Array<InputMaybe<WindowsListItemInput>>>;
+};
+
+/** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
+export type WorkspaceSpecQuota = {
+  __typename?: 'WorkspaceSpecQuota';
+  /** The maximum amount of CPU required by this resource set. */
+  cpu: Scalars['BigInt']['output'];
+  /** The maximum amount of disk occupancy required by this resource set. */
+  disk?: Maybe<Scalars['JSON']['output']>;
+  /** The maximum number of concurrent instances required by this Workspace. */
+  instances: Scalars['BigInt']['output'];
+  /** The maximum amount of RAM memory required by this resource set. */
+  memory: Scalars['JSON']['output'];
+  /**
+   * Generic map to handle any extended hardware resources (e.g., nvidia.com/gpu, amd.com/gpu)
+   * without hardcoding specific vendor keys.
+   */
+  otherResources?: Maybe<Scalars['JSON']['output']>;
+};
+
+/** The amount of resources associated with this workspace, and inherited by enrolled tenants. */
+export type WorkspaceSpecQuotaInput = {
+  /** The maximum amount of CPU required by this resource set. */
+  cpu: Scalars['BigInt']['input'];
+  /** The maximum amount of disk occupancy required by this resource set. */
+  disk?: InputMaybe<Scalars['JSON']['input']>;
+  /** The maximum number of concurrent instances required by this Workspace. */
+  instances: Scalars['BigInt']['input'];
+  /** The maximum amount of RAM memory required by this resource set. */
+  memory: Scalars['JSON']['input'];
+  /**
+   * Generic map to handle any extended hardware resources (e.g., nvidia.com/gpu, amd.com/gpu)
+   * without hardcoding specific vendor keys.
+   */
+  otherResources?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+/** WorkspaceStatus reflects the most recently observed status of the Workspace. */
+export type WorkspaceStatus = {
+  __typename?: 'WorkspaceStatus';
+  /**
+   * The namespace containing all CrownLabs related objects of the Workspace.
+   * This is the namespace that groups multiple related templates, together
+   * with all the accessory resources (e.g. RBACs) created by the tenant
+   * operator.
+   */
+  namespace?: Maybe<Namespace>;
+  /**
+   * Whether all subscriptions and resource creations succeeded or an error
+   * occurred. In case of errors, the other status fields provide additional
+   * information about which problem occurred.
+   */
+  ready?: Maybe<Scalars['Boolean']['output']>;
+  /**
+   * The list of the subscriptions to external services (e.g. Keycloak,
+   * ...), indicating for each one whether it succeeded or an error
+   * occurred.
+   */
+  subscription?: Maybe<Scalars['JSON']['output']>;
+};
+
+/** WorkspaceStatus reflects the most recently observed status of the Workspace. */
+export type WorkspaceStatusInput = {
+  /**
+   * The namespace containing all CrownLabs related objects of the Workspace.
+   * This is the namespace that groups multiple related templates, together
+   * with all the accessory resources (e.g. RBACs) created by the tenant
+   * operator.
+   */
+  namespace?: InputMaybe<NamespaceInput>;
+  /**
+   * Whether all subscriptions and resource creations succeeded or an error
+   * occurred. In case of errors, the other status fields provide additional
+   * information about which problem occurred.
+   */
+  ready?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * The list of the subscriptions to external services (e.g. Keycloak,
+   * ...), indicating for each one whether it succeeded or an error
+   * occurred.
+   */
+  subscription?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type WorkspaceWrapperTenantV1alpha2 = {
   __typename?: 'WorkspaceWrapperTenantV1alpha2';
   itPolitoCrownlabsV1alpha1Workspace?: Maybe<ItPolitoCrownlabsV1alpha1Workspace>;
@@ -3877,6 +4740,12 @@ export type WorkspaceWrapperTenantV1alpha2 = {
  */
 export type WorkspacesListItem = {
   __typename?: 'WorkspacesListItem';
+  /**
+   * The name of the Kueue WorkloadPriorityClass assigned to the jobs of the
+   * Tenant in this Workspace. If empty, the priorityClass set in the
+   * jobPolicy of the Workspace applies.
+   */
+  jobPriorityClass?: Maybe<Scalars['String']['output']>;
   /** The Workspace the Tenant is subscribed to. */
   name: Scalars['String']['output'];
   /** The role of the Tenant in the context of the Workspace. */
@@ -3889,13 +4758,19 @@ export type WorkspacesListItem = {
  * the Tenant is subscribed to, including his/her role.
  */
 export type WorkspacesListItemInput = {
+  /**
+   * The name of the Kueue WorkloadPriorityClass assigned to the jobs of the
+   * Tenant in this Workspace. If empty, the priorityClass set in the
+   * jobPolicy of the Workspace applies.
+   */
+  jobPriorityClass?: InputMaybe<Scalars['String']['input']>;
   /** The Workspace the Tenant is subscribed to. */
   name: Scalars['String']['input'];
   /** The role of the Tenant in the context of the Workspace. */
   role: Role;
 };
 
-export type WorkspaceImageFieldsFragment = { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'Spec4', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'Status4', phase: Phase4, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: Status5, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null };
+export type WorkspaceImageFieldsFragment = { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null };
 
 export type ApplyInstanceMutationVariables = Exact<{
   instanceId: Scalars['String']['input'];
@@ -3905,7 +4780,7 @@ export type ApplyInstanceMutationVariables = Exact<{
 }>;
 
 
-export type ApplyInstanceMutation = { __typename?: 'Mutation', applyInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'PublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null } | null } | null };
+export type ApplyInstanceMutation = { __typename?: 'Mutation', applyInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null } | null } | null };
 
 export type ApplySharedVolumeMutationVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -3915,7 +4790,7 @@ export type ApplySharedVolumeMutationVariables = Exact<{
 }>;
 
 
-export type ApplySharedVolumeMutation = { __typename?: 'Mutation', applySharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', spec?: { __typename?: 'Spec5', prettyName: string, size: any } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, status?: { __typename?: 'Status6', phase?: Phase5 | null } | null } | null };
+export type ApplySharedVolumeMutation = { __typename?: 'Mutation', applySharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null } | null };
 
 export type ApplyTemplateMutationVariables = Exact<{
   templateId: Scalars['String']['input'];
@@ -3925,7 +4800,7 @@ export type ApplyTemplateMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTemplateMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', description: string, name: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, environmentType: EnvironmentType, rewriteURL?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', id?: string | null } | null } | null };
+export type ApplyTemplateMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', description: string, name: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, environmentType: EnvironmentType, rewriteURL?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', id?: string | null } | null } | null };
 
 export type ApplyTemplateJsonPatchMutationVariables = Exact<{
   templateId: Scalars['String']['input'];
@@ -3935,7 +4810,7 @@ export type ApplyTemplateJsonPatchMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTemplateJsonPatchMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, mountMyDriveVolume: boolean, environmentType: EnvironmentType, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null } | null };
+export type ApplyTemplateJsonPatchMutation = { __typename?: 'Mutation', applyTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, image: string, disableControls?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, mountMyDriveVolume: boolean, environmentType: EnvironmentType, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', namespace?: string | null, name: string } } | null> | null } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null } | null };
 
 export type ApplyTenantMutationVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -3944,7 +4819,7 @@ export type ApplyTenantMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTenantMutation = { __typename?: 'Mutation', applyTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'Spec7', firstName: string, lastName: string, email: string, lastLogin?: string | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null };
+export type ApplyTenantMutation = { __typename?: 'Mutation', applyTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string, email: string, lastLogin?: string | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null };
 
 export type ApplyTenantJsonPatchJsonMutationVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -3953,7 +4828,7 @@ export type ApplyTenantJsonPatchJsonMutationVariables = Exact<{
 }>;
 
 
-export type ApplyTenantJsonPatchJsonMutation = { __typename?: 'Mutation', applyTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'Spec7', firstName: string, lastName: string, email: string, lastLogin?: string | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null };
+export type ApplyTenantJsonPatchJsonMutation = { __typename?: 'Mutation', applyTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string, email: string, lastLogin?: string | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null };
 
 export type ApplyWorkspaceMutationVariables = Exact<{
   name: Scalars['String']['input'];
@@ -3962,7 +4837,7 @@ export type ApplyWorkspaceMutationVariables = Exact<{
 }>;
 
 
-export type ApplyWorkspaceMutation = { __typename?: 'Mutation', applyWorkspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'Spec2', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'Quota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null };
+export type ApplyWorkspaceMutation = { __typename?: 'Mutation', applyWorkspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null };
 
 export type CreateInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
@@ -3974,7 +4849,7 @@ export type CreateInstanceMutationVariables = Exact<{
 }>;
 
 
-export type CreateInstanceMutation = { __typename?: 'Mutation', createdInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'Status3', phase?: Phase2 | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: Phase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, nodeSelector?: any | null, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null };
+export type CreateInstanceMutation = { __typename?: 'Mutation', createdInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, nodeSelector?: any | null, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null };
 
 export type CreateSharedVolumeMutationVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -3984,7 +4859,7 @@ export type CreateSharedVolumeMutationVariables = Exact<{
 }>;
 
 
-export type CreateSharedVolumeMutation = { __typename?: 'Mutation', createdSharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'Spec5', prettyName: string, size: any } | null, status?: { __typename?: 'Status6', phase?: Phase5 | null } | null } | null };
+export type CreateSharedVolumeMutation = { __typename?: 'Mutation', createdSharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null } | null };
 
 export type CreateTemplateMutationVariables = Exact<{
   workspaceId: Scalars['String']['input'];
@@ -4001,7 +4876,7 @@ export type CreateTemplateMutationVariables = Exact<{
 }>;
 
 
-export type CreateTemplateMutation = { __typename?: 'Mutation', createdTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, otherResources?: any | null, reservedCPUPercentage: number } } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
+export type CreateTemplateMutation = { __typename?: 'Mutation', createdTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, otherResources?: any | null, reservedCPUPercentage: number } } | null> } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
 
 export type CreateWorkspaceMutationVariables = Exact<{
   name: Scalars['String']['input'];
@@ -4016,7 +4891,7 @@ export type CreateWorkspaceMutationVariables = Exact<{
 }>;
 
 
-export type CreateWorkspaceMutation = { __typename?: 'Mutation', createdWorkspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'Spec2', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'Quota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
+export type CreateWorkspaceMutation = { __typename?: 'Mutation', createdWorkspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
 
 export type CreateWorkspaceImageMutationVariables = Exact<{
   destinationNamespace: Scalars['String']['input'];
@@ -4030,7 +4905,7 @@ export type CreateWorkspaceImageMutationVariables = Exact<{
 }>;
 
 
-export type CreateWorkspaceImageMutation = { __typename?: 'Mutation', createdImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'Spec4', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'Status4', phase: Phase4, artifact?: { __typename?: 'Artifact', volumeSize: any } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: Status5, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null };
+export type CreateWorkspaceImageMutation = { __typename?: 'Mutation', createdImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null };
 
 export type DeleteInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
@@ -4096,21 +4971,21 @@ export type ImageListQueryVariables = Exact<{
 }>;
 
 
-export type ImageListQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha1ImageList', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'Spec', projectBaseName?: string | null, registryName: string, images: Array<{ __typename?: 'ImagesListItem', name: string, versions: Array<string | null>, versionDetails?: Array<{ __typename?: 'VersionDetailsListItem', version: string, volumeSize?: string | null } | null> | null } | null> } | null } | null };
+export type ImageListQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha1ImageList', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'ImageListSpec', projectBaseName?: string | null, registryName: string, images: Array<{ __typename?: 'ImagesListItem', name: string, versions: Array<string | null>, versionDetails?: Array<{ __typename?: 'VersionDetailsListItem', version: string, volumeSize?: string | null } | null> | null } | null> } | null } | null };
 
 export type OwnedInstancesQueryVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
 }>;
 
 
-export type OwnedInstancesQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'Status3', phase?: Phase2 | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'PublicExposure2', externalIP?: string | null, phase?: Phase3 | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: Phase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'PublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null> } | null };
+export type OwnedInstancesQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null> } | null };
 
 export type InstancesLabelSelectorQueryVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type InstancesLabelSelectorQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'Status3', phase?: Phase2 | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'PublicExposure2', externalIP?: string | null, phase?: Phase3 | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: Phase | null, ip?: string | null } | null> | null } | null, spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'PublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'Spec7', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null> } | null };
+export type InstancesLabelSelectorQuery = { __typename?: 'Query', instanceList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceList', instances: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, targetPort: number, protocol?: Protocol | null } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null> } | null };
 
 export type NodesLabelsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -4122,21 +4997,21 @@ export type WorkspaceSharedVolumesQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceSharedVolumesQuery = { __typename?: 'Query', sharedvolumeList?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeList', sharedvolumes: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', spec?: { __typename?: 'Spec5', prettyName: string, size: any } | null, status?: { __typename?: 'Status6', phase?: Phase5 | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
+export type WorkspaceSharedVolumesQuery = { __typename?: 'Query', sharedvolumeList?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeList', sharedvolumes: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
 
 export type WorkspaceTemplatesQueryVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
 }>;
 
 
-export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
+export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
 
 export type TenantQueryVariables = Exact<{
   tenantId: Scalars['String']['input'];
 }>;
 
 
-export type TenantQuery = { __typename?: 'Query', tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'Spec7', email: string, firstName: string, lastName: string, lastLogin?: string | null, publicKeys?: Array<string | null> | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string, workspaceWrapperTenantV1alpha2?: { __typename?: 'WorkspaceWrapperTenantV1alpha2', itPolitoCrownlabsV1alpha1Workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'Spec2', prettyName: string, quota: { __typename?: 'Quota', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } } | null, status?: { __typename?: 'Status2', namespace?: { __typename?: 'Namespace', name?: string | null } | null } | null } | null } | null } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'Status8', personalNamespace: { __typename?: 'PersonalNamespace', name?: string | null, created: boolean } } | null } | null };
+export type TenantQuery = { __typename?: 'Query', tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', email: string, firstName: string, lastName: string, lastLogin?: string | null, publicKeys?: Array<string | null> | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string, workspaceWrapperTenantV1alpha2?: { __typename?: 'WorkspaceWrapperTenantV1alpha2', itPolitoCrownlabsV1alpha1Workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'WorkspaceSpec', prettyName: string, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } } | null, status?: { __typename?: 'WorkspaceStatus', namespace?: { __typename?: 'Namespace', name?: string | null } | null } | null } | null } | null } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'TenantStatus', personalNamespace: { __typename?: 'PersonalNamespace', name?: string | null, created: boolean } } | null } | null };
 
 export type TenantsQueryVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
@@ -4144,35 +5019,35 @@ export type TenantsQueryVariables = Exact<{
 }>;
 
 
-export type TenantsQuery = { __typename?: 'Query', tenants?: { __typename?: 'ItPolitoCrownlabsV1alpha2TenantList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, spec?: { __typename?: 'Spec7', firstName: string, lastName: string, email: string, lastLogin?: string | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null> } | null };
+export type TenantsQuery = { __typename?: 'Query', tenants?: { __typename?: 'ItPolitoCrownlabsV1alpha2TenantList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string, email: string, lastLogin?: string | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string } | null> | null } | null } | null> } | null };
 
 export type WorkspaceQueryVariables = Exact<{
   name: Scalars['String']['input'];
 }>;
 
 
-export type WorkspaceQuery = { __typename?: 'Query', workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, labels?: any | null } | null, spec?: { __typename?: 'Spec2', prettyName: string, autoEnroll?: AutoEnroll | null } | null } | null };
+export type WorkspaceQuery = { __typename?: 'Query', workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, labels?: any | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null } | null } | null };
 
 export type WorkspaceImagesQueryVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
 }>;
 
 
-export type WorkspaceImagesQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotList', images: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'Spec4', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'Status4', phase: Phase4, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: Status5, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null> } | null };
+export type WorkspaceImagesQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotList', images: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null> } | null };
 
 export type WorkspaceQuotasQueryVariables = Exact<{
   names?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
 }>;
 
 
-export type WorkspaceQuotasQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'Spec2', prettyName: string, quota: { __typename?: 'Quota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
+export type WorkspaceQuotasQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
 
 export type WorkspacesQueryVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type WorkspacesQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, deletionTimestamp?: string | null } | null, spec?: { __typename?: 'Spec2', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'Quota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
+export type WorkspacesQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, deletionTimestamp?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
 
 export type UpdatedOwnedInstancesSubscriptionVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
@@ -4180,14 +5055,21 @@ export type UpdatedOwnedInstancesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedOwnedInstancesSubscription = { __typename?: 'Subscription', updateInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'Status3', phase?: Phase2 | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'PublicExposure2', externalIP?: string | null, phase?: Phase3 | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: Phase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'PublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null } | null };
+export type UpdatedOwnedInstancesSubscription = { __typename?: 'Subscription', updateInstance?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, labels?: any | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null } } | null> } | null } | null } | null } } | null } | null } | null };
 
 export type UpdatedInstancesLabelSelectorSubscriptionVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type UpdatedInstancesLabelSelectorSubscription = { __typename?: 'Subscription', updateInstanceLabelSelector?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'Status3', phase?: Phase2 | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'PublicExposure2', externalIP?: string | null, phase?: Phase3 | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: Phase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'Spec3', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'PublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'Spec7', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null } | null };
+export type UpdatedInstancesLabelSelectorSubscription = { __typename?: 'Subscription', updateInstanceLabelSelector?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceUpdate', updateType?: UpdateType | null, instance?: { __typename?: 'ItPolitoCrownlabsV1alpha2Instance', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, annotations?: any | null } | null, status?: { __typename?: 'InstanceStatus', phase?: InstanceStatusPhase | null, url?: string | null, nodeName?: string | null, nodeSelector?: any | null, publicExposure?: { __typename?: 'InstanceStatusPublicExposure', externalIP?: string | null, phase?: InstanceStatusPublicExposurePhase | null, ports?: Array<{ __typename?: 'Ports2ListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> | null } | null, environments?: Array<{ __typename?: 'EnvironmentsListItem', name: string, phase?: EnvironmentsListItemPhase | null, ip?: string | null, initialReadyTime?: string | null } | null> | null } | null, spec?: { __typename?: 'InstanceSpec', running?: boolean | null, prettyName?: string | null, publicExposure?: { __typename?: 'InstanceSpecPublicExposure', ports: Array<{ __typename?: 'PortsListItem', name: string, port: number, protocol?: Protocol | null, targetPort: number } | null> } | null, tenantCrownlabsPolitoItTenantRef: { __typename?: 'TenantCrownlabsPolitoItTenantRef', name: string, tenantV1alpha2Wrapper?: { __typename?: 'TenantV1alpha2Wrapper', itPolitoCrownlabsV1alpha2Tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', firstName: string, lastName: string } | null } | null } | null }, templateCrownlabsPolitoItTemplateRef: { __typename?: 'TemplateCrownlabsPolitoItTemplateRef', name: string, namespace?: string | null, templateWrapper?: { __typename?: 'TemplateWrapper', itPolitoCrownlabsV1alpha2Template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, environmentType: EnvironmentType } | null> } | null } | null } | null } } | null } | null } | null };
+
+export type UpdatedWorkspaceSharedVolumesSubscriptionVariables = Exact<{
+  workspaceNamespace: Scalars['String']['input'];
+}>;
+
+
+export type UpdatedWorkspaceSharedVolumesSubscription = { __typename?: 'Subscription', updatedSharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null } | null } | null };
 
 export type UpdatedWorkspaceTemplatesSubscriptionVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -4195,21 +5077,21 @@ export type UpdatedWorkspaceTemplatesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'Spec6', prettyName: string, description: string, allowPublicExposure?: boolean | null, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null } } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null } | null };
+export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null } } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null } | null };
 
 export type UpdatedTenantSubscriptionVariables = Exact<{
   tenantId: Scalars['String']['input'];
 }>;
 
 
-export type UpdatedTenantSubscription = { __typename?: 'Subscription', updatedTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2TenantUpdate', updateType?: UpdateType | null, tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'Spec7', email: string, firstName: string, lastName: string, lastLogin?: string | null, publicKeys?: Array<string | null> | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string, workspaceWrapperTenantV1alpha2?: { __typename?: 'WorkspaceWrapperTenantV1alpha2', itPolitoCrownlabsV1alpha1Workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'Spec2', prettyName: string, quota: { __typename?: 'Quota', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } } | null, status?: { __typename?: 'Status2', namespace?: { __typename?: 'Namespace', name?: string | null } | null } | null } | null } | null } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'Status8', personalNamespace: { __typename?: 'PersonalNamespace', name?: string | null, created: boolean } } | null } | null } | null };
+export type UpdatedTenantSubscription = { __typename?: 'Subscription', updatedTenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2TenantUpdate', updateType?: UpdateType | null, tenant?: { __typename?: 'ItPolitoCrownlabsV1alpha2Tenant', spec?: { __typename?: 'TenantSpec', email: string, firstName: string, lastName: string, lastLogin?: string | null, publicKeys?: Array<string | null> | null, personalWorkspace?: { __typename?: 'PersonalWorkspace', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } | null, workspaces?: Array<{ __typename?: 'WorkspacesListItem', role: Role, name: string, workspaceWrapperTenantV1alpha2?: { __typename?: 'WorkspaceWrapperTenantV1alpha2', itPolitoCrownlabsV1alpha1Workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', spec?: { __typename?: 'WorkspaceSpec', prettyName: string, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, instances: any, memory: any, disk?: any | null, otherResources?: any | null } } | null, status?: { __typename?: 'WorkspaceStatus', namespace?: { __typename?: 'Namespace', name?: string | null } | null } | null } | null } | null } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, creationTimestamp?: string | null, labels?: any | null } | null, status?: { __typename?: 'TenantStatus', personalNamespace: { __typename?: 'PersonalNamespace', name?: string | null, created: boolean } } | null } | null } | null };
 
 export type UpdatedWorkspaceImagesSubscriptionVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
 }>;
 
 
-export type UpdatedWorkspaceImagesSubscription = { __typename?: 'Subscription', updatedImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate', updateType?: UpdateType | null, image?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'Spec4', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'Status4', phase: Phase4, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: Status5, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null } | null };
+export type UpdatedWorkspaceImagesSubscription = { __typename?: 'Subscription', updatedImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate', updateType?: UpdateType | null, image?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null } | null };
 
 export const WorkspaceImageFieldsFragmentDoc = gql`
     fragment WorkspaceImageFields on ItPolitoCrownlabsV1alpha2InstanceSnapshot {
@@ -6372,6 +7254,50 @@ export function useUpdatedInstancesLabelSelectorSubscription(baseOptions?: Apoll
       }
 export type UpdatedInstancesLabelSelectorSubscriptionHookResult = ReturnType<typeof useUpdatedInstancesLabelSelectorSubscription>;
 export type UpdatedInstancesLabelSelectorSubscriptionResult = Apollo.SubscriptionResult<UpdatedInstancesLabelSelectorSubscription>;
+export const UpdatedWorkspaceSharedVolumesDocument = gql`
+    subscription updatedWorkspaceSharedVolumes($workspaceNamespace: String!) {
+  updatedSharedVolume: itPolitoCrownlabsV1alpha2SharedVolumeUpdate(
+    namespace: $workspaceNamespace
+  ) {
+    updateType
+    template: payload {
+      metadata {
+        name
+      }
+      spec {
+        prettyName
+        size
+      }
+      status {
+        phase
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useUpdatedWorkspaceSharedVolumesSubscription__
+ *
+ * To run a query within a React component, call `useUpdatedWorkspaceSharedVolumesSubscription` and pass it any options that fit your needs.
+ * When your component renders, `useUpdatedWorkspaceSharedVolumesSubscription` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the subscription, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useUpdatedWorkspaceSharedVolumesSubscription({
+ *   variables: {
+ *      workspaceNamespace: // value for 'workspaceNamespace'
+ *   },
+ * });
+ */
+export function useUpdatedWorkspaceSharedVolumesSubscription(baseOptions: Apollo.SubscriptionHookOptions<UpdatedWorkspaceSharedVolumesSubscription, UpdatedWorkspaceSharedVolumesSubscriptionVariables> & ({ variables: UpdatedWorkspaceSharedVolumesSubscriptionVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useSubscription<UpdatedWorkspaceSharedVolumesSubscription, UpdatedWorkspaceSharedVolumesSubscriptionVariables>(UpdatedWorkspaceSharedVolumesDocument, options);
+      }
+export type UpdatedWorkspaceSharedVolumesSubscriptionHookResult = ReturnType<typeof useUpdatedWorkspaceSharedVolumesSubscription>;
+export type UpdatedWorkspaceSharedVolumesSubscriptionResult = Apollo.SubscriptionResult<UpdatedWorkspaceSharedVolumesSubscription>;
 export const UpdatedWorkspaceTemplatesDocument = gql`
     subscription updatedWorkspaceTemplates($workspaceNamespace: String!, $templateId: String) {
   updatedTemplate: itPolitoCrownlabsV1alpha2TemplateUpdate(
