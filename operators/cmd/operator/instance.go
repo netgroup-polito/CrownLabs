@@ -21,9 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
-	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	instancewebhook "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/instance/webhook"
-	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/template"
 )
 
 const (
@@ -32,13 +30,8 @@ const (
 )
 
 // setupInstance configures the Instance controller.
-func setupInstance(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
-	if err := (&template.Reconciler{
-		Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(), TargetLabel: targetLabel,
-		EventsRecorder: mgr.GetEventRecorderFor("Template"),
-	}).SetupWithManager(mgr); err != nil {
-		return err
-	}
+func setupInstance(mgr manager.Manager) error {
+	// Setup the webhook if enabled
 	if enableWebhooks {
 		if err := setupInstanceWebhook(mgr); err != nil {
 			return err
