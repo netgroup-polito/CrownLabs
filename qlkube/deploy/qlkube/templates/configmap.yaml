@@ -1,3 +1,4 @@
+{{- if .Values.configuration }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,4 +6,6 @@ metadata:
   labels:
     {{- include "qlkube.labels" . | nindent 4 }}
 data:
-  config.js: {{ .Values.configuration }}
+  config.js: |
+    {{- .Values.configuration | nindent 4 }}
+{{- end }}

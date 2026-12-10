@@ -13,6 +13,7 @@ const {
 } = require('graphql');
 const { decorateBaseSchema } = require('./decorateBaseSchema');
 const { ambiguousTypes, wrappers } = require('./config');
+const { logger } = require('./utils');
 
 const basicHeaders = {
   'Content-Type': 'application/json',
@@ -69,7 +70,7 @@ function renameTypesFromOwner(schema) {
   ].filter(Boolean));
   const parentsByType = new Map();
   const types = Object.values(schema.getTypeMap());
-  const isAmbiguous = name => ambiguousTypes.some((pattern) => {
+  const isAmbiguous = (name) => ambiguousTypes.some((pattern) => {
     pattern.lastIndex = 0;
     return pattern.test(name);
   });
@@ -106,7 +107,7 @@ function renameTypesFromOwner(schema) {
 
     const prefixes = new Set(
       [...parents]
-        .map(parent => resolvePrefix(parent, new Set(visited)))
+        .map((parent) => resolvePrefix(parent, new Set(visited)))
         .filter(Boolean),
     );
     if (prefixes.size !== 1) return undefined;
@@ -126,12 +127,13 @@ function renameTypesFromOwner(schema) {
     const parents = parentsByType.get(type.name);
     const prefixes = new Set(
       [...(parents || [])]
-        .map(parent => resolvePrefix(parent))
+        .map((parent) => resolvePrefix(parent))
         .filter(Boolean),
     );
     if (prefixes.size !== 1) {
-      console.log(
-        `WARN: Cannot determine a unique owning type for GraphQL type "${type.name}", keeping its generated name`,
+      logger.warn(
+        { type: type.name },
+        'Cannot determine a unique owning type for GraphQL type, keeping its generated name',
       );
       return;
     }
@@ -156,14 +158,7 @@ function renameTypesFromOwner(schema) {
     finalNames.set(newName, type.name);
   });
 
-  console.log("----- AAAAA ------");
-  finalNames.forEach((val, key) => {
-    if (key == val) return;
-    console.log(`Renamed ${val} to ${key}.`);
-  })
-  console.log("------------------");
-
-  return new RenameTypes(name => renames.get(name) ?? name);
+  return new RenameTypes((name) => renames.get(name) ?? name);
 }
 
 /**

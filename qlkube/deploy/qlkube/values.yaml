@@ -14,8 +14,8 @@ image:
   tag: ""
 
 # Overrides qlkube/src/config.js file with its value.
-# If used it must export all four required objects:
-# 'apiGroups', 'regexes', 'subscriptions', 'wrappers'.
+# If used it must export all the objects exported by the default one:
+# 'ambiguousTypes', 'apiGroups', 'nodeLabelsRegexes', 'subscriptions', 'wrappers'.
 configuration: null
 useFullCluster: true
 

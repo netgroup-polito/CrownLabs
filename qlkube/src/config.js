@@ -2,17 +2,16 @@
 // If needed, it can be overwritten by using the `configuration` value
 // under `qlkube` in the Helm chart.
 
-
 // AmbiguousTypes represents the list of regexp that must be prefixed
 // before using them in the GraphQL schema since there are many of them.
 // This is done to prevent QLKube from appending some number to disambiguate.
 const ambiguousTypes = [
-  /^Spec\d*(Input)?/, 
-  /^Status\d*(Input)?/, 
-  /^InstanceRef\d*(Input)?/, 
-  /^Phase\d*/, 
+  /^Spec\d*(Input)?/,
+  /^Status\d*(Input)?/,
+  /^InstanceRef\d*(Input)?/,
+  /^Phase\d*/,
   /^PublicExposure\d*(Input)?/,
-  /^Quota\d*(Input)?/, 
+  /^Quota\d*(Input)?/,
 ];
 
 // ExposedAPIs represents the list of Kubernetes APIs which are
@@ -29,8 +28,8 @@ const nodeLabelsRegexes = [
 
 // Subscriptions represents the list of Kubernetes resources that
 // graphql can subscribe to. Must be a subset of ExposedAPIs.
-// `subscriptionsRemote` represents the minimal set of resources a normal 
-// user (e.g student) can subscribe to. 
+// `subscriptionsRemote` represents the minimal set of resources a normal
+// user (e.g student) can subscribe to.
 const subscriptionsRemote = [
   {
     api: 'apis',
@@ -122,11 +121,10 @@ const wrappersFull = [
   },
 ];
 
-
 module.exports = {
   ambiguousTypes,
   apiGroups,
   nodeLabelsRegexes,
-  subscriptions: process.env.USE_FULL_CLUSTER ? subscriptionsFull : subscriptionsRemote,
-  wrappers: process.env.USE_FULL_CLUSTER ? wrappersFull : wrappersRemote,
+  subscriptions: process.env.USE_FULL_CLUSTER === 'true' ? subscriptionsFull : subscriptionsRemote,
+  wrappers: process.env.USE_FULL_CLUSTER === 'true' ? wrappersFull : wrappersRemote,
 };
