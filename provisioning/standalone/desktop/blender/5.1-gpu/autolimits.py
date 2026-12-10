@@ -26,7 +26,7 @@ def setup_gpu():
     except KeyError:
         print("CrownLabs: Cycles add-on not loaded yet")
         return False
-    
+
     if prefs is None:
         # The add-on is listed but its preferences are not instantiated yet
         print("CrownLabs: Cycles preferences not ready yet")
