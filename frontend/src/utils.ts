@@ -1,5 +1,10 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import type { EnvironmentType, Phase2, Phase5 } from './generated-types';
+import type {
+  EnvironmentType,
+  GuiMode,
+  Phase2,
+  Phase5,
+} from './generated-types';
 import { Role } from './generated-types';
 import type { ContainerStartupOptionsForm } from './components/workspaces/ModalCreateTemplate/types';
 import { VITE_APP_CUSTOM_RESOURCES } from './env';
@@ -29,7 +34,7 @@ export type Resources = {
 };
 export type TemplateEnvironment = {
   name: string;
-  guiEnabled: boolean;
+  guiMode?: GuiMode;
   persistent: boolean;
   environmentType?: EnvironmentType;
   resources: Resources;
@@ -57,7 +62,7 @@ export type InstanceEnvironment = {
   name: string;
   phase?: Phase2;
   ip?: string;
-  guiEnabled?: boolean;
+  guiMode?: GuiMode;
   persistent?: boolean;
   environmentType?: EnvironmentType;
   quota: InstanceResources;
@@ -271,6 +276,9 @@ export function formatRelativeDate(value?: string, now = new Date()): string {
     normalizedMonths === 1 ? 'month' : 'months'
   } ago`;
 }
+
+export const instanceUidFromUrl = (url?: string | null) =>
+  url?.match(/\/instance\/([^/]+)\/?$/)?.[1];
 
 export type WorkspaceEntry = { role: Role; name: string };
 

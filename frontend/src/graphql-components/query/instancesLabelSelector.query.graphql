@@ -5,6 +5,7 @@ query instancesLabelSelector($labels: String) {
         name
         namespace
         creationTimestamp
+        labels
         annotations
       }
       status {
@@ -66,7 +67,7 @@ query instancesLabelSelector($labels: String) {
                 }
                 environmentList {
                   name
-                  guiEnabled
+                  guiMode
                   persistent
                   environmentType
                 }

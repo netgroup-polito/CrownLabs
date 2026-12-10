@@ -17,7 +17,7 @@ export default gql`
           allowPublicExposure
           environmentList {
             name
-            guiEnabled
+            guiMode
             persistent
             resources {
               cpu

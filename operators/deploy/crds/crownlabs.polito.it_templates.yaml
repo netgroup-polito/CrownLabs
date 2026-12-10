@@ -28,7 +28,7 @@ spec:
       name: Type
       priority: 10
       type: string
-    - jsonPath: .spec.environmentList[0].guiEnabled
+    - jsonPath: .spec.environmentList[0].guiMode
       name: GUI
       priority: 10
       type: string
@@ -161,9 +161,20 @@ spec:
                       type: string
                     guiEnabled:
                       default: true
-                      description: Whether the environment is characterized by a graphical
-                        desktop or not.
+                      description: |-
+                        Whether the environment is characterized by a graphical desktop or not.
+
+                        Deprecated: ignored, use guiMode. Kept in the schema until the existing templates are migrated.
                       type: boolean
+                    guiMode:
+                      description: |-
+                        How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
+                        VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
+                        When unset, the environment has no graphical desktop.
+                      enum:
+                      - Native
+                      - Web
+                      type: string
                     image:
                       description: The VM or container to be started when instantiating
                         the environment.

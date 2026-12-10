@@ -64,7 +64,7 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
             ]),
           ),
         },
-        guiEnabled: formEnv.gui,
+        guiMode: formEnv.guiMode,
         // preserve rewriteUrl flag from the form (matches old modal behaviour)
         rewriteURL: formEnv.rewriteUrl ?? false,
       };
