@@ -91,8 +91,8 @@ var _ = Describe("Instautoctrl inactivity unit test", func() {
 			Description:  "Description of my template",
 			EnvironmentList: []clv1alpha2.Environment{
 				{
-					Name:       "env-1",
-					GuiEnabled: true,
+					Name:    "env-1",
+					GuiMode: clv1alpha2.GuiModeWeb,
 					Resources: clv1alpha2.EnvironmentResources{
 						ResourceSpec: apicommon.ResourceSpec{
 							CPU:    1,
@@ -117,8 +117,8 @@ var _ = Describe("Instautoctrl inactivity unit test", func() {
 			Description:  "Description of my template",
 			EnvironmentList: []clv1alpha2.Environment{
 				{
-					Name:       "env-1",
-					GuiEnabled: true,
+					Name:    "env-1",
+					GuiMode: clv1alpha2.GuiModeWeb,
 					Resources: clv1alpha2.EnvironmentResources{
 						ResourceSpec: apicommon.ResourceSpec{
 							CPU:    1,
@@ -143,8 +143,8 @@ var _ = Describe("Instautoctrl inactivity unit test", func() {
 			Description:  "Description of my template",
 			EnvironmentList: []clv1alpha2.Environment{
 				{
-					Name:       "env-1",
-					GuiEnabled: true,
+					Name:    "env-1",
+					GuiMode: clv1alpha2.GuiModeWeb,
 					Resources: clv1alpha2.EnvironmentResources{
 						ResourceSpec: apicommon.ResourceSpec{
 							CPU:    1,
