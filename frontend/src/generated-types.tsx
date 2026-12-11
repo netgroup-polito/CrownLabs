@@ -5069,7 +5069,7 @@ export type UpdatedWorkspaceSharedVolumesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedWorkspaceSharedVolumesSubscription = { __typename?: 'Subscription', updatedSharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null } | null } | null };
+export type UpdatedWorkspaceSharedVolumesSubscription = { __typename?: 'Subscription', updatedSharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolumeUpdate', updateType?: UpdateType | null, sharedVolume?: { __typename?: 'ItPolitoCrownlabsV1alpha2SharedVolume', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'SharedVolumeSpec', prettyName: string, size: any } | null, status?: { __typename?: 'SharedVolumeStatus', phase?: SharedVolumeStatusPhase | null } | null } | null } | null };
 
 export type UpdatedWorkspaceTemplatesSubscriptionVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -7260,9 +7260,10 @@ export const UpdatedWorkspaceSharedVolumesDocument = gql`
     namespace: $workspaceNamespace
   ) {
     updateType
-    template: payload {
+    sharedVolume: payload {
       metadata {
         name
+        namespace
       }
       spec {
         prettyName
