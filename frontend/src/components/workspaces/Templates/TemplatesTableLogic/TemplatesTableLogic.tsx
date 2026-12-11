@@ -350,7 +350,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
         flexDirection: 'column',
         flex: '1 1 auto',
         minHeight: '100%',
-        overflow: 'hidden',
+        overflow: 'clip',
       }}
     >
       {/* full-height flex column so TemplatesTable can take the remaining space and scroll */}

@@ -62,6 +62,9 @@ body {
   /* Shared volumes sticky footer background for dark theme */
   .cl-shared-volumes-bg {
     background-color: #141414;
+    /* Covers the subpixel gap below the sticky footer, where the scrolled
+       content would otherwise show through. */
+    box-shadow: 0 4px 0 0 #141414;
   }
 
   /* Drawer background in dark mode */
