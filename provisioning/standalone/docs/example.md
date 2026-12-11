@@ -61,7 +61,7 @@ spec:
   description: An http server used for testing
   environmentList:
     - environmentType: Standalone
-      guiEnabled: true
+      guiMode: Web
       image: YOUR_DOCKERHUB_USERNAME/echotest
       mode: Standard
       name: default
