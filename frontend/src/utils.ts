@@ -41,6 +41,7 @@ export type TemplateEnvironment = {
   mountMyDriveVolume?: boolean;
   sharedVolumeMounts: Array<{
     name: string;
+    namespace: string;
     mountPath: string;
     readOnly: boolean;
   }>;

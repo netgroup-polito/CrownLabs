@@ -28,6 +28,8 @@ import { ErrorTypes } from '../../../../errorHandling/utils';
 import {
   makeGuiTemplate,
   joinInstancesAndTemplates,
+  makeSharedVolumeId,
+  parseSharedVolumeId,
 } from '../../../../utilsLogic';
 import { TemplatesEmpty } from '../TemplatesEmpty';
 import { TemplatesTable } from '../TemplatesTable';
@@ -279,10 +281,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
             (svm): SharedVolumeMountsListItemInput => ({
               mountPath: svm.mountPath,
               readOnly: svm.readOnly,
-              sharedVolume: {
-                name: svm.sharedVolume,
-                namespace: workspaceNamespace,
-              },
+              sharedVolume: parseSharedVolumeId(svm.sharedVolume),
             }),
           ),
         }),
@@ -483,7 +482,10 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                             ? (getImageNameNoVer(env.image).split('/')[0] ?? '')
                             : '',
                         sharedVolumeMounts: env.sharedVolumeMounts.map(svm => ({
-                          sharedVolume: svm.name,
+                          sharedVolume: makeSharedVolumeId(
+                            svm.namespace,
+                            svm.name,
+                          ),
                           mountPath: svm.mountPath,
                           readOnly: svm.readOnly,
                         })),

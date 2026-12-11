@@ -169,6 +169,7 @@ export const makeGuiTemplate = (
           ?.filter(svm => svm != null)
           .map(svm => ({
             name: svm?.sharedVolume?.name ?? '',
+            namespace: svm?.sharedVolume?.namespace ?? '',
             mountPath: svm.mountPath ?? '',
             readOnly: svm.readOnly ?? false,
           })) ?? [],
@@ -1108,6 +1109,18 @@ export const workspaceGetName = (
   ws?.workspaceWrapperTenantV1alpha2?.itPolitoCrownlabsV1alpha1Workspace?.spec
     ?.prettyName ?? '';
 
+// The shared volume selected in the template form is identified by
+// `namespace/name`, the same value as `SharedVolume.id`.
+export const makeSharedVolumeId = (namespace: string, name: string) =>
+  `${namespace}/${name}`;
+
+export const parseSharedVolumeId = (id: string) => {
+  const separator = id.indexOf('/');
+  return separator < 0
+    ? { namespace: '', name: id }
+    : { namespace: id.slice(0, separator), name: id.slice(separator + 1) };
+};
+
 export const makeGuiSharedVolume = (
   shVol?: Nullable<ItPolitoCrownlabsV1alpha2SharedVolume>,
 ) => {
@@ -1120,7 +1133,7 @@ export const makeGuiSharedVolume = (
   const { metadata, spec, status } = shVol;
 
   return {
-    id: metadata?.namespace + '/' + metadata?.name,
+    id: makeSharedVolumeId(metadata?.namespace ?? '', metadata?.name ?? ''),
     name: metadata?.name,
     prettyName: spec?.prettyName,
     size: spec?.size,
