@@ -27,8 +27,12 @@ Follow those first. Come back here once the main operator is up and reconciling.
 
 qlkube can talk to the cluster in two ways:
 
-- **`kubectl proxy`** (`IN_CLUSTER=false`, plain `npm run dev`): the simplest option. `kubectl proxy` always authenticates with its own kubeconfig credentials, and ignores whatever bearer token the client sends, so every request runs as cluster-admin, no matter who is logged into the frontend. This is fine for quick UI iteration, when you do not care about RBAC.
-- **Direct API server connection** (`USE_FULL_CLUSTER=true`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`keycloak/apiserver-oidc-integration.md`](keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
+- **`kubectl proxy`** (`IN_CLUSTER=false USE_K_PROXY=true`, plain `npm run dev`): the simplest option. `kubectl proxy` always authenticates with its own kubeconfig credentials, and ignores whatever bearer token the client sends, so every request runs as cluster-admin, no matter who is logged into the frontend. This is fine for quick UI iteration, when you do not care about RBAC.
+- **Direct API server connection** (`IN_CLUSTER=false` without `USE_K_PROXY`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`keycloak/apiserver-oidc-integration.md`](keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
+
+Independently of the connection mode, `USE_FULL_CLUSTER=true` exposes the full set of subscriptions and wrappers (tenants, workspaces, shared volumes, ...) instead of the minimal one available to a normal user.
+`npm run dev-local-cluster` sets it already; with `kubectl proxy` use `USE_FULL_CLUSTER=true npm run dev`.
+The full set is also what the frontend's `npm run generate` expects.
 
 Either way, qlkube itself is unaffected by the move to Envoy Gateway.
 It keeps running locally, and keeps talking to the API server's own port (`localhost:6443`) or through `kubectl proxy`. Neither of these goes through the Gateway.
@@ -63,6 +67,24 @@ Verify:
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8085/graph/schema
 # Expected: 200.
 ```
+
+### Connection modes (`IN_CLUSTER` and `USE_K_PROXY`)
+
+Two environment variables decide how qlkube reaches the Kubernetes API server.
+`IN_CLUSTER` is `true` unless it is set to exactly `false`.
+`USE_K_PROXY` is `false` unless it is set to exactly `true`.
+
+| `IN_CLUSTER` | `USE_K_PROXY` | API server URL | Credential used at startup (OpenAPI discovery) | Typical use |
+|---|---|---|---|---|
+| `true` (default) | `false` (default) | `https://kubernetes.default.svc` | The pod's ServiceAccount token | Production: qlkube deployed by the Helm chart |
+| `true` (default) | `true` | `https://kubernetes.default.svc` | The pod's ServiceAccount token | Same as the row above: `USE_K_PROXY` is ignored inside the cluster |
+| `false` | `true` | `http://localhost:8001` | None: `kubectl proxy` uses its own kubeconfig | Option A, `npm run dev`: quick UI iteration, every request runs with the kubeconfig's permissions |
+| `false` | `false` (default) | `LOCAL_K8S_API_URL`, or `https://localhost:6443` | `LOCAL_K8S_BOOTSTRAP_TOKEN` | Option B, `npm run dev-local-cluster`: per-user RBAC enforced by the real API server |
+
+The npm scripts already set the right values: `npm run dev` sets `IN_CLUSTER=false USE_K_PROXY=true`, and `npm run dev-local-cluster` sets `IN_CLUSTER=false` and leaves `USE_K_PROXY` unset.
+If you start qlkube outside the cluster without the npm scripts (for example with `node src/index.js`), remember that leaving `USE_K_PROXY` unset selects the direct API server connection, not `kubectl proxy`.
+
+`USE_FULL_CLUSTER` is independent of all four modes: it only selects which subscriptions and wrappers are exposed, not how qlkube connects.
 
 ### qlkube's local configuration files
 
