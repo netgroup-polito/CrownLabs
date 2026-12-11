@@ -845,7 +845,9 @@ export const Environment: FC<EnvironmentProps> = ({
 
       <Flex
         vertical={!isVM(name)}
-        {...(isVM(name) && { justify: 'space-evenly' })}
+        // When vertical, center the items instead of stretching them to the
+        // full width, so that checkboxes and tooltips are centered too.
+        {...(isVM(name) ? { justify: 'space-evenly' } : { align: 'center' })}
         className="ml-6 gap-2"
       >
         {/* GUI Toggle - hidden for Standalone as it's always enabled */}
@@ -875,27 +877,30 @@ export const Environment: FC<EnvironmentProps> = ({
         )}
 
         {/* Persistent Checkbox */}
+        {/* The Tooltip needs a DOM element as child */}
         <Tooltip title="A persistent VM/container disk space won't be destroyed after being turned off.">
-          <Form.Item label="Persistent" className="mb-0">
-            <div className="flex items-center ">
-              <Form.Item
-                {...restField}
-                name={[name, 'persistent']}
-                valuePropName="checked"
-                className="mb-0"
-              >
-                <Checkbox
-                  disabled={
-                    getEnvironmentType(name) === EnvironmentType.CloudVm ||
-                    getEnvironmentType(name) === EnvironmentType.LocalVm
-                  }
-                  onChange={value =>
-                    handlePersistentChange(value.target.checked)
-                  }
-                />
-              </Form.Item>
-            </div>
-          </Form.Item>
+          <div>
+            <Form.Item label="Persistent" className="mb-0">
+              <div className="flex items-center ">
+                <Form.Item
+                  {...restField}
+                  name={[name, 'persistent']}
+                  valuePropName="checked"
+                  className="mb-0"
+                >
+                  <Checkbox
+                    disabled={
+                      getEnvironmentType(name) === EnvironmentType.CloudVm ||
+                      getEnvironmentType(name) === EnvironmentType.LocalVm
+                    }
+                    onChange={value =>
+                      handlePersistentChange(value.target.checked)
+                    }
+                  />
+                </Form.Item>
+              </div>
+            </Form.Item>
+          </div>
         </Tooltip>
 
         {/* Rewrite URL toggle - only for Standalone */}
