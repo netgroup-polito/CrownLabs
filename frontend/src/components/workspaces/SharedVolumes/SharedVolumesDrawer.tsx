@@ -5,6 +5,8 @@ import { approximate, convertToGiB } from '../../../utils';
 import type { FC } from 'react';
 import { useContext, useEffect, useState } from 'react';
 import {
+  UpdateType,
+  type UpdatedWorkspaceSharedVolumesSubscription,
   useApplySharedVolumeMutation,
   useCreateSharedVolumeMutation,
   useDeleteSharedVolumeMutation,
@@ -13,6 +15,8 @@ import {
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import { makeGuiSharedVolume } from '../../../utilsLogic';
 import type { FetchPolicy } from '@apollo/client';
+import { ErrorTypes } from '../../../errorHandling/utils';
+import { updatedWorkspaceSharedVolumes } from '../../../graphql-components/subscription';
 import { EditOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import RowShVolStatus from './RowShVolStatus/RowShVolStatus';
 import SharedVolumeForm, {
@@ -32,7 +36,7 @@ const hoverColor = 'rgb(129, 181, 255)';
 const SharedVolumeDrawer: FC<ISharedVolumesDrawerProps> = ({ ...props }) => {
   const { workspaceNamespace, isPersonal } = props;
 
-  const { apolloErrorCatcher } = useContext(ErrorContext);
+  const { apolloErrorCatcher, makeErrorCatcher } = useContext(ErrorContext);
 
   const [open, setOpen] = useState(false);
   const [isCreateOpen, setCreateOpen] = useState(false);
@@ -41,30 +45,30 @@ const SharedVolumeDrawer: FC<ISharedVolumesDrawerProps> = ({ ...props }) => {
     useState<string>('');
   const [editName, setEditName] = useState<string>('');
   const [editSize, setEditSize] = useState<number>(1);
-  const [dataShVols, setDataShVols] = useState<SharedVolume[]>([]);
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
   const [selectedShVol, setSelectedShVol] = useState<SharedVolume>();
 
   const shouldFetch = !!workspaceNamespace && isPersonal === false;
 
   const {
+    data,
     loading: loadingSharedVolumes,
     error: errorSharedVolumes,
     refetch: refetchSharedVolumes,
+    subscribeToMore,
   } = useWorkspaceSharedVolumesQuery({
     variables: { workspaceNamespace },
     onError: apolloErrorCatcher,
-    onCompleted: data =>
-      setDataShVols(
-        data.sharedvolumeList?.sharedvolumes
-          ?.map(sv => makeGuiSharedVolume(sv))
-          .sort((a, b) =>
-            (a.prettyName ?? '').localeCompare(b.prettyName ?? ''),
-          ) ?? [],
-      ),
     fetchPolicy: fetchPolicy_networkOnly,
     skip: !shouldFetch,
   });
+
+  const dataShVols: SharedVolume[] =
+    data?.sharedvolumeList?.sharedvolumes
+      ?.filter((sv): sv is NonNullable<typeof sv> => sv != null)
+      .map(sv => makeGuiSharedVolume(sv))
+      .sort((a, b) => (a.prettyName ?? '').localeCompare(b.prettyName ?? '')) ??
+    [];
 
   const [createShVolMutation, { loading: loadingCreateShVolMutation }] =
     useCreateSharedVolumeMutation({
@@ -82,25 +86,71 @@ const SharedVolumeDrawer: FC<ISharedVolumesDrawerProps> = ({ ...props }) => {
     });
 
   const reloadSharedVolumes = async () => {
-    const res = await refetchSharedVolumes();
-    setDataShVols(
-      res.data?.sharedvolumeList?.sharedvolumes
-        ?.map(sv => makeGuiSharedVolume(sv))
-        .sort((a, b) =>
-          (a.prettyName ?? '').localeCompare(b.prettyName ?? ''),
-        ) ?? [],
-    );
+    await refetchSharedVolumes();
   };
 
   useEffect(() => {
-    if (!shouldFetch || !refetchSharedVolumes) return;
-    const id = setInterval(() => {
-      if (open) {
-        void refetchSharedVolumes().catch(apolloErrorCatcher);
-      }
-    }, 5000);
-    return () => clearInterval(id);
-  }, [shouldFetch, open, refetchSharedVolumes, apolloErrorCatcher]);
+    if (!shouldFetch || loadingSharedVolumes || errorSharedVolumes) return;
+
+    const unsubscribe =
+      subscribeToMore<UpdatedWorkspaceSharedVolumesSubscription>({
+        document: updatedWorkspaceSharedVolumes,
+        variables: { workspaceNamespace },
+        onError: makeErrorCatcher(ErrorTypes.GenericError),
+        updateQuery: (previous, { subscriptionData }) => {
+          const update = subscriptionData.data?.updatedSharedVolume;
+          const volume = update?.sharedVolume;
+          const name = volume?.metadata?.name;
+          const sharedvolumeList = previous.sharedvolumeList;
+
+          if (!sharedvolumeList || !name) return previous;
+
+          const matchesVolume = (
+            item: (typeof sharedvolumeList.sharedvolumes)[number],
+          ) => item?.metadata?.name === name;
+
+          if (update?.updateType === UpdateType.Deleted) {
+            return {
+              ...previous,
+              sharedvolumeList: {
+                ...sharedvolumeList,
+                sharedvolumes: sharedvolumeList.sharedvolumes.filter(
+                  item => !matchesVolume(item),
+                ),
+              },
+            };
+          }
+
+          if (
+            update?.updateType !== UpdateType.Added &&
+            update?.updateType !== UpdateType.Modified
+          ) {
+            return previous;
+          }
+
+          return {
+            ...previous,
+            sharedvolumeList: {
+              ...sharedvolumeList,
+              sharedvolumes: sharedvolumeList.sharedvolumes.some(matchesVolume)
+                ? sharedvolumeList.sharedvolumes.map(item =>
+                    matchesVolume(item) ? volume : item,
+                  )
+                : [...sharedvolumeList.sharedvolumes, volume],
+            },
+          };
+        },
+      });
+
+    return unsubscribe;
+  }, [
+    shouldFetch,
+    loadingSharedVolumes,
+    errorSharedVolumes,
+    subscribeToMore,
+    workspaceNamespace,
+    makeErrorCatcher,
+  ]);
 
   const columns = [
     {
@@ -109,7 +159,7 @@ const SharedVolumeDrawer: FC<ISharedVolumesDrawerProps> = ({ ...props }) => {
       key: 'prettyName',
       render: (prettyName: string, shvol: SharedVolume) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <RowShVolStatus status={shvol.status} />
+          <RowShVolStatus phase={shvol.phase} />
           <span>{prettyName}</span>
         </div>
       ),
@@ -224,7 +274,7 @@ const SharedVolumeDrawer: FC<ISharedVolumesDrawerProps> = ({ ...props }) => {
           >
             {dataShVols.length ? (
               <>
-                <Table columns={columns} dataSource={dataShVols} />
+                <Table columns={columns} dataSource={dataShVols} rowKey="id" />
                 <SharedVolumeForm
                   key={`edit-form-${editName}`}
                   open={isEditOpen}

@@ -11,7 +11,7 @@ import { type FC, type SetStateAction, useContext, useState } from 'react';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
 import {
   EnvironmentType,
-  Phase2,
+  InstanceStatusPhase,
   useDeleteInstanceMutation,
 } from '../../../../generated-types';
 import { type Instance, WorkspaceRole } from '../../../../utils';
@@ -52,7 +52,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
       return (
         <>
           <div>
-            {status === Phase2.ResourceQuotaExceeded ? (
+            {status === InstanceStatusPhase.ResourceQuotaExceeded ? (
               <div>
                 <b>You have reached your limit of resources</b>
                 <br />
@@ -92,7 +92,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   };
 
   const connectDisabled =
-    status !== Phase2.Ready ||
+    status !== InstanceStatusPhase.Ready ||
     (environmentType === EnvironmentType.Container && !gui);
 
   const font22px = { fontSize: '22px' };
@@ -121,7 +121,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     if (!environments || environments.length <= 1) return [];
 
     return environments.map(env => {
-      const isReady = env.phase === Phase2.Ready;
+      const isReady = env.phase === InstanceStatusPhase.Ready;
       const isGuiEnabled = env.guiEnabled;
 
       return {

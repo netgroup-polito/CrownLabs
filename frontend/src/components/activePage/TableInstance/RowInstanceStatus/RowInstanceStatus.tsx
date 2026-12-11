@@ -7,14 +7,14 @@ import {
   WarningOutlined,
   PauseCircleOutlined,
 } from '@ant-design/icons';
-import { Phase2 } from '../../../../generated-types';
+import { InstanceStatusPhase } from '../../../../generated-types';
 import { findKeyByValue } from '../../../../utils';
 
 export interface IRowInstanceStatusProps {
-  status: Phase2;
+  status: InstanceStatusPhase;
   environments?: Array<{
     name: string;
-    phase?: Phase2;
+    phase?: InstanceStatusPhase;
   }>;
 }
 
@@ -23,40 +23,43 @@ const RowInstanceStatus: FC<IRowInstanceStatusProps> = ({ ...props }) => {
 
   const font20px = { fontSize: '20px' };
   const statusIcon = {
-    [Phase2.Empty]: (
+    [InstanceStatusPhase.Empty]: (
       <WarningOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.CreationLoopBackoff]: (
+    [InstanceStatusPhase.CreationLoopBackoff]: (
       <WarningOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.Running]: (
+    [InstanceStatusPhase.Running]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.Importing]: (
+    [InstanceStatusPhase.Importing]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.ResourceQuotaExceeded]: (
+    [InstanceStatusPhase.ResourceQuotaExceeded]: (
       <CloseCircleOutlined className="danger-color-fg" style={font20px} />
     ),
-    [Phase2.Ready]: (
+    [InstanceStatusPhase.Ready]: (
       <CheckCircleOutlined className="success-color-fg" style={font20px} />
     ),
-    [Phase2.Failed]: (
+    [InstanceStatusPhase.Failed]: (
       <CloseCircleOutlined className="danger-color-fg" style={font20px} />
     ),
-    [Phase2.Off]: (
+    [InstanceStatusPhase.Off]: (
       <PauseCircleOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.Starting]: (
+    [InstanceStatusPhase.Starting]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase2.Stopping]: (
+    [InstanceStatusPhase.Stopping]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
   };
 
   const getTooltipContent = () => {
-    const mainStatus = findKeyByValue(Phase2, status || Phase2.Starting);
+    const mainStatus = findKeyByValue(
+      InstanceStatusPhase,
+      status || InstanceStatusPhase.Starting,
+    );
 
     if (!environments || environments.length === 0) {
       return mainStatus;
@@ -75,7 +78,10 @@ const RowInstanceStatus: FC<IRowInstanceStatusProps> = ({ ...props }) => {
             {environments.map((env, index) => (
               <div key={index} style={{ marginLeft: '8px' }}>
                 {env.name}:{' '}
-                {findKeyByValue(Phase2, env.phase || Phase2.Starting)}
+                {findKeyByValue(
+                  InstanceStatusPhase,
+                  env.phase || InstanceStatusPhase.Starting,
+                )}
               </div>
             ))}
           </>
@@ -87,7 +93,7 @@ const RowInstanceStatus: FC<IRowInstanceStatusProps> = ({ ...props }) => {
   return (
     <div className="flex gap-4 items-center">
       <Tooltip title={getTooltipContent()}>
-        {statusIcon[status || Phase2.Starting]}
+        {statusIcon[status || InstanceStatusPhase.Starting]}
       </Tooltip>
     </div>
   );

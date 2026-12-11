@@ -59,7 +59,7 @@ export type ChildFormItem = {
 };
 
 export interface TemplateFormEnvShVol {
-  sharedVolume: string; // workspace/shvol
+  sharedVolume: string; // namespace/name
   mountPath: string;
   readOnly: boolean;
 }

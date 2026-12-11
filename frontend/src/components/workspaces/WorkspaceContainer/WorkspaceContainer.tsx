@@ -11,6 +11,7 @@ import type {
 import { useCreateTemplateMutation } from '../../../generated-types';
 import type { Workspace } from '../../../utils';
 import { WorkspaceRole, getOriginalK8sKey } from '../../../utils';
+import { parseSharedVolumeId } from '../../../utilsLogic';
 import UserListLogic from '../../accountPage/UserListLogic/UserListLogic';
 import Box from '../../common/Box';
 import ModalCreateTemplate from '../ModalCreateTemplate';
@@ -80,15 +81,10 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
         const sharedVolumeMounts: SharedVolumeMountsListItemInput[] = [];
 
         for (const formShVol of formEnv.sharedVolumeMounts) {
-          const splShVol = formShVol.sharedVolume.split('/');
-
           const shVol: SharedVolumeMountsListItemInput = {
             mountPath: formShVol.mountPath,
             readOnly: formShVol.readOnly,
-            sharedVolume: {
-              namespace: splShVol[0],
-              name: splShVol[1],
-            },
+            sharedVolume: parseSharedVolumeId(formShVol.sharedVolume),
           };
 
           sharedVolumeMounts.push(shVol);

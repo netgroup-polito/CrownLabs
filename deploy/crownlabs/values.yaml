@@ -63,35 +63,7 @@ qlkube:
     repository: crownlabs/qlkube
   rbacResourcesName: crownlabs-qlkube
   harborToken: {}
-  configuration:
-    exposedAPIs:
-      apis:
-        - crownlabs.polito.it
-    subscriptions:
-      apis:
-        - group: crownlabs.polito.it
-          resources:
-            - resource: instances
-              version: v1alpha2
-              mapping: itPolitoCrownlabsV1alpha2Instance
-              listMapping: itPolitoCrownlabsV1alpha2InstanceList
-            - resource: templates
-              version: v1alpha2
-              mapping: itPolitoCrownlabsV1alpha2Template
-            - resource: instancesnapshots
-              version: v1alpha2
-              mapping: itPolitoCrownlabsV1alpha2InstanceSnapshot
-    wrappers:
-      fileName: wrappers.js
-      resources:
-        - type: itPolitoCrownlabsV1alpha2Template
-          fieldWrapper: TemplateCrownlabsPolitoItTemplateRef
-          nameWrapper: templateWrapper
-          queryFieldsRequired:
-            - name
-            - namespace
-          parents:
-            - itPolitoCrownlabsV1alpha2Instance
+  useFullCluster: false
 
 operator:
   replicaCount: 1

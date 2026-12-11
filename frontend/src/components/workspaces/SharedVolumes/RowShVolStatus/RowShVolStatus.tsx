@@ -6,45 +6,50 @@ import {
   CloseCircleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Phase5 } from '../../../../generated-types';
 import { findKeyByValue } from '../../../../utils';
+import { SharedVolumeStatusPhase } from '../../../../generated-types';
 
 export interface IRowShVolStatusProps {
-  status: Phase5;
+  phase: SharedVolumeStatusPhase;
 }
 
 const RowShVolStatus: FC<IRowShVolStatusProps> = ({ ...props }) => {
-  const { status } = props;
+  const { phase } = props;
 
   const font20px = { fontSize: '20px' };
   const statusIcon = {
-    [Phase5.Empty]: (
+    [SharedVolumeStatusPhase.Empty]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase5.Pending]: (
+    [SharedVolumeStatusPhase.Pending]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase5.Provisioning]: (
+    [SharedVolumeStatusPhase.Provisioning]: (
       <LoadingOutlined className="warning-color-fg" style={font20px} />
     ),
-    [Phase5.Ready]: (
+    [SharedVolumeStatusPhase.Ready]: (
       <CheckCircleOutlined className="success-color-fg" style={font20px} />
     ),
-    [Phase5.Deleting]: (
+    [SharedVolumeStatusPhase.Deleting]: (
       <StopOutlined className="danger-color-fg" style={font20px} />
     ),
-    [Phase5.ResourceQuotaExceeded]: (
+    [SharedVolumeStatusPhase.ResourceQuotaExceeded]: (
       <CloseCircleOutlined className="danger-color-fg" style={font20px} />
     ),
-    [Phase5.Error]: (
+    [SharedVolumeStatusPhase.Error]: (
       <CloseCircleOutlined className="danger-color-fg" style={font20px} />
     ),
   };
 
   return (
     <div className="flex gap-4 items-center">
-      <Tooltip title={findKeyByValue(Phase5, status || Phase5.Pending)}>
-        {statusIcon[status || Phase5.Pending]}
+      <Tooltip
+        title={findKeyByValue(
+          SharedVolumeStatusPhase,
+          phase || SharedVolumeStatusPhase.Pending,
+        )}
+      >
+        {statusIcon[phase || SharedVolumeStatusPhase.Pending]}
       </Tooltip>
     </div>
   );

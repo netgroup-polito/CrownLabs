@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { FC } from 'react';
 import { Tooltip } from 'antd';
 import { ClockCircleOutlined } from '@ant-design/icons';
-import { Phase2 } from '../../../generated-types';
+import { InstanceStatusPhase } from '../../../generated-types';
 import type { Instance } from '../../../utils';
 
 const NEVER = 'never' as const;
@@ -73,7 +73,7 @@ const InactivityIcon: FC<IInactivityIconProps> = ({ instance }) => {
         computedCountdownKind = 'stop';
       }
     } else if (
-      instance.status === Phase2.Off &&
+      instance.status === InstanceStatusPhase.Off &&
       deleteTimeout !== NEVER &&
       instance.lastPoweredOffTimestamp
     ) {

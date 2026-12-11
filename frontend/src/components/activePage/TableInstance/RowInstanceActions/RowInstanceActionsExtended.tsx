@@ -6,7 +6,10 @@ import { InfoOutlined } from '@ant-design/icons';
 import { SelectOutlined } from '@ant-design/icons';
 import { type Instance, WorkspaceRole } from '../../../../utils';
 import { PublicExposureModal } from '../PublicExposureModal/PublicExposureModal';
-import { EnvironmentType, Phase2 } from '../../../../generated-types';
+import {
+  EnvironmentType,
+  InstanceStatusPhase,
+} from '../../../../generated-types';
 const { Text } = Typography;
 
 const getSSHTooltipText = (
@@ -46,12 +49,12 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
   } = instance;
 
   const sshDisabled =
-    status !== Phase2.Ready ||
+    status !== InstanceStatusPhase.Ready ||
     environmentType === EnvironmentType.Container ||
     environmentType === EnvironmentType.Standalone;
 
   // Disable Public Exposure if instance is not ready
-  const publicExposureDisabled = status !== Phase2.Ready;
+  const publicExposureDisabled = status !== InstanceStatusPhase.Ready;
 
   const getPublicExposureTooltipText = () => {
     if (publicExposureDisabled) {
@@ -119,7 +122,10 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
 
         <span className="hidden xl:inline-flex items-center">
           <Tooltip
-            title={getSSHTooltipText(status === Phase2.Ready, environmentType!)}
+            title={getSSHTooltipText(
+              status === InstanceStatusPhase.Ready,
+              environmentType!,
+            )}
           >
             <span className={sshDisabled ? 'cursor-not-allowed' : ''}>
               <Button

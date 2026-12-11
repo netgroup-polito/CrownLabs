@@ -3,7 +3,7 @@ import { Button, Checkbox, Form, Input, Select, Tooltip } from 'antd';
 import type { FC } from 'react';
 import type { SharedVolume } from '../../../utils';
 
-const readonlyTooltipTitle = `When checked, the selected Shared Volume will be mounted with Read-Only permissions. Keep in mind that expert users may edit this setting if mounted on a VM.`;
+const readonlyTooltipTitle = `When checked, the selected Shared Volume will be mounted with Read-Only permissions.`;
 
 const fullLayout = {
   wrapperCol: { offset: 0, span: 24 },
@@ -38,18 +38,13 @@ export const SharedVolumeList: FC<SharedVolumeListProps> = ({
                   {...restField}
                   name={[name, 'sharedVolume']}
                   rules={[{ required: true, message: 'Missing Shared Volume' }]}
-                  getValueFromEvent={value => {
-                    const selected = sharedVolumes.find(sv => sv.id === value);
-                    return selected?.name ?? value;
-                  }}
-                  getValueProps={value => {
-                    const selected = sharedVolumes.find(
-                      sv => sv.name === value,
-                    );
-                    return { value: selected?.id ?? value };
-                  }}
                 >
-                  <Select placeholder="Select..." style={{ width: '160px' }}>
+                  <Select
+                    placeholder="Select..."
+                    style={{ width: '160px' }}
+                    // The value is `namespace/name`: options show the pretty name,
+                    // a volume not among them (e.g. another namespace) shows the raw value.
+                  >
                     {sharedVolumes.map(shvol => (
                       <Select.Option key={shvol.id} value={shvol.id}>
                         {shvol.prettyName}
@@ -73,15 +68,18 @@ export const SharedVolumeList: FC<SharedVolumeListProps> = ({
                   <Input placeholder="Example: /mnt/myvol" />
                 </Form.Item>
 
+                {/* The Tooltip needs a DOM element as child, not a Form.Item */}
                 <Tooltip title={readonlyTooltipTitle}>
-                  <Form.Item
-                    {...restField}
-                    label="RO"
-                    name={[name, 'readOnly']}
-                    valuePropName="checked"
-                  >
-                    <Checkbox />
-                  </Form.Item>
+                  <div>
+                    <Form.Item
+                      {...restField}
+                      label="RO"
+                      name={[name, 'readOnly']}
+                      valuePropName="checked"
+                    >
+                      <Checkbox />
+                    </Form.Item>
+                  </div>
                 </Tooltip>
               </div>
 

@@ -36,6 +36,8 @@ spec:
             value: "8080"
           - name: BASE_URL
             value: {{ .Values.httproute.path | quote }}
+          - name: USE_FULL_CLUSTER
+            value: {{ .Values.useFullCluster | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -51,23 +53,18 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- if .Values.configuration }}
           volumeMounts:
           - name: configuration
-            mountPath: "{{ .Values.configuration.mountPath }}/{{ .Values.configuration.exposedAPIs.fileName }}"
-            subPath: "{{ .Values.configuration.exposedAPIs.fileName }}"
-          - name: configuration
-            mountPath: "{{ .Values.configuration.mountPath }}/{{ .Values.configuration.subscriptions.fileName }}"
-            subPath: "{{ .Values.configuration.subscriptions.fileName }}"
-          - name: configuration
-            mountPath: "{{ .Values.configuration.mountPath }}/{{ .Values.configuration.wrappers.fileName }}"
-            subPath: "{{ .Values.configuration.wrappers.fileName }}"
-          - name: configuration
-            mountPath: "{{ .Values.configuration.mountPath }}/{{ .Values.configuration.nodesLabels.fileName }}"
-            subPath: "{{ .Values.configuration.nodesLabels.fileName }}"
+            mountPath: "/qlkube/src/config.js"
+            subPath: "config.js"
+          {{- end }}
+      {{- if .Values.configuration }}
       volumes:
       - name: configuration
         configMap:
           name: "{{ include "qlkube.fullname" . }}"
+      {{- end }}
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
