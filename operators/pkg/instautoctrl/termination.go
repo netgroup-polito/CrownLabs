@@ -148,33 +148,44 @@ func (r *InstanceTerminationReconciler) CheckInstanceTermination(ctx context.Con
 		return false, err
 	}
 
-	for instStatusEnvIdx := range instance.Status.Environments {
-		instanceStatusEnv := &instance.Status.Environments[instStatusEnvIdx]
-
-		instanceStatusEnv.Automation.LastCheckTime = metav1.Now()
-		switch statusCode {
-		case http.StatusOK:
-			instanceStatusEnv.Automation.TerminationTime = metav1.Time{Time: statusCheckReponse.Deadline}
-		case http.StatusNotFound:
-			instanceStatusEnv.Automation.TerminationTime = metav1.Now()
-		}
-	}
-
-	if err := r.Status().Update(ctx, instance); err != nil {
-		log.Error(err, "failed updating instance status")
-		return false, err
-	}
-
 	switch statusCode {
 	case http.StatusOK:
+		deadline := metav1.Time{Time: statusCheckReponse.Deadline}
+		if err := r.updateTerminationStatus(ctx, instance, &deadline, metav1.Now()); err != nil {
+			return false, err
+		}
 		log.Info("termination not required")
 		return false, nil
 	case http.StatusNotFound:
 		log.Info("termination required")
 		return true, nil
 	default:
+		if err := r.updateTerminationStatus(ctx, instance, nil, metav1.Now()); err != nil {
+			return false, err
+		}
 		return false, fmt.Errorf("failed: unexpected status code %d, retrieved error='%s'", statusCode, statusCheckReponse.Error)
 	}
+}
+
+func (r *InstanceTerminationReconciler) updateTerminationStatus(ctx context.Context, instance *clv1alpha2.Instance, terminationTime *metav1.Time, lastCheckTime metav1.Time) error {
+	if len(instance.Status.Environments) == 0 {
+		return nil
+	}
+
+	original := instance.DeepCopy()
+	for i := range instance.Status.Environments {
+		automation := &instance.Status.Environments[i].Automation
+		automation.LastCheckTime = lastCheckTime
+		if terminationTime != nil {
+			automation.TerminationTime = *terminationTime
+		}
+	}
+	// A merge patch replaces the environment list, so reject concurrent changes to the instance.
+	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
+	if err := r.Status().Patch(ctx, instance, patch); err != nil {
+		return fmt.Errorf("failed patching instance termination status: %w", err)
+	}
+	return nil
 }
 
 // TerminateInstance terminates the Instance.
@@ -187,6 +198,11 @@ func (r *InstanceTerminationReconciler) TerminateInstance(ctx context.Context, i
 	environmentList, err := RetrieveEnvironmentList(ctx, r.Client, instance)
 	if err != nil {
 		log.Info("failed retrieving environment list", "error", err)
+		return err
+	}
+
+	now := metav1.Now()
+	if err := r.updateTerminationStatus(ctx, instance, &now, now); err != nil {
 		return err
 	}
 
