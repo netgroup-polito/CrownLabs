@@ -17,6 +17,7 @@ image:
 # If used it must export all the objects exported by the default one:
 # 'ambiguousTypes', 'apiGroups', 'nodeLabelsRegexes', 'subscriptions', 'wrappers'.
 configuration: null
+# Exposes the full set of subscriptions and wrappers (see config.js).
 useFullCluster: true
 
 imagePullSecrets: []
