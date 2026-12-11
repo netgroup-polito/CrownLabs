@@ -86,12 +86,19 @@ If you start qlkube outside the cluster without the npm scripts (for example wit
 
 `USE_FULL_CLUSTER` is independent of all four modes: it only selects which subscriptions and wrappers are exposed, not how qlkube connects.
 
-### qlkube's local configuration files
+### qlkube's configuration file
 
-`qlkube/src/wrappers.js` and `qlkube/src/subscriptions.js` are **development** files.
-In production, Helm overwrites them with its own generated configuration.
-If you get GraphQL errors like `Cannot query field "workspaceWrapperTenantV1alpha2"`, or `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"`, during local development, it means these files do not include every wrapper or subscription the frontend needs.
-Check the `*Wrapper*` fields referenced in `frontend/src/graphql-components/**`, and make sure every referenced type (for example, `TenantCrownlabsPolitoItTenantRef`, `WorkspacesListItem`) has a matching entry in `wrappers.js`, and every resource needed as a subscription (for example, `tenants`) is listed in `subscriptions.js`.
+qlkube's whole configuration lives in `qlkube/src/config.js`: the exposed API groups, the node label regexes, the subscriptions, the wrappers, and the ambiguous type names to rename (`ambiguousTypes`).
+The same file is used both locally and in production.
+The Helm chart can replace it entirely, through the `qlkube.configuration` value (the full content of a `config.js` file), but leaves it untouched by default.
+
+Subscriptions and wrappers come in two sets, selected by `USE_FULL_CLUSTER`:
+
+- the minimal set (`subscriptionsRemote`, `wrappersRemote`), used by default;
+- the full set (`subscriptionsFull`, `wrappersFull`), used with `USE_FULL_CLUSTER=true`: it adds tenants, workspaces, shared volumes, and image lists.
+
+If you get GraphQL errors like `Cannot query field "workspaceWrapperTenantV1alpha2"`, or `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"`, during local development, qlkube is most likely running with the minimal set: restart it with `USE_FULL_CLUSTER=true`.
+If the error persists, check the `*Wrapper*` fields referenced in `frontend/src/graphql-components/**`, and make sure every referenced type (for example, `TenantCrownlabsPolitoItTenantRef`, `WorkspacesListItem`) has a matching entry in `wrappersFull`, and every resource needed as a subscription (for example, `tenants`) is listed in `subscriptionsFull`.
 
 ## 3. Frontend
 
@@ -123,9 +130,10 @@ The frontend runs at `http://localhost:3000`.
 
 > **Do not edit `frontend/.env.example`** with local values. It is the shared template committed to the repository, used in production and by other developers. Keep local customizations in `.env` only.
 
-### If you change the GraphQL schema (wrappers.js, subscriptions.js, or frontend queries)
+### If you change the GraphQL schema (`qlkube/src/config.js`, or frontend queries)
 
-Regenerate the TypeScript types from qlkube's live schema:
+Regenerate the TypeScript types from qlkube's live schema.
+qlkube must be running with `USE_FULL_CLUSTER=true`, otherwise the queries using tenants, workspaces, or shared volumes fail validation:
 
 ```bash
 cd frontend
@@ -179,8 +187,8 @@ See [`keycloak/README.md`](keycloak/README.md) for the default `john.doe` / `joh
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `invalid_scope: Invalid scopes: openid profile email api` at login | The `api` client scope is missing from the realm | This should already be present if you installed from `keycloak/manifests/`. Otherwise, create it (Admin Console → Client Scopes), and add it as a default scope on the `k8s` client |
-| `Cannot query field "workspaceWrapperTenantV1alpha2"` / `"tenantV1alpha2Wrapper"` | A wrapper is missing in `qlkube/src/wrappers.js` | See section 2, "qlkube's local configuration files" |
-| `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"` | The `tenants` resource is missing in `qlkube/src/subscriptions.js` | See section 2 |
+| `Cannot query field "workspaceWrapperTenantV1alpha2"` / `"tenantV1alpha2Wrapper"` | qlkube is running without `USE_FULL_CLUSTER=true`, or a wrapper is missing in `wrappersFull` in `qlkube/src/config.js` | See section 2, "qlkube's configuration file" |
+| `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"` | qlkube is running without `USE_FULL_CLUSTER=true`, or the `tenants` resource is missing in `subscriptionsFull` in `qlkube/src/config.js` | See section 2, "qlkube's configuration file" |
 | Login works, but the dashboard is empty, and the tenant is always "not ready" | The Keycloak user is not verified (`emailVerified: false`), or the main operator is not running | Verify the user in Keycloak, and run the main operator (`operators/README.md`) |
 | `bind: address already in use` restarting a port-forward or operator | A previous process (often the compiled Go binary, not the wrapper script) is still alive | Run `ss -tlnp \| grep <port>` to find the real PID, then `kill -9 <pid>` |
 | Refresh token rejected (`400` on `/protocol/openid-connect/token`, Keycloak log says `"Token is not active"`) | With more than 1 Keycloak replica, the Service can route a request to a different pod than the one that issued the token (the Infinispan session cache is not perfectly synced) | Scale down to 1 replica (section 5, and the default) |
