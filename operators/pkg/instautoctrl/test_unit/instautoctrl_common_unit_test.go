@@ -20,9 +20,108 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
+	clctx "github.com/netgroup-polito/CrownLabs/operators/pkg/clcontext"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/instautoctrl"
 )
+
+var _ = Describe("RetrieveEnvironmentList", func() {
+	const namespace = "retrieve-env-list"
+
+	var (
+		instance       *clv1alpha2.Instance
+		storedTemplate *clv1alpha2.Template
+		templateGets   int
+		kubeClient     client.Client
+	)
+
+	newTemplate := func(name string, environments ...string) *clv1alpha2.Template {
+		template := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
+		for _, env := range environments {
+			template.Spec.EnvironmentList = append(template.Spec.EnvironmentList, clv1alpha2.Environment{Name: env})
+		}
+		return template
+	}
+
+	environmentNames := func(environments []*clv1alpha2.Environment) []string {
+		names := make([]string, 0, len(environments))
+		for _, env := range environments {
+			names = append(names, env.Name)
+		}
+		return names
+	}
+
+	BeforeEach(func() {
+		instance = &clv1alpha2.Instance{
+			ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: namespace},
+			Spec:       clv1alpha2.InstanceSpec{Template: clv1alpha2.GenericRef{Name: "template", Namespace: namespace}},
+		}
+		storedTemplate = newTemplate("template", "stored")
+		templateGets = 0
+	})
+
+	JustBeforeEach(func() {
+		testScheme := runtime.NewScheme()
+		Expect(scheme.AddToScheme(testScheme)).To(Succeed())
+		Expect(clv1alpha2.AddToScheme(testScheme)).To(Succeed())
+		builder := fake.NewClientBuilder().WithScheme(testScheme)
+		if storedTemplate != nil {
+			builder = builder.WithObjects(storedTemplate)
+		}
+		kubeClient = builder.WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if _, ok := obj.(*clv1alpha2.Template); ok {
+					templateGets++
+				}
+				return c.Get(ctx, key, obj, opts...)
+			},
+		}).Build()
+	})
+
+	It("should use the instance template embedded in the context, without retrieving it", func() {
+		contextTemplate := newTemplate("template", "from-context")
+		ctx, _ := clctx.TemplateInto(context.Background(), contextTemplate)
+
+		environments, err := instautoctrl.RetrieveEnvironmentList(ctx, kubeClient, instance)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(environments).To(HaveLen(1))
+		Expect(environments[0]).To(BeIdenticalTo(&contextTemplate.Spec.EnvironmentList[0]))
+		Expect(templateGets).To(BeZero())
+	})
+
+	It("should retrieve the template when the context does not embed one", func() {
+		environments, err := instautoctrl.RetrieveEnvironmentList(context.Background(), kubeClient, instance)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(environmentNames(environments)).To(Equal([]string{"stored"}))
+		Expect(templateGets).To(Equal(1))
+	})
+
+	It("should retrieve the template when the context embeds a different one", func() {
+		ctx, _ := clctx.TemplateInto(context.Background(), newTemplate("other-template", "other"))
+
+		environments, err := instautoctrl.RetrieveEnvironmentList(ctx, kubeClient, instance)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(environmentNames(environments)).To(Equal([]string{"stored"}))
+		Expect(templateGets).To(Equal(1))
+	})
+
+	When("the template does not exist", func() {
+		BeforeEach(func() { storedTemplate = nil })
+
+		It("should return an error", func() {
+			_, err := instautoctrl.RetrieveEnvironmentList(context.Background(), kubeClient, instance)
+			Expect(err).To(HaveOccurred())
+			Expect(templateGets).To(Equal(1))
+		})
+	})
+})
 
 var _ = Describe("Common", func() {
 	var _ = Describe("ParseDurationWithDays", func() {

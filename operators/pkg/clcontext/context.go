@@ -53,9 +53,10 @@ func TemplateInto(ctx context.Context, template *clv1alpha2.Template) (context.C
 	return objectInto(ctx, templateKey, template)
 }
 
-// TemplateFrom retrieves the template object from the given context.
+// TemplateFrom retrieves the template object from the given context, or nil if it is not present.
 func TemplateFrom(ctx context.Context) *clv1alpha2.Template {
-	return ctx.Value(templateKey).(*clv1alpha2.Template)
+	template, _ := ctx.Value(templateKey).(*clv1alpha2.Template)
+	return template
 }
 
 // TenantInto returns a copy of the context and the respective logger with the given tenant embedded.
