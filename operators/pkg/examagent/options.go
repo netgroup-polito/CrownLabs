@@ -27,12 +27,11 @@ import (
 )
 
 type options struct {
-	AllowedIPs       string
-	Namespace        string
-	BasePath         string
-	ListenerAddr     string
-	PrintRequestBody bool
-	ipNets           []*net.IPNet
+	AllowedIPs   string
+	Namespace    string
+	BasePath     string
+	ListenerAddr string
+	ipNets       []*net.IPNet
 }
 
 // Options object holds all the examagent parameters.
@@ -42,10 +41,8 @@ var Options options
 func (o *options) Init() {
 	flag.StringVar(&o.ListenerAddr, "address", ":8888", "[address]:port of the landing server")
 	flag.StringVar(&o.Namespace, "namespace", "", "Namespace in which Templates are stored and instances will be created")
-	flag.StringVar(&o.AllowedIPs, "allowed-ips", "", "Comma separated list of CIDRs that are allowed to create new instances")
+	flag.StringVar(&o.AllowedIPs, "allowed-ips", "", "Comma separated list of CIDRs allowed to manage instances and retrieve instance JSON")
 	flag.StringVar(&o.BasePath, "base-path", "/api", "Base path of the Exam Agent API")
-	flag.BoolVar(&o.PrintRequestBody, "print-request-body", false, "Print the request body (WARNING: might be unstable)")
-
 	restcfg.InitFlags(nil)
 
 	klog.InitFlags(nil)
@@ -59,9 +56,7 @@ func (o *options) Parse() error {
 		return errors.New("missing argument: namespace")
 	}
 
-	if o.AllowedIPs == "" {
-		klog.Infoln("No whitelist IPs have been specified: all IPs are allowed")
-	} else {
+	if o.AllowedIPs != "" {
 		ips := strings.Split(o.AllowedIPs, ",")
 		o.ipNets = make([]*net.IPNet, len(ips))
 		for i, ip := range ips {
