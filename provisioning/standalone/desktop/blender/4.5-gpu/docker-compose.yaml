@@ -2,7 +2,7 @@
 services:
   newdesktop:
     build: .
-    image: harbor.ng.crownlabs.polito.it/crownlabs-standalone/blender-5.1:v0.1.2
+    image: harbor.ng.crownlabs.polito.it/crownlabs-standalone/blender-4.5-gpu:v0.1.2
     restart: unless-stopped
     ports:
       - "8090:8080"
