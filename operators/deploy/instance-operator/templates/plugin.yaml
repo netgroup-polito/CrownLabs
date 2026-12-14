@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "instance-operator.labels" . | nindent 4 }}
 spec:
-  domainHooks:
+  launcherHooks:
   - condition: >-
       "crownlabs.polito.it/native-vnc" in vmi.Labels &&
       vmi.Labels['crownlabs.polito.it/native-vnc'] == 'true'
@@ -15,6 +15,7 @@ spec:
       vmi.Labels['{{ index $label 0 }}'] == '{{ index $label 1 }}'
       {{- end }}
     cel:
+      hookPoint: GuestDefinition
       expression: >-
         Domain{QEMUCommandline: DomainQEMUCommandline{Args: [
           DomainQEMUCommandlineArg{Value: "-vnc"},
