@@ -35,11 +35,8 @@ jobs:
       - name: Configure
         id: configure
         run: |
-          # The ref of the commit to checkout (do not use the merge commit if pull request)
-          if [[ "${{ github.event_name }}" == "pull_request_target" ]]; then
-            echo "ref=${{ github.event.pull_request.head.sha }}" >> $GITHUB_OUTPUT
-            echo "repo-name=${{ github.event.pull_request.head.repo.full_name }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ steps.version.outputs.version }}" != "" ]]; then
+          # The ref of the commit to checkout
+          if [[ "${{ steps.version.outputs.version }}" != "" ]]; then
             echo "ref=${{ steps.version.outputs.version }}" >> $GITHUB_OUTPUT
             echo "repo-name=${{ github.repository }}" >> $GITHUB_OUTPUT
           else
