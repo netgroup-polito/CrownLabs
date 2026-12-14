@@ -118,6 +118,7 @@ operator:
       webhooks: true
       imageList: true
       instanceSnapshot: true
+      workspaceNotifications: false
       activityTracking: true
     keycloak:
       url: "https://auth.crownlabs.example.com/"
