@@ -63,7 +63,7 @@ qlkube:
     repository: crownlabs/qlkube
   rbacResourcesName: crownlabs-qlkube
   harborToken: {}
-  useFullCluster: false
+  useFullCluster: true
 
 operator:
   replicaCount: 1
