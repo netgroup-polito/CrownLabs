@@ -189,20 +189,25 @@ func (r *InstanceTerminationReconciler) updateTerminationStatus(ctx context.Cont
 }
 
 // TerminateInstance terminates the Instance.
+//
+// The termination time is recorded before stopping the instance: once stopped, the instance
+// no longer matches the termination selector, so a timestamp recorded afterwards could be lost.
+// If stopping fails, the instance keeps running with the termination time already set, and
+// the returned error lets the caller retry: the operation is idempotent and converges.
 func (r *InstanceTerminationReconciler) TerminateInstance(ctx context.Context, instance *clv1alpha2.Instance) error {
 	log := ctrl.LoggerFrom(ctx).WithName("termination")
 	log.Info("terminating instance")
 
 	submissionRequired := false
 
-	environmentList, err := RetrieveEnvironmentList(ctx, r.Client, instance)
-	if err != nil {
-		log.Info("failed retrieving environment list", "error", err)
+	now := metav1.Now()
+	if err := r.updateTerminationStatus(ctx, instance, &now, now); err != nil {
 		return err
 	}
 
-	now := metav1.Now()
-	if err := r.updateTerminationStatus(ctx, instance, &now, now); err != nil {
+	environmentList, err := RetrieveEnvironmentList(ctx, r.Client, instance)
+	if err != nil {
+		log.Info("failed retrieving environment list", "error", err)
 		return err
 	}
 
