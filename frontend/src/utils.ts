@@ -1,5 +1,9 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import type { EnvironmentType, Phase2, Phase5 } from './generated-types';
+import type {
+  EnvironmentType,
+  InstanceStatusPhase,
+  SharedVolumeStatusPhase,
+} from './generated-types';
 import { Role } from './generated-types';
 import type { ContainerStartupOptionsForm } from './components/workspaces/ModalCreateTemplate/types';
 import { VITE_APP_CUSTOM_RESOURCES } from './env';
@@ -37,6 +41,7 @@ export type TemplateEnvironment = {
   mountMyDriveVolume?: boolean;
   sharedVolumeMounts: Array<{
     name: string;
+    namespace: string;
     mountPath: string;
     readOnly: boolean;
   }>;
@@ -55,7 +60,7 @@ export type InstanceResources = {
 
 export type InstanceEnvironment = {
   name: string;
-  phase?: Phase2;
+  phase?: InstanceStatusPhase;
   ip?: string;
   guiEnabled?: boolean;
   persistent?: boolean;
@@ -100,7 +105,7 @@ export type Instance = {
   name: string;
   prettyName: string;
   ip: string;
-  status: Phase2;
+  status: InstanceStatusPhase;
   url: string | null;
   timeStamp: string;
   lastActivity: string;
@@ -128,14 +133,14 @@ export type SharedVolume = {
   name: string;
   prettyName: string;
   size: string;
-  status: Phase5;
+  phase: SharedVolumeStatusPhase;
   timeStamp: string;
   namespace: string;
 };
 
 export type PublicExposure = {
   externalIP: string;
-  phase: Phase2;
+  phase: InstanceStatusPhase;
   ports: Array<PortListItem>;
 };
 

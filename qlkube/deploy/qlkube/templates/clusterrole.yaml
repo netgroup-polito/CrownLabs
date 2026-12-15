@@ -4,19 +4,17 @@ metadata:
   name: {{ .Values.rbacResourcesName }}
   labels: {{- include "qlkube.labels" . | nindent 4 }}
 rules:
-  {{- range .Values.configuration.subscriptions.apis }}
+  # qlkube watches the resources listed in the `subscriptions` of config.js:
+  # read access to the whole API group keeps the chart independent of them.
+  # Users' own permissions are still checked before forwarding any event.
   - apiGroups:
-      - {{ .group }}
+      - crownlabs.polito.it
     resources:
-    {{- range .resources }}
-      - {{ .resource }}
-      - {{ .resource }}/status
-    {{- end }}
+      - "*"
     verbs:
       - get
       - list
       - watch
-  {{- end }}
   - apiGroups:
       - ""
     resources:

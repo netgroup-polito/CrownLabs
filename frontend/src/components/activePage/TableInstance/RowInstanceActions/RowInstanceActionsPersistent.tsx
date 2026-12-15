@@ -7,7 +7,10 @@ import {
   PlayCircleOutlined,
 } from '@ant-design/icons';
 import { type Instance } from '../../../../utils';
-import { Phase2, useApplyInstanceMutation } from '../../../../generated-types';
+import {
+  InstanceStatusPhase,
+  useApplyInstanceMutation,
+} from '../../../../generated-types';
 import { setInstanceRunning } from '../../../../utilsLogic';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
 import type { ApolloError } from '@apollo/client';
@@ -63,7 +66,8 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
     );
   }, [instance, workspaceAvailableQuota]);
 
-  return status === Phase2.Ready || status === Phase2.ResourceQuotaExceeded ? (
+  return status === InstanceStatusPhase.Ready ||
+    status === InstanceStatusPhase.ResourceQuotaExceeded ? (
     <Tooltip placement="top" title="Power off">
       <Button
         loading={disabled}
@@ -84,7 +88,7 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
         onClick={() => mutateInstanceStatus(false)}
       />
     </Tooltip>
-  ) : status === Phase2.Off ? (
+  ) : status === InstanceStatusPhase.Off ? (
     <Tooltip placement="top" title="Start">
       <Button
         loading={disabled}
