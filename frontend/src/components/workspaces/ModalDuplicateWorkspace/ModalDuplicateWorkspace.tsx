@@ -256,7 +256,7 @@ const DuplicateWorkspaceForm: FC<IDuplicateWorkspaceFormProps> = ({
         </Col>
         <Col xs={24} sm={12}>
           <Form.Item
-            label="Name"
+            label="New workspace"
             name="name"
             rules={workspaceNameRules(existingWorkspaceNames)}
             tooltip="Unique identifier for the workspace (lowercase, alphanumeric, hyphens only)"
