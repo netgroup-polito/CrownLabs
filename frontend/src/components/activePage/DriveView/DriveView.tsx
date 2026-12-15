@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Spin, Button, Alert } from 'antd';
 import { LoadingOutlined, FolderOpenOutlined } from '@ant-design/icons';
 import { useMydrive } from './useMydrive';
-import { Phase2 } from '../../../generated-types';
+import { InstanceStatusPhase } from '../../../generated-types';
 import './DriveView.css';
 
 const DriveView: React.FC = () => {
@@ -25,7 +25,7 @@ const DriveView: React.FC = () => {
     // Status can be undefined if no instance exists yet
     const currentStatus = mydriveInstance?.status;
 
-    if (currentStatus === Phase2.Ready) {
+    if (currentStatus === InstanceStatusPhase.Ready) {
       if (!initialCheckDoneRef.current) {
         // Was ready immediately on load - no delay needed
         setReadyDelayed(true);
@@ -66,15 +66,15 @@ const DriveView: React.FC = () => {
       startDriveInstance();
     }
     // If instance is off, start it
-    else if (mydriveInstance.status === Phase2.Off) {
+    else if (mydriveInstance.status === InstanceStatusPhase.Off) {
       hasStartedRef.current = true;
       startDriveInstance();
     }
     // If instance exists and is ready or starting, don't do anything
     else if (
-      mydriveInstance.status === Phase2.Ready ||
-      mydriveInstance.status === Phase2.Starting ||
-      mydriveInstance.status === Phase2.Importing
+      mydriveInstance.status === InstanceStatusPhase.Ready ||
+      mydriveInstance.status === InstanceStatusPhase.Starting ||
+      mydriveInstance.status === InstanceStatusPhase.Importing
     ) {
       hasStartedRef.current = true; // Mark as handled
     }
@@ -95,7 +95,7 @@ const DriveView: React.FC = () => {
   };
 
   const isInstanceReady =
-    mydriveInstance && mydriveInstance.status === Phase2.Ready;
+    mydriveInstance && mydriveInstance.status === InstanceStatusPhase.Ready;
 
   let content: React.ReactNode;
   let containerClassName = 'drive-view-container';
