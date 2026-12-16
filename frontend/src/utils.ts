@@ -1,6 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type {
   EnvironmentType,
+  GuiMode,
   InstanceStatusPhase,
   SharedVolumeStatusPhase,
 } from './generated-types';
@@ -33,7 +34,7 @@ export type Resources = {
 };
 export type TemplateEnvironment = {
   name: string;
-  guiEnabled: boolean;
+  guiMode?: GuiMode;
   persistent: boolean;
   environmentType?: EnvironmentType;
   resources: Resources;
@@ -62,7 +63,7 @@ export type InstanceEnvironment = {
   name: string;
   phase?: InstanceStatusPhase;
   ip?: string;
-  guiEnabled?: boolean;
+  guiMode?: GuiMode;
   persistent?: boolean;
   environmentType?: EnvironmentType;
   quota: InstanceResources;
@@ -277,6 +278,9 @@ export function formatRelativeDate(value?: string, now = new Date()): string {
     normalizedMonths === 1 ? 'month' : 'months'
   } ago`;
 }
+
+export const instanceUidFromUrl = (url?: string | null) =>
+  url?.match(/\/instance\/([^/]+)\/?$/)?.[1];
 
 export type WorkspaceEntry = { role: Role; name: string };
 
