@@ -1,23 +1,31 @@
 sig/api:
-  - operators/**/*
+  - changed-files:
+      - any-glob-to-any-file:
+          - operators/**
+          - qlkube/**
 
 sig/ui:
-  - frontend/**/*
-
-sig/operations:
-  - infrastructure/**/*
+  - changed-files:
+      - any-glob-to-any-file:
+          - frontend/**
 
 sig/user-environment:
-  - provisioning/virtual-machines/**/*
-  - provisioning/containers/**/*
+  - changed-files:
+      - any-glob-to-any-file:
+          - provisioning/virtual-machines/**
+          - provisioning/containers/**
 
 sig/devops:
-  - .github/**/*
-  - ./**/deploy/**/*
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - "**/deploy/**"
+          - "dev-local/**"
 
 sig/community:
-  - AUTHORS
-  - ./**/*/README.md
-  - LICENSE
-  - README.md
-  - documentation/**/*
+  - changed-files:
+      - any-glob-to-any-file:
+          - AUTHORS
+          - LICENSE
+          - "**/README.md"
+          - documentation/**
