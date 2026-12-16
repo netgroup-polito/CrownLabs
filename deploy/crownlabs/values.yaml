@@ -3,6 +3,8 @@
 # Declare variables to be passed into your templates.
 
 global:
+  # Namespace for both ClusterFlavor resolution and the default ImageList source.
+  clusterFlavorNamespace: crownlabs-clusterflavors
   version: "" # default set while packaging
   gateway:
     name: "crownlabs-main"
@@ -71,6 +73,7 @@ frontend-app:
       enabled: false
       standalone: harbor-standalone
       containerdisks: harbor-containerdisks
+      clusterFlavors: local-clusterflavors
     publicRegistryNameDestination: crownlabs-public-snapshots
 
     defaultTimeouts:
@@ -145,6 +148,9 @@ operator:
           registryName: crownlabs-public-snapshots
           type: public-snapshots
           namespace: crownlabs-public-snapshots
+        - name: clusterflavors
+          type: clusterflavors
+          imageListName: local-clusterflavors
     activityTracking:
       debounceInterval: "15m"
   webhook:
