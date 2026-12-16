@@ -83,7 +83,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				Image:           "some-image:v0",
 				EnvironmentType: clv1alpha2.ClassStandalone,
 				Persistent:      false,
-				GuiEnabled:      true,
+				GuiMode:         clv1alpha2.GuiModeWeb,
 				Resources: clv1alpha2.EnvironmentResources{
 					ResourceSpec: apicommon.ResourceSpec{
 						CPU:    1,
@@ -98,7 +98,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				Image:           "some-image-dev:v1",
 				EnvironmentType: clv1alpha2.ClassStandalone,
 				Persistent:      true,
-				GuiEnabled:      true,
+				GuiMode:         clv1alpha2.GuiModeWeb,
 				Resources: clv1alpha2.EnvironmentResources{
 					ResourceSpec: apicommon.ResourceSpec{
 						CPU:    1,
@@ -454,6 +454,132 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 				})
 			})
 		})
+
+		When("the graphical desktop is configured", func() {
+			SetGuiModes := func(name string, guiModes [2]clv1alpha2.GuiMode) {
+				BeforeEach(func() {
+					testName = name
+					for i := range environmentList {
+						environmentList[i].EnvironmentType = clv1alpha2.ClassVM
+						environmentList[i].Persistent = false
+						environmentList[i].GuiMode = guiModes[i]
+					}
+					runInstance = true
+				})
+			}
+
+			Context("through guiMode Web", func() {
+				SetGuiModes("test-vm-gui-web", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeWeb, clv1alpha2.GuiModeWeb})
+
+				It("Should set the instance URL and no websocket endpoint", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(Equal(fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)))
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).To(BeEmpty())
+					}
+				})
+			})
+
+			Context("through guiMode Native", func() {
+				SetGuiModes("test-vm-gui-native", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeNative, clv1alpha2.GuiModeNative})
+
+				It("Should set the websocket endpoints and no instance URL", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(BeEmpty())
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).To(Equal(
+							fmt.Sprintf("wss://%v%v/%v/%v/", host, InstanceURLPrefix, instance.UID, instance.Status.Environments[i].Name)))
+					}
+				})
+			})
+
+			Context("through both guiModes", func() {
+				SetGuiModes("test-vm-gui-mixed", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeWeb, clv1alpha2.GuiModeNative})
+
+				It("Should set the instance URL and the websocket endpoint of the Native environment only", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(Equal(fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)))
+					Expect(instance.Status.Environments[0].VNCEndpoint).To(BeEmpty())
+					Expect(instance.Status.Environments[1].VNCEndpoint).To(Equal(
+						fmt.Sprintf("wss://%v%v/%v/%v/", host, InstanceURLPrefix, instance.UID, instance.Status.Environments[1].Name)))
+				})
+			})
+		})
+
+		When("the template graphical desktop changes after the instance creation", func() {
+			BeforeEach(func() {
+				testName = "test-vm-gui-recorded"
+				for i := range environmentList {
+					environmentList[i].EnvironmentType = clv1alpha2.ClassVM
+					environmentList[i].Persistent = false
+					environmentList[i].GuiMode = clv1alpha2.GuiModeNative
+				}
+				runInstance = true
+			})
+
+			It("Should keep exposing the environments with the mode they were created with", func() {
+				Expect(RunReconciler()).To(Succeed())
+
+				By("Recording the graphical desktop mode on the instance", func() {
+					for _, env := range template.Spec.EnvironmentList {
+						Expect(instance.GetLabels()).To(HaveKeyWithValue(forge.GuiModeLabelKey(env.Name), string(clv1alpha2.GuiModeNative)))
+					}
+				})
+
+				By("Switching the template to the Web mode", func() {
+					for i := range template.Spec.EnvironmentList {
+						template.Spec.EnvironmentList[i].GuiMode = clv1alpha2.GuiModeWeb
+					}
+					Expect(k8sClient.Update(ctx, &template)).To(Succeed())
+				})
+
+				By("Restarting the instance, which recreates the exposition resources", func() {
+					instance.Spec.Running = false
+					Expect(k8sClient.Update(ctx, &instance)).To(Succeed())
+					Expect(RunReconciler()).To(Succeed())
+
+					instance.Spec.Running = true
+					Expect(k8sClient.Update(ctx, &instance)).To(Succeed())
+					Expect(RunReconciler()).To(Succeed())
+				})
+
+				By("Asserting the exposition still targets QEMU's native VNC server", func() {
+					for _, env := range template.Spec.EnvironmentList {
+						Expect(instance.GetLabels()).To(HaveKeyWithValue(forge.GuiModeLabelKey(env.Name), string(clv1alpha2.GuiModeNative)))
+
+						Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(&instance, env.Name), &service)).To(Succeed())
+						Expect(service.Spec.Ports).To(ContainElement(HaveField("Port", BeEquivalentTo(forge.NativeVNCPortNumber))))
+
+						Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(&instance, env.Name), &httpRoute)).To(Succeed())
+						Expect(*httpRoute.Spec.Rules[0].BackendRefs[0].Port).To(BeEquivalentTo(forge.NativeVNCPortNumber))
+					}
+				})
+
+				By("Asserting the status still points to the websocket endpoints", func() {
+					Expect(instance.Status.URL).To(BeEmpty())
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).ToNot(BeEmpty())
+					}
+				})
+			})
+		})
+
+		When("the environment has no guiMode", func() {
+			BeforeEach(func() {
+				testName = "test-vm-no-gui"
+				for i := range environmentList {
+					environmentList[i].EnvironmentType = clv1alpha2.ClassVM
+					environmentList[i].Persistent = false
+					environmentList[i].GuiMode = ""
+				}
+				runInstance = true
+			})
+
+			It("Should not set the instance URL", func() {
+				Expect(RunReconciler()).To(Succeed())
+				Expect(instance.Status.URL).To(BeEmpty())
+			})
+		})
 	})
 
 	PodStatusIt := func(t string, envtype clv1alpha2.EnvironmentType, persistent bool) {
@@ -649,7 +775,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 						Image:           "some-image:v0",
 						EnvironmentType: clv1alpha2.ClassContainer,
 						Persistent:      false,
-						GuiEnabled:      true,
+						GuiMode:         clv1alpha2.GuiModeWeb,
 						Resources: clv1alpha2.EnvironmentResources{
 							ResourceSpec: apicommon.ResourceSpec{
 								CPU:    1,
@@ -829,7 +955,7 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 						Image:           "some-image:v0",
 						EnvironmentType: clv1alpha2.ClassStandalone,
 						Persistent:      false,
-						GuiEnabled:      true,
+						GuiMode:         clv1alpha2.GuiModeWeb,
 						Resources: clv1alpha2.EnvironmentResources{
 							ResourceSpec: apicommon.ResourceSpec{
 								CPU:    1,
@@ -888,7 +1014,6 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 			runInstance = true
 			for i := range environmentList {
 				environmentList[i].EnvironmentType = clv1alpha2.ClassStandalone
-				environmentList[i].GuiEnabled = true
 			}
 		})
 

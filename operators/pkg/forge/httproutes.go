@@ -160,6 +160,9 @@ func HTTPRouteRuleFilters(environment *clv1alpha2.Environment) []gatewayv1.HTTPR
 			return filters
 		}
 	case clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassVM:
+		if NativeVNCEnabled(environment) {
+			filters = append(filters, StripCookieHeaderFilter())
+		}
 		return filters
 	default:
 		return nil
@@ -183,6 +186,19 @@ func URLRewriteFilter(target string) gatewayv1.HTTPRouteFilter {
 	}
 
 	return filter
+}
+
+// StripCookieHeaderFilter returns a RequestHeaderModifier filter that removes the Cookie
+// header before forwarding to the backend. Used for native-VNC environments, whose QEMU
+// websocket listener has a small header-size limit and rejects the large session cookies
+// forwarded by the authentication gate.
+func StripCookieHeaderFilter() gatewayv1.HTTPRouteFilter {
+	return gatewayv1.HTTPRouteFilter{
+		Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier,
+		RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
+			Remove: []string{"Cookie"},
+		},
+	}
 }
 
 // GUI Path helpers for the environment GUI exposure.
@@ -217,4 +233,9 @@ func ExpositionGuiStatusURL(host string, environment *clv1alpha2.Environment, in
 // ExpositionGuiStatusInstanceURL returns the root of the route url targeting an environment within the instance.
 func ExpositionGuiStatusInstanceURL(host string, instance *clv1alpha2.Instance) string {
 	return fmt.Sprintf("https://%v%v/%v/", host, ExpositionInstancePrefix, instance.UID)
+}
+
+// ExpositionVNCEndpoint returns the websocket endpoint of the native VNC server of the environment.
+func ExpositionVNCEndpoint(host string, environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) string {
+	return fmt.Sprintf("wss://%v%v/%v/%v/", host, ExpositionInstancePrefix, instance.UID, environment.Name)
 }
