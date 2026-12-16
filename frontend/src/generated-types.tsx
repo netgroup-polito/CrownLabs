@@ -4839,6 +4839,14 @@ export type ApplyWorkspaceMutationVariables = Exact<{
 
 export type ApplyWorkspaceMutation = { __typename?: 'Mutation', applyWorkspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null };
 
+export type CopyTemplateMutationVariables = Exact<{
+  workspaceNamespace: Scalars['String']['input'];
+  template: ItPolitoCrownlabsV1alpha2TemplateInput;
+}>;
+
+
+export type CopyTemplateMutation = { __typename?: 'Mutation', copiedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
+
 export type CreateInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
   templateId: Scalars['String']['input'];
@@ -5026,7 +5034,7 @@ export type WorkspaceQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceQuery = { __typename?: 'Query', workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, labels?: any | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null } | null } | null };
+export type WorkspaceQuery = { __typename?: 'Query', workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, labels?: any | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null } | null, status?: { __typename?: 'WorkspaceStatus', namespace?: { __typename?: 'Namespace', name?: string | null, created: boolean } | null } | null } | null };
 
 export type WorkspaceImagesQueryVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
@@ -5041,6 +5049,13 @@ export type WorkspaceQuotasQueryVariables = Exact<{
 
 
 export type WorkspaceQuotasQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
+
+export type WorkspaceTemplatesForCopyQueryVariables = Exact<{
+  workspaceNamespace: Scalars['String']['input'];
+}>;
+
+
+export type WorkspaceTemplatesForCopyQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null, spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, image: string, environmentType: EnvironmentType, guiEnabled?: boolean | null, disableControls?: boolean | null, persistent?: boolean | null, rewriteURL?: boolean | null, storageClassName?: string | null, mountMyDriveVolume: boolean, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, memory: any, disk?: any | null, otherResources?: any | null, reservedCPUPercentage: number }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null> } | null } | null> } | null };
 
 export type WorkspacesQueryVariables = Exact<{
   labels?: InputMaybe<Scalars['String']['input']>;
@@ -5543,6 +5558,46 @@ export function useApplyWorkspaceMutation(baseOptions?: Apollo.MutationHookOptio
 export type ApplyWorkspaceMutationHookResult = ReturnType<typeof useApplyWorkspaceMutation>;
 export type ApplyWorkspaceMutationResult = Apollo.MutationResult<ApplyWorkspaceMutation>;
 export type ApplyWorkspaceMutationOptions = Apollo.BaseMutationOptions<ApplyWorkspaceMutation, ApplyWorkspaceMutationVariables>;
+export const CopyTemplateDocument = gql`
+    mutation copyTemplate($workspaceNamespace: String!, $template: ItPolitoCrownlabsV1alpha2TemplateInput!) {
+  copiedTemplate: createCrownlabsPolitoItV1alpha2NamespacedTemplate(
+    namespace: $workspaceNamespace
+    itPolitoCrownlabsV1alpha2TemplateInput: $template
+  ) {
+    metadata {
+      name
+      namespace
+    }
+  }
+}
+    `;
+export type CopyTemplateMutationFn = Apollo.MutationFunction<CopyTemplateMutation, CopyTemplateMutationVariables>;
+
+/**
+ * __useCopyTemplateMutation__
+ *
+ * To run a mutation, you first call `useCopyTemplateMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCopyTemplateMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [copyTemplateMutation, { data, loading, error }] = useCopyTemplateMutation({
+ *   variables: {
+ *      workspaceNamespace: // value for 'workspaceNamespace'
+ *      template: // value for 'template'
+ *   },
+ * });
+ */
+export function useCopyTemplateMutation(baseOptions?: Apollo.MutationHookOptions<CopyTemplateMutation, CopyTemplateMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CopyTemplateMutation, CopyTemplateMutationVariables>(CopyTemplateDocument, options);
+      }
+export type CopyTemplateMutationHookResult = ReturnType<typeof useCopyTemplateMutation>;
+export type CopyTemplateMutationResult = Apollo.MutationResult<CopyTemplateMutation>;
+export type CopyTemplateMutationOptions = Apollo.BaseMutationOptions<CopyTemplateMutation, CopyTemplateMutationVariables>;
 export const CreateInstanceDocument = gql`
     mutation createInstance($tenantNamespace: String!, $templateId: String!, $workspaceNamespace: String!, $tenantId: String!, $generateName: String = "instance-", $nodeSelector: JSON) {
   createdInstance: createCrownlabsPolitoItV1alpha2NamespacedInstance(
@@ -6833,6 +6888,12 @@ export const WorkspaceDocument = gql`
       prettyName
       autoEnroll
     }
+    status {
+      namespace {
+        name
+        created
+      }
+    }
   }
 }
     `;
@@ -6976,6 +7037,99 @@ export type WorkspaceQuotasQueryHookResult = ReturnType<typeof useWorkspaceQuota
 export type WorkspaceQuotasLazyQueryHookResult = ReturnType<typeof useWorkspaceQuotasLazyQuery>;
 export type WorkspaceQuotasSuspenseQueryHookResult = ReturnType<typeof useWorkspaceQuotasSuspenseQuery>;
 export type WorkspaceQuotasQueryResult = Apollo.QueryResult<WorkspaceQuotasQuery, WorkspaceQuotasQueryVariables>;
+export const WorkspaceTemplatesForCopyDocument = gql`
+    query workspaceTemplatesForCopy($workspaceNamespace: String!) {
+  templateList: itPolitoCrownlabsV1alpha2TemplateList(
+    namespace: $workspaceNamespace
+  ) {
+    templates: items {
+      metadata {
+        name
+        namespace
+      }
+      spec {
+        prettyName
+        description
+        allowPublicExposure
+        nodeSelector
+        cleanup {
+          deleteAfterCreation
+          stopAfterInactivity
+          deleteAfterInactivity
+        }
+        environmentList {
+          name
+          image
+          environmentType
+          guiEnabled
+          disableControls
+          persistent
+          rewriteURL
+          storageClassName
+          mountMyDriveVolume
+          containerStartupOptions {
+            sourceArchiveURL
+            contentPath
+            startupArgs
+            enforceWorkdir
+          }
+          resources {
+            cpu
+            memory
+            disk
+            otherResources
+            reservedCPUPercentage
+          }
+          sharedVolumeMounts {
+            sharedVolume {
+              name
+              namespace
+            }
+            mountPath
+            readOnly
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useWorkspaceTemplatesForCopyQuery__
+ *
+ * To run a query within a React component, call `useWorkspaceTemplatesForCopyQuery` and pass it any options that fit your needs.
+ * When your component renders, `useWorkspaceTemplatesForCopyQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useWorkspaceTemplatesForCopyQuery({
+ *   variables: {
+ *      workspaceNamespace: // value for 'workspaceNamespace'
+ *   },
+ * });
+ */
+export function useWorkspaceTemplatesForCopyQuery(baseOptions: Apollo.QueryHookOptions<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables> & ({ variables: WorkspaceTemplatesForCopyQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>(WorkspaceTemplatesForCopyDocument, options);
+      }
+export function useWorkspaceTemplatesForCopyLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>(WorkspaceTemplatesForCopyDocument, options);
+        }
+// @ts-ignore
+export function useWorkspaceTemplatesForCopySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>): Apollo.UseSuspenseQueryResult<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>;
+export function useWorkspaceTemplatesForCopySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>): Apollo.UseSuspenseQueryResult<WorkspaceTemplatesForCopyQuery | undefined, WorkspaceTemplatesForCopyQueryVariables>;
+export function useWorkspaceTemplatesForCopySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>(WorkspaceTemplatesForCopyDocument, options);
+        }
+export type WorkspaceTemplatesForCopyQueryHookResult = ReturnType<typeof useWorkspaceTemplatesForCopyQuery>;
+export type WorkspaceTemplatesForCopyLazyQueryHookResult = ReturnType<typeof useWorkspaceTemplatesForCopyLazyQuery>;
+export type WorkspaceTemplatesForCopySuspenseQueryHookResult = ReturnType<typeof useWorkspaceTemplatesForCopySuspenseQuery>;
+export type WorkspaceTemplatesForCopyQueryResult = Apollo.QueryResult<WorkspaceTemplatesForCopyQuery, WorkspaceTemplatesForCopyQueryVariables>;
 export const WorkspacesDocument = gql`
     query workspaces($labels: String) {
   workspaces: itPolitoCrownlabsV1alpha1WorkspaceList(labelSelector: $labels) {
