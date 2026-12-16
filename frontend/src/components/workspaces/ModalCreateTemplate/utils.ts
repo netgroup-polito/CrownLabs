@@ -6,6 +6,7 @@ import {
 import {
   EnvironmentType,
   useImageListQuery,
+  GuiMode,
   type ImageListQuery,
   type ImageListQueryVariables,
 } from '../../../generated-types';
@@ -81,7 +82,7 @@ export const getDefaultTemplateEnvironment = (
     registry: '',
     environmentType: EnvironmentType.VirtualMachine,
     persistent: false,
-    gui: true,
+    guiMode: GuiMode.Web,
     cpu: resources.cpu.min,
     ram: resources.ram.min,
     disk: 0,
