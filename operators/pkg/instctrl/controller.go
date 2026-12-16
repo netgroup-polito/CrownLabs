@@ -300,14 +300,21 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 			return err
 		}
 
-		// Calculate GUI requirements
+		// Calculate GUI requirements: the instance URL is the root of the environments
+		// served as web pages, while native VNC desktops are reached through their websocket.
 		switch environment.EnvironmentType {
 		case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 			urlNeeded = true
 		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
-			if environment.GuiMode != "" {
+			if environment.GuiMode == clv1alpha2.GuiModeWeb {
 				urlNeeded = true
 			}
+		}
+
+		if forge.NativeVNCEnabled(environment) {
+			instance.Status.Environments[i].VNCEndpoint = forge.ExpositionVNCEndpoint(r.ExpositionConfig.WebsiteBaseURL, environment, instance)
+		} else {
+			instance.Status.Environments[i].VNCEndpoint = ""
 		}
 	}
 	if urlNeeded {

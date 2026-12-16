@@ -134,6 +134,11 @@ type InstanceStatusEnv struct {
 	// in case it is not contacted from another CrownLabs Instance).
 	IP string `json:"ip,omitempty"`
 
+	// The websocket endpoint of the graphical desktop served by QEMU's native VNC
+	// server. Set only for VM environments with guiMode Native, which are not
+	// reachable as a web page through the instance URL.
+	VNCEndpoint string `json:"vncEndpoint,omitempty"`
+
 	// The amount of time the Instance required to become ready for the first time
 	// upon creation.
 	InitialReadyTime string `json:"initialReadyTime,omitempty"`
@@ -155,7 +160,8 @@ type InstanceStatus struct {
 
 	// The URL that consitutes the root for the urls of each environment within the instance.
 	// It is possible to access the remote desktop of the instance
-	// (in case of graphical environments).
+	// (in case of graphical environments served as web pages: environments with
+	// guiMode Native expose their desktop through vncEndpoint instead).
 	URL string `json:"url,omitempty"`
 
 	// Environments contains the status of the instance's environments.

@@ -233,3 +233,8 @@ func ExpositionGuiStatusURL(host string, environment *clv1alpha2.Environment, in
 func ExpositionGuiStatusInstanceURL(host string, instance *clv1alpha2.Instance) string {
 	return fmt.Sprintf("https://%v%v/%v/", host, ExpositionInstancePrefix, instance.UID)
 }
+
+// ExpositionVNCEndpoint returns the websocket endpoint of the native VNC server of the environment.
+func ExpositionVNCEndpoint(host string, environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) string {
+	return fmt.Sprintf("wss://%v%v/%v/%v/", host, ExpositionInstancePrefix, instance.UID, environment.Name)
+}
