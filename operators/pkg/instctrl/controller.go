@@ -17,6 +17,7 @@ package instctrl
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"time"
@@ -300,14 +301,21 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 			return err
 		}
 
-		// Calculate GUI requirements
+		// Calculate GUI requirements: the instance URL is the root of the environments
+		// served as web pages, while native VNC desktops are reached through their websocket.
 		switch environment.EnvironmentType {
 		case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 			urlNeeded = true
-		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
-			if environment.GuiMode != "" {
+		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassCluster:
+			if environment.GuiMode == clv1alpha2.GuiModeWeb {
 				urlNeeded = true
 			}
+		}
+
+		if forge.NativeVNCEnabled(environment) {
+			instance.Status.Environments[i].VNCEndpoint = forge.ExpositionVNCEndpoint(r.ExpositionConfig.WebsiteBaseURL, environment, instance)
+		} else {
+			instance.Status.Environments[i].VNCEndpoint = ""
 		}
 	}
 	if urlNeeded {
@@ -348,6 +356,10 @@ func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplE
 			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
+	case clv1alpha2.ClassCluster:
+		err := fmt.Errorf("environment type %q is not supported yet", tmplEnv.EnvironmentType)
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+		return err
 	}
 
 	r.setInitialReadyTimeIfNecessary(ctx)

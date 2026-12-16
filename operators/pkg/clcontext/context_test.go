@@ -103,6 +103,12 @@ var _ = Describe("CrownLabs Context Objects", func() {
 				Expect(TemplateFrom(ctx)).To(BeIdenticalTo(&template))
 			})
 		})
+
+		When("no template is stored in the context", func() {
+			It("TemplateFrom should return nil", func() {
+				Expect(TemplateFrom(ctx)).To(BeNil())
+			})
+		})
 	})
 
 	Describe("The context.TenantInto/TenantFrom methods", func() {

@@ -215,8 +215,9 @@ func ExpositionGUIPath(instance *clv1alpha2.Instance, environment *clv1alpha2.En
 		return strings.TrimRight(fmt.Sprintf("%v/%v/%v", ExpositionInstancePrefix, instance.UID, environment.Name), "/")
 	case clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassVM:
 		return strings.TrimRight(fmt.Sprintf("%v/%v/%v/%s", ExpositionInstancePrefix, instance.UID, environment.Name, "(.*)"), "/")
+	default:
+		return ""
 	}
-	return ""
 }
 
 // ExpositionGUICleanPath returns the path of the route targeting the environment GUI vnc or Standalone, without regex.
@@ -232,4 +233,9 @@ func ExpositionGuiStatusURL(host string, environment *clv1alpha2.Environment, in
 // ExpositionGuiStatusInstanceURL returns the root of the route url targeting an environment within the instance.
 func ExpositionGuiStatusInstanceURL(host string, instance *clv1alpha2.Instance) string {
 	return fmt.Sprintf("https://%v%v/%v/", host, ExpositionInstancePrefix, instance.UID)
+}
+
+// ExpositionVNCEndpoint returns the websocket endpoint of the native VNC server of the environment.
+func ExpositionVNCEndpoint(host string, environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) string {
+	return fmt.Sprintf("wss://%v%v/%v/%v/", host, ExpositionInstancePrefix, instance.UID, environment.Name)
 }

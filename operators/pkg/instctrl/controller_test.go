@@ -456,25 +456,54 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 		})
 
 		When("the graphical desktop is configured", func() {
-			GuiModeBody := func(name string, guiMode clv1alpha2.GuiMode) {
+			SetGuiModes := func(name string, guiModes [2]clv1alpha2.GuiMode) {
 				BeforeEach(func() {
 					testName = name
 					for i := range environmentList {
 						environmentList[i].EnvironmentType = clv1alpha2.ClassVM
 						environmentList[i].Persistent = false
-						environmentList[i].GuiMode = guiMode
+						environmentList[i].GuiMode = guiModes[i]
 					}
 					runInstance = true
 				})
-
-				It("Should set the instance URL", func() {
-					Expect(RunReconciler()).To(Succeed())
-					Expect(instance.Status.URL).To(Equal(fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)))
-				})
 			}
 
-			Context("through guiMode Native", func() { GuiModeBody("test-vm-gui-native", clv1alpha2.GuiModeNative) })
-			Context("through guiMode Web", func() { GuiModeBody("test-vm-gui-web", clv1alpha2.GuiModeWeb) })
+			Context("through guiMode Web", func() {
+				SetGuiModes("test-vm-gui-web", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeWeb, clv1alpha2.GuiModeWeb})
+
+				It("Should set the instance URL and no websocket endpoint", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(Equal(fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)))
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).To(BeEmpty())
+					}
+				})
+			})
+
+			Context("through guiMode Native", func() {
+				SetGuiModes("test-vm-gui-native", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeNative, clv1alpha2.GuiModeNative})
+
+				It("Should set the websocket endpoints and no instance URL", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(BeEmpty())
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).To(Equal(
+							fmt.Sprintf("wss://%v%v/%v/%v/", host, InstanceURLPrefix, instance.UID, instance.Status.Environments[i].Name)))
+					}
+				})
+			})
+
+			Context("through both guiModes", func() {
+				SetGuiModes("test-vm-gui-mixed", [2]clv1alpha2.GuiMode{clv1alpha2.GuiModeWeb, clv1alpha2.GuiModeNative})
+
+				It("Should set the instance URL and the websocket endpoint of the Native environment only", func() {
+					Expect(RunReconciler()).To(Succeed())
+					Expect(instance.Status.URL).To(Equal(fmt.Sprintf("https://%v%v/%v/", host, InstanceURLPrefix, instance.UID)))
+					Expect(instance.Status.Environments[0].VNCEndpoint).To(BeEmpty())
+					Expect(instance.Status.Environments[1].VNCEndpoint).To(Equal(
+						fmt.Sprintf("wss://%v%v/%v/%v/", host, InstanceURLPrefix, instance.UID, instance.Status.Environments[1].Name)))
+				})
+			})
 		})
 
 		When("the template graphical desktop changes after the instance creation", func() {
@@ -523,6 +552,13 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 
 						Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(&instance, env.Name), &httpRoute)).To(Succeed())
 						Expect(*httpRoute.Spec.Rules[0].BackendRefs[0].Port).To(BeEquivalentTo(forge.NativeVNCPortNumber))
+					}
+				})
+
+				By("Asserting the status still points to the websocket endpoints", func() {
+					Expect(instance.Status.URL).To(BeEmpty())
+					for i := range instance.Status.Environments {
+						Expect(instance.Status.Environments[i].VNCEndpoint).ToNot(BeEmpty())
 					}
 				})
 			})
@@ -700,6 +736,29 @@ var _ = Describe("The instance-controller Reconcile method", func() {
 
 			It("Should fail instance reconcile", func() {
 				Expect(RunReconciler()).To(HaveOccurred())
+			})
+		})
+
+		When("the environment is a Cluster, which is not supported yet", func() {
+			BeforeEach(func() {
+				testName = "test-cluster-unsupported"
+				environmentList = []clv1alpha2.Environment{{
+					Name:            "wl-cluster",
+					Image:           "crownlabs-clusterflavors/k8s-1-30-basic",
+					EnvironmentType: clv1alpha2.ClassCluster,
+					Resources: clv1alpha2.EnvironmentResources{
+						ResourceSpec: apicommon.ResourceSpec{
+							CPU:    1,
+							Memory: resource.MustParse("1Gi"),
+						},
+						ReservedCPUPercentage: 20,
+					},
+					Cluster: &clv1alpha2.ClusterSpec{WorkersCount: 1},
+				}}
+			})
+
+			It("Should fail instance reconcile", func() {
+				Expect(RunReconciler()).To(MatchError(ContainSubstring(`environment type "Cluster" is not supported yet`)))
 			})
 		})
 	})

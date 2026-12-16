@@ -269,5 +269,10 @@ var _ = Describe("HTTPRoute helpers", func() {
 			u := forge.ExpositionGuiStatusInstanceURL(host, &instance)
 			Expect(u).To(Equal("https://" + host + "/instance/" + instanceUID + "/"))
 		})
+
+		It("ExpositionVNCEndpoint composes the expected websocket endpoint", func() {
+			u := forge.ExpositionVNCEndpoint(host, &env, &instance)
+			Expect(u).To(Equal("wss://" + host + "/instance/" + instanceUID + "/" + env.Name + "/"))
+		})
 	})
 })

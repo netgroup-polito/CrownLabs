@@ -5,7 +5,7 @@ import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import {
   useCreateInstanceMutation,
   useApplyInstanceMutation,
-  Phase2,
+  InstanceStatusPhase,
 } from '../../../generated-types';
 import type { Instance } from '../../../utils';
 import { setInstanceRunning, setInstancePrettyname } from '../../../utilsLogic';
@@ -72,7 +72,10 @@ export const useMydrive = () => {
 
   // Get the drive URL without opening it
   const getDriveUrl = useCallback((): string | null => {
-    if (mydriveInstance?.status === Phase2.Ready && mydriveInstance.url) {
+    if (
+      mydriveInstance?.status === InstanceStatusPhase.Ready &&
+      mydriveInstance.url
+    ) {
       const env = mydriveInstance.environments?.[0];
       if (env) {
         const baseUrl = mydriveInstance.url.endsWith('/')
@@ -97,7 +100,7 @@ export const useMydrive = () => {
 
   // Monitor instance status - just stop loading when ready
   useEffect(() => {
-    if (isLoading && mydriveInstance?.status === Phase2.Ready) {
+    if (isLoading && mydriveInstance?.status === InstanceStatusPhase.Ready) {
       setIsLoading(false);
     }
   }, [mydriveInstance, isLoading]);
@@ -121,9 +124,9 @@ export const useMydrive = () => {
 
     // If instance is ready or already starting/running, no need to do anything
     if (
-      mydriveInstance?.status === Phase2.Ready ||
-      mydriveInstance?.status === Phase2.Starting ||
-      mydriveInstance?.status === Phase2.Importing
+      mydriveInstance?.status === InstanceStatusPhase.Ready ||
+      mydriveInstance?.status === InstanceStatusPhase.Starting ||
+      mydriveInstance?.status === InstanceStatusPhase.Importing
     ) {
       return;
     }
@@ -142,7 +145,7 @@ export const useMydrive = () => {
             workspaceNamespace,
           },
         });
-      } else if (mydriveInstance.status === Phase2.Off) {
+      } else if (mydriveInstance.status === InstanceStatusPhase.Off) {
         // Instance is off, start it
         await setInstanceRunning(true, mydriveInstance, applyInstanceMutation);
       }
@@ -163,7 +166,7 @@ export const useMydrive = () => {
 
   // Reset starting ref when instance becomes ready
   useEffect(() => {
-    if (mydriveInstance?.status === Phase2.Ready) {
+    if (mydriveInstance?.status === InstanceStatusPhase.Ready) {
       isStartingRef.current = false;
     }
   }, [mydriveInstance?.status]);
