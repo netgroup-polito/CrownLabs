@@ -17,7 +17,6 @@ package instctrl
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strconv"
 	"time"
@@ -27,6 +26,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
@@ -55,6 +55,7 @@ type InstanceReconciler struct {
 	WebSSHMasterPublicKey     []byte
 	PublicExposureOpts        forge.PublicExposureOpts
 	MirrorPVCStorageClassName string
+	ClusterFlavorNamespace    string
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
 	// Specifically, it is meant to be set to GinkgoRecover during the tests,
@@ -310,6 +311,8 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 			if environment.GuiMode == clv1alpha2.GuiModeWeb {
 				urlNeeded = true
 			}
+		default:
+			// For any other environment type, no GUI URL is needed
 		}
 
 		if forge.NativeVNCEnabled(environment) {
@@ -357,9 +360,11 @@ func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplE
 			return err
 		}
 	case clv1alpha2.ClassCluster:
-		err := fmt.Errorf("environment type %q is not supported yet", tmplEnv.EnvironmentType)
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
-		return err
+		if err := r.EnforceClusterEnvironment(ctx); err != nil {
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			return err
+		}
+	default:
 	}
 
 	r.setInitialReadyTimeIfNecessary(ctx)
@@ -410,6 +415,15 @@ func (r *InstanceReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		// Here, we use Watches instead of Owns since we need to react also in case a VMI generated from a VM is updated,
 		// to correctly update the instance phase in case of persistent VMs with resource quota exceeded.
 		Watches(&virtv1.VirtualMachineInstance{}, handler.EnqueueRequestsFromMapFunc(r.vmiToInstance))
+
+	// Cluster API is optional: watch Clusters (to refresh the phase of Cluster environments) only if its CRDs are installed.
+	if _, err := mgr.GetRESTMapper().RESTMapping(forge.GVKCluster.GroupKind(), forge.GVKCluster.Version); err == nil {
+		cluster := &unstructured.Unstructured{}
+		cluster.SetGroupVersionKind(forge.GVKCluster)
+		bld = bld.Owns(cluster)
+	} else {
+		mgr.GetLogger().Info("Cluster API Cluster CRD not found, Cluster environments will not be watched", "error", err.Error())
+	}
 
 	return bld.WithOptions(controller.Options{
 		MaxConcurrentReconciles: concurrency,
