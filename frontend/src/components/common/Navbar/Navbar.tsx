@@ -18,7 +18,7 @@ import { LogoutButton } from '../LogoutButton';
 import './Navbar.less';
 import NavbarMenu from './NavbarMenu';
 import { useMydrive } from '../../activePage/DriveView/useMydrive';
-import { Phase2 } from '../../../generated-types';
+import { InstanceStatusPhase } from '../../../generated-types';
 import { AuthContext } from '../../../contexts/AuthContext';
 
 const Header = Layout.Header;
@@ -68,8 +68,8 @@ const Navbar: FC<INavbarProps> = ({ ...props }) => {
     const driveUrl = getDriveUrl();
     const isDriveStarting =
       mydriveInstance &&
-      (mydriveInstance.status === Phase2.Starting ||
-        mydriveInstance.status === Phase2.Importing);
+      (mydriveInstance.status === InstanceStatusPhase.Starting ||
+        mydriveInstance.status === InstanceStatusPhase.Importing);
 
     return {
       linkPosition: b.linkPosition,
