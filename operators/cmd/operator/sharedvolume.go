@@ -44,7 +44,7 @@ func setupSharedVolume(
 	shvol := &sharedvolume.Reconciler{
 		Client:          mgr.GetClient(),
 		TargetLabel:     targetLabel,
-		EventsRecorder:  mgr.GetEventRecorderFor(sharedVolumeCtrl),
+		EventsRecorder:  mgr.GetEventRecorder(sharedVolumeCtrl),
 		PVCStorageClass: sharedVolumeStorageClass,
 	}
 

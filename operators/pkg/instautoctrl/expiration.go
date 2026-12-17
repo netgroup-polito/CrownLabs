@@ -26,7 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/trace"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -43,7 +43,7 @@ import (
 // InstanceExpirationReconciler watches for instances to be terminated.
 type InstanceExpirationReconciler struct {
 	client.Client
-	EventsRecorder                record.EventRecorder
+	EventsRecorder                events.EventRecorder
 	Scheme                        *runtime.Scheme
 	NamespaceWhitelist            metav1.LabelSelector
 	EnableExpirationNotifications bool

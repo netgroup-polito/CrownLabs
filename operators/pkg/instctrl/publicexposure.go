@@ -42,7 +42,7 @@ func (r *InstanceReconciler) EnforcePublicExposure(ctx context.Context) error {
 		if hasOnlyOneEnvironment {
 			return r.enforcePublicExposurePresence(ctx)
 		}
-		r.EventsRecorder.Eventf(instance, corev1.EventTypeWarning, EvPublicExposureMultiEnv, EvPublicExposureMultiEnvMsg)
+		r.EventsRecorder.Eventf(instance, nil, corev1.EventTypeWarning, EvPublicExposureMultiEnv, "Reconcile", EvPublicExposureMultiEnvMsg)
 	}
 	return r.enforcePublicExposureAbsence(ctx)
 }

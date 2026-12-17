@@ -60,7 +60,7 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 	var flavor clv1alpha2.ClusterFlavor
 	if err := r.Get(ctx, flavorName, &flavor); err != nil {
 		log.Error(err, "failed retrieving the cluster flavor", "clusterflavor", flavorName)
-		r.EventsRecorder.Eventf(instance, corev1.EventTypeWarning, EvClusterFlavorNotFound, EvClusterFlavorNotFoundMsg, flavorName.Namespace, flavorName.Name)
+		r.EventsRecorder.Eventf(instance, nil, corev1.EventTypeWarning, EvClusterFlavorNotFound, "Reconcile", EvClusterFlavorNotFoundMsg, flavorName.Namespace, flavorName.Name)
 		return err
 	}
 

@@ -28,7 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/json"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -86,7 +86,7 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 			ctx, _ = clctx.TemplateInto(ctx, template)
 			ctx, _ = clctx.EnvironmentInto(ctx, env)
 			ctx = clctx.EnvironmentIndexInto(ctx, 0)
-			recorder := record.NewFakeRecorder(1)
+			recorder := events.NewFakeRecorder(1)
 			r := &InstanceReconciler{
 				Client: c, Scheme: scheme, EventsRecorder: recorder, ClusterFlavorNamespace: tt.configured,
 			}
