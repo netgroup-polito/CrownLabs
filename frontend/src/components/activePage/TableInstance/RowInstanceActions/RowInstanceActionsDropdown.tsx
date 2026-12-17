@@ -22,7 +22,7 @@ import {
 import type { Instance } from '../../../../utils';
 import {
   EnvironmentType,
-  Phase2,
+  InstanceStatusPhase,
   Role,
   useApplyInstanceMutation,
   useCreateWorkspaceImageMutation,
@@ -173,7 +173,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
       // Keep the action visible for an eligible VM while it is running, so the
       // user gets a clear explanation instead of losing the action entirely.
       showAction,
-      canCreate: showAction && latestInstance.status === Phase2.Off,
+      canCreate:
+        showAction && latestInstance.status === InstanceStatusPhase.Off,
     };
   }, [
     imageCreationPermissions.canCreateImages,
@@ -210,12 +211,12 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
   };
 
   const statusComponents = {
-    [Phase2.Ready]: {
+    [InstanceStatusPhase.Ready]: {
       menuIcon: <PoweroffOutlined style={font20px} />,
       menuText: 'Stop',
       menuAction: () => mutateInstanceStatus(false),
     },
-    [Phase2.Off]: {
+    [InstanceStatusPhase.Off]: {
       menuIcon: <CaretRightOutlined style={font20px} />,
       menuText: 'Start',
       menuAction: () => mutateInstanceStatus(true),
@@ -228,20 +229,22 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
   } as const;
 
   const { menuIcon, menuText, menuAction } =
-    status === Phase2.Ready
-      ? statusComponents[Phase2.Ready]
-      : status === Phase2.Off
-        ? statusComponents[Phase2.Off]
+    status === InstanceStatusPhase.Ready
+      ? statusComponents[InstanceStatusPhase.Ready]
+      : status === InstanceStatusPhase.Off
+        ? statusComponents[InstanceStatusPhase.Off]
         : statusComponents.Other;
 
   const isContainer =
     environmentType === EnvironmentType.Container ||
     environmentType === EnvironmentType.Standalone;
 
-  const sshDisabled = status !== Phase2.Ready || isContainer;
-  const fileManagerDisabled = status !== Phase2.Ready && isContainer;
+  const sshDisabled = status !== InstanceStatusPhase.Ready || isContainer;
+  const fileManagerDisabled =
+    status !== InstanceStatusPhase.Ready && isContainer;
 
-  const connectDisabled = status !== Phase2.Ready || (isContainer && !gui);
+  const connectDisabled =
+    status !== InstanceStatusPhase.Ready || (isContainer && !gui);
 
   const defaultImageName = `image-of-${instance.name}`
     .slice(0, 47)

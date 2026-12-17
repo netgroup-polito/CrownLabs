@@ -1,7 +1,7 @@
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Modal, Tooltip } from 'antd';
 import type { FC } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { findKeyByValue } from '../../../../utils';
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -42,6 +42,24 @@ const SharedVolumeForm: FC<ISharedVolumesFormProps> = ({ ...props }) => {
   } = props;
   let loading = props.loading;
   const [form] = Form.useForm<{ name: string; size: number }>();
+  const [validForm, setValidForm] = useState<boolean>(false);
+
+  // Used to disable the submit button
+  const handleChange = async () => {
+    try {
+      await form.validateFields();
+      setValidForm(true);
+    } catch (e) {
+      // The field's own onChange validation starts right after onValuesChange
+      // and makes this one `outOfDate`: it is rejected even when it found no
+      // errors, so only actual field errors make the form invalid.
+      const { errorFields, outOfDate } = e as {
+        errorFields?: unknown[];
+        outOfDate?: boolean;
+      };
+      setValidForm(!!outOfDate && !errorFields?.length);
+    }
+  };
 
   useEffect(() => {
     if (open) {
@@ -53,6 +71,9 @@ const SharedVolumeForm: FC<ISharedVolumesFormProps> = ({ ...props }) => {
           size: initialSize || 1,
         });
       }
+      // Values set programmatically do not trigger onValuesChange: an existing
+      // volume is valid, a new one still needs a name.
+      setValidForm(!!initialName);
     }
   }, [form, open, initialName, initialSize]);
 
@@ -76,9 +97,15 @@ const SharedVolumeForm: FC<ISharedVolumesFormProps> = ({ ...props }) => {
           key="ok"
           type="primary"
           loading={loading}
+          disabled={!validForm}
           onClick={async () => {
-            const values = form.getFieldsValue();
-            const { name, size } = values;
+            let validValues;
+            try {
+              validValues = await form.validateFields();
+            } catch {
+              return;
+            }
+            const { name, size } = validValues;
             loading = true;
             await mutation({
               wsName: workspaceName,
@@ -94,7 +121,12 @@ const SharedVolumeForm: FC<ISharedVolumesFormProps> = ({ ...props }) => {
         </Button>,
       ]}
     >
-      <Form form={form} layout="vertical" autoComplete="off">
+      <Form
+        form={form}
+        layout="vertical"
+        autoComplete="off"
+        onValuesChange={handleChange}
+      >
         <Form.Item
           name="name"
           label="Name"
@@ -114,6 +146,7 @@ const SharedVolumeForm: FC<ISharedVolumesFormProps> = ({ ...props }) => {
         </Form.Item>
         <Form.Item
           name="size"
+          rules={[{ required: true, message: 'Missing Size' }]}
           label={
             <>
               Size{' '}

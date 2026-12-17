@@ -26,7 +26,7 @@ import {
   type PublicExposure,
   type PortListItem,
 } from '../../../../utils';
-import { Phase2 } from '../../../../generated-types';
+import { InstanceStatusPhase } from '../../../../generated-types';
 const { Text } = Typography;
 
 interface IPublicExposureModalProps {
@@ -735,7 +735,7 @@ export const PublicExposureModal: FC<IPublicExposureModalProps> = ({
 
                   <Text type="secondary" style={{ fontSize: 12 }}>
                     {existingExposure?.externalIP &&
-                    existingExposure.phase !== Phase2.Off ? (
+                    existingExposure.phase !== InstanceStatusPhase.Off ? (
                       <span
                         style={{
                           textDecoration: !hasValidPorts
