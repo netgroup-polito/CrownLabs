@@ -286,14 +286,14 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 	urlNeeded := false
 
 	for i := range template.Spec.EnvironmentList {
-		tmplEnv := &template.Spec.EnvironmentList[i]
+		environment := forge.EnvironmentWithRecordedGuiMode(&template.Spec.EnvironmentList[i], instance)
 
 		// Set an inner context for each environment
-		innCtx, _ := clctx.EnvironmentInto(ctx, tmplEnv)
+		innCtx, _ := clctx.EnvironmentInto(ctx, environment)
 		innCtx = clctx.EnvironmentIndexInto(innCtx, i)
 
 		// Run the single environment reconciliation
-		if err := r.enforceSingleEnvironment(innCtx, tmplEnv); err != nil {
+		if err := r.enforceSingleEnvironment(innCtx, environment); err != nil {
 			// Check if the synchronous error is due to resource quota exhaustion
 			if utils.IsResourceQuotaExceeded(err) {
 				instance.Status.Environments[i].Phase = clv1alpha2.EnvironmentPhaseResourceQuotaExceeded
@@ -301,14 +301,21 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 			return err
 		}
 
-		// Calculate GUI requirements
-		switch tmplEnv.EnvironmentType {
+		// Calculate GUI requirements: the instance URL is the root of the environments
+		// served as web pages, while native VNC desktops are reached through their websocket.
+		switch environment.EnvironmentType {
 		case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 			urlNeeded = true
 		case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassCluster:
-			if tmplEnv.GuiEnabled {
+			if environment.GuiMode == clv1alpha2.GuiModeWeb {
 				urlNeeded = true
 			}
+		}
+
+		if forge.NativeVNCEnabled(environment) {
+			instance.Status.Environments[i].VNCEndpoint = forge.ExpositionVNCEndpoint(r.ExpositionConfig.WebsiteBaseURL, environment, instance)
+		} else {
+			instance.Status.Environments[i].VNCEndpoint = ""
 		}
 	}
 	if urlNeeded {

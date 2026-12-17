@@ -70,7 +70,7 @@ var _ = Describe("PublicExposure", func() {
 						Name:            "main",
 						Image:           "test-image:latest",
 						EnvironmentType: clv1alpha2.ClassContainer,
-						GuiEnabled:      true,
+						GuiMode:         clv1alpha2.GuiModeWeb,
 					},
 				},
 			},
