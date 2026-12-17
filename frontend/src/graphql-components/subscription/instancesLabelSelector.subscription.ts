@@ -10,6 +10,7 @@ export default gql`
         metadata {
           name
           namespace
+          uid
           creationTimestamp
           labels
           annotations

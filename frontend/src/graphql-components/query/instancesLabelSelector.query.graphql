@@ -4,6 +4,7 @@ query instancesLabelSelector($labels: String) {
       metadata {
         name
         namespace
+        uid
         creationTimestamp
         labels
         annotations
