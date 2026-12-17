@@ -29,7 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/trace"
 	virtv1 "kubevirt.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -48,7 +48,7 @@ import (
 type InstanceReconciler struct {
 	client.Client
 	Scheme                    *runtime.Scheme
-	EventsRecorder            record.EventRecorder
+	EventsRecorder            events.EventRecorder
 	NamespaceWhitelist        metav1.LabelSelector
 	ExpositionConfig          forge.ExpositionConfig
 	ContainerEnvOpts          forge.ContainerEnvOpts
@@ -204,7 +204,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 	var template clv1alpha2.Template
 	if err := r.Get(ctx, templateName, &template); err != nil {
 		log.Error(err, "failed retrieving the instance template", "template", templateName)
-		r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvTmplNotFound, EvTmplNotFoundMsg, templateName.Namespace, templateName.Name)
+		r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvTmplNotFound, "Reconcile", EvTmplNotFoundMsg, templateName.Namespace, templateName.Name)
 		return ctrl.Result{}, err
 	}
 	ctx, log = clctx.TemplateInto(ctx, &template)
@@ -216,7 +216,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 	var tenant clv1alpha2.Tenant
 	if err := r.Get(ctx, tenantName, &tenant); err != nil {
 		log.Error(err, "failed retrieving the instance tenant", "tenant", tenantName)
-		r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvTntNotFound, EvTntNotFoundMsg, tenantName.Name)
+		r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvTntNotFound, "Reconcile", EvTntNotFoundMsg, tenantName.Name)
 		return ctrl.Result{}, err
 	}
 	ctx, log = clctx.TenantInto(ctx, &tenant)
@@ -245,7 +245,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 		// If it's a quota error, requeue and return nil to prevent CreationLoopBackoff
 		if utils.IsResourceQuotaExceeded(err) {
 			log.Info("resource quota exceeded during environment enforcement, requeuing", "error", err.Error())
-			r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvEnvironmentErr, "Resource quota exceeded, retrying automatically")
+			r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", "Resource quota exceeded, retrying automatically")
 			return ctrl.Result{RequeueAfter: 1 * time.Minute}, nil
 		}
 		log.Error(err, "failed to enforce instance environments")
@@ -337,13 +337,13 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 // enforceSingleEnvironment executes the reconciliation steps for a single environment.
 func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplEnv *clv1alpha2.Environment) error {
 	if err := r.EnforceShVolMirrorPVCs(ctx); err != nil {
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, "Failed to enforce mirror SharedVolumes")
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", "Failed to enforce mirror SharedVolumes")
 		return err
 	}
 
 	mountInfos, msg, err := forge.PVCMountInfosFromEnvironment(ctx, r.Client)
 	if err != nil {
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, msg, tmplEnv.Name)
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", msg, tmplEnv.Name)
 		return err
 	}
 	ctx = clctx.VolumeMountInfosInto(ctx, mountInfos)
@@ -351,17 +351,17 @@ func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplE
 	switch tmplEnv.EnvironmentType {
 	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
 		if err := r.EnforceVMEnvironment(ctx); err != nil {
-			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
 	case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 		if err := r.EnforceContainerEnvironment(ctx); err != nil {
-			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
 	case clv1alpha2.ClassCluster:
 		if err := r.EnforceClusterEnvironment(ctx); err != nil {
-			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
 	default:

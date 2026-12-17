@@ -185,7 +185,7 @@ func main() {
 	if err = (&instctrl.InstanceReconciler{
 		Client:                    mgr.GetClient(),
 		Scheme:                    mgr.GetScheme(),
-		EventsRecorder:            mgr.GetEventRecorderFor(instanceCtrlName),
+		EventsRecorder:            mgr.GetEventRecorder(instanceCtrlName),
 		NamespaceWhitelist:        nsWhitelist,
 		ExpositionConfig:          expositionCfg,
 		ContainerEnvOpts:          containerEnvOpts,

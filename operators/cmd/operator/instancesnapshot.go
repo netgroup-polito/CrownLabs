@@ -66,7 +66,7 @@ func setupInstanceSnapshot(mgr manager.Manager) error {
 	if err := (&instsnapctrl.InstanceSnapshotReconciler{
 		Client:         mgr.GetClient(),
 		Scheme:         mgr.GetScheme(),
-		EventsRecorder: mgr.GetEventRecorderFor("InstanceSnapshot"),
+		EventsRecorder: mgr.GetEventRecorder("InstanceSnapshot"),
 	}).SetupWithManager(mgr, 1); err != nil {
 		return err
 	}

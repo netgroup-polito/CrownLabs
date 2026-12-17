@@ -23,7 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -51,7 +51,7 @@ var _ = Describe("PublicExposure", func() {
 		reconciler = &instctrl.InstanceReconciler{
 			Client:         fakeClient.Build(),
 			Scheme:         scheme.Scheme,
-			EventsRecorder: record.NewFakeRecorder(1024),
+			EventsRecorder: events.NewFakeRecorder(1024),
 			PublicExposureOpts: forge.PublicExposureOpts{
 				IPPool: []string{"192.168.100.1"},
 				CommonAnnotations: map[string]string{
