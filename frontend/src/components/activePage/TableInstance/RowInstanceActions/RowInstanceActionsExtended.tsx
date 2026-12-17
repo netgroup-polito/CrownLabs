@@ -108,7 +108,7 @@ const RowInstanceActionsExtended: FC<IRowInstanceActionsExtendedProps> = ({
       )}
       {viewMode !== WorkspaceRole.manager && (
         <p className="m-0 2xl:hidden">
-          <strong>Workspace Name: </strong>
+          <strong>Workspace: </strong>
           <Text italic>
             {instance.workspacePrettyName ||
               instance.workspaceName ||

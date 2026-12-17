@@ -167,7 +167,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
                 onClick={() => selectOrder('prettyName')}
               >
                 <Text ellipsis strong>
-                  Instance Name
+                  Instance
                 </Text>
                 {getArrow(prettyNameOrder, true)}
               </div>
@@ -178,21 +178,21 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
                 className="flex items-center justify-start w-44 lg:w-52 pl-8 cursor-pointer"
                 onClick={() => selectOrder('prettyName')}
               >
-                <Text strong>Instance Name</Text>
+                <Text strong>Instance</Text>
                 {getArrow(prettyNameOrder, true)}
               </div>
               <div
                 className="flex items-center justify-start md:w-48 2xl:w-40 hidden xs:block xs:w-28 sm:hidden md:block cursor-pointer"
                 onClick={() => selectOrder('templatePrettyName')}
               >
-                <Text strong>Template Name</Text>
+                <Text strong>Template</Text>
                 {getArrow(templatePrettyNameOrder, true)}
               </div>
               <div
                 className="flex items-center justify-start w-36 hidden 2xl:block cursor-pointer whitespace-nowrap"
                 onClick={() => selectOrder('workspacePrettyName')}
               >
-                <Text strong>Workspace Name</Text>
+                <Text strong>Workspace</Text>
                 {getArrow(workspaceOrder, true)}
               </div>
             </>
