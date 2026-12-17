@@ -120,7 +120,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
       <div
         className={
           viewMode === WorkspaceRole.user
-            ? 'w-5/6 sm:w-2/3 lg:w-1/2 xl:w-5/12 2xl:w-5/12'
+            ? 'w-5/6 sm:w-2/3 lg:w-1/2 xl:w-5/12 2xl:w-1/2'
             : 'w-2/3 sm:w-1/2 md:w-2/3 lg:w-7/12 xl:w-1/2'
         }
         title="Instance Title"
@@ -182,11 +182,18 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
                 {getArrow(prettyNameOrder, true)}
               </div>
               <div
-                className="flex items-center justify-start md:w-48 hidden xs:block xs:w-28 sm:hidden md:block cursor-pointer"
+                className="flex items-center justify-start md:w-48 2xl:w-40 hidden xs:block xs:w-28 sm:hidden md:block cursor-pointer"
                 onClick={() => selectOrder('templatePrettyName')}
               >
                 <Text strong>Template Name</Text>
                 {getArrow(templatePrettyNameOrder, true)}
+              </div>
+              <div
+                className="flex items-center justify-start w-36 hidden 2xl:block cursor-pointer whitespace-nowrap"
+                onClick={() => selectOrder('workspacePrettyName')}
+              >
+                <Text strong>Workspace Name</Text>
+                {getArrow(workspaceOrder, true)}
               </div>
             </>
           )}
@@ -195,7 +202,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
       <div
         className={
           viewMode === WorkspaceRole.user
-            ? 'w-1/6 sm:w-1/3 lg:w-1/2 xl:w-7/12 2xl:w-7/12'
+            ? 'w-1/6 sm:w-1/3 lg:w-1/2 xl:w-7/12 2xl:w-1/2'
             : 'w-1/3 sm:w-1/2 md:w-1/3 lg:w-5/12 xl:w-1/2'
         }
       >
@@ -204,21 +211,12 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
             className={`flex items-center gap-8 ${
               viewMode === WorkspaceRole.manager
                 ? 'lg:w-2/5 xl:w-7/12 2xl:w-1/2'
-                : 'lg:w-1/2 xl:w-7/12 2xl:w-2/3 2xl:gap-4'
+                : 'lg:w-1/2 xl:w-7/12 2xl:w-2/3'
             }`}
           >
             <div className="flex items-center justify-center hidden sm:block w-12 xl:w-40 text-center">
               <Text strong>Utils</Text>
             </div>
-            {viewMode === WorkspaceRole.user && (
-              <div
-                className="flex items-center justify-center w-28 hidden 2xl:block text-center cursor-pointer"
-                onClick={() => selectOrder('workspacePrettyName')}
-              >
-                <Text strong>Workspace</Text>
-                {getArrow(workspaceOrder, true)}
-              </div>
-            )}
 
             <div
               className="flex items-center justify-center w-16 hidden lg:block text-center cursor-pointer"

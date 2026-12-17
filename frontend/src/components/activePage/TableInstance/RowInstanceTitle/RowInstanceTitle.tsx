@@ -88,10 +88,13 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
     }
   }, [prettyName]);
 
+
+  const aligned = viewMode === WorkspaceRole.user && extended;
+
   return (
     <>
       <div className="w-full flex justify-start items-center pl-2">
-        <Space size="middle">
+        <Space size={aligned ? 0 : 'middle'}>
           {viewMode === WorkspaceRole.manager &&
             selectiveDestroy &&
             selectToDestroy &&
@@ -104,10 +107,12 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                 />
               </div>
             )}
-          <RowInstanceStatus
-            status={status}
-            environments={instance.environments}
-          />
+          <div className={`flex justify-center ${aligned ? 'w-8' : ''}`}>
+            <RowInstanceStatus
+              status={status}
+              environments={instance.environments}
+            />
+          </div>
 
           {viewMode === WorkspaceRole.manager ? (
             <div className="flex items-center gap-4">
@@ -124,9 +129,10 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
             </div>
           ) : (
             <>
-              {showGuiIcon && extended && (
-                <div className="flex items-center">
-                  {instance.environments && hasMultipleEnvironments ? (
+              {extended && (
+                <div className="flex items-center justify-center w-12">
+                  {!showGuiIcon ? null : instance.environments &&
+                    hasMultipleEnvironments ? (
                     <Tooltip
                       placement="right"
                       title={
@@ -236,7 +242,9 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                   onChange: value => handleEdit(value),
                   onCancel: cancelEdit,
                 }}
-                className="w-32 lg:w-40 p-0 m-0"
+                className={
+                  aligned ? 'w-36 lg:w-44 pr-4 m-0' : 'w-32 lg:w-40 p-0 m-0'
+                }
                 onClick={() => setEdit(true)}
                 ellipsis
               >
@@ -250,7 +258,7 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                       : undefined
                   }
                 >
-                  <Text className="md:w-max 2xl:w-48 hidden xs:block xs:w-28 sm:hidden md:block">
+                  <Text className="md:w-48 2xl:w-40 pr-4 hidden xs:block xs:w-28 sm:hidden md:block">
                     <i>
                       {templatePrettyName && templatePrettyName.length > 15
                         ? `${templatePrettyName.substring(0, 15)}...`
@@ -260,17 +268,21 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                 </Tooltip>
               )}
               {extended && (
-                  <Text className="w-36 hidden 2xl:block" ellipsis>
-                    {workspacePrettyName || workspaceName}
-                  </Text>
+                <Text className="w-36 pr-4 hidden 2xl:block" ellipsis>
+                  {workspacePrettyName || workspaceName}
+                </Text>
               )}
-              {persistent && extended && <PersistentIcon />}
-              {extended && <InactivityIcon instance={instance} />}
-              {nodeSelector && extended && (
-                <NodeSelectorIcon
-                  isOnWorkspace={false}
-                  nodeSelector={nodeSelector}
-                />
+              {extended && (
+                <div className="flex items-center gap-4">
+                  {persistent && <PersistentIcon />}
+                  <InactivityIcon instance={instance} />
+                  {nodeSelector && (
+                    <NodeSelectorIcon
+                      isOnWorkspace={false}
+                      nodeSelector={nodeSelector}
+                    />
+                  )}
+                </div>
               )}
             </>
           )}

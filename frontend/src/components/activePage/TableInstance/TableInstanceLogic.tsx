@@ -7,6 +7,10 @@ import { type Instance, type User } from '../../../utils';
 import { sorter } from '../../../utilsLogic';
 import TableInstance from './TableInstance';
 import './TableInstance.less';
+// Uppercases the first letter of a name, if it is not already
+const capitalize = (name: string) =>
+  name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
+
 export interface ITableInstanceLogicProps {
   viewMode: WorkspaceRole;
   showGuiIcon: boolean;
@@ -49,8 +53,9 @@ const TableInstanceLogic: FC<ITableInstanceLogicProps> = ({ ...props }) => {
     return allInstances
       .map(i => ({
         ...i,
-        workspacePrettyName:
+        workspacePrettyName: capitalize(
           workspacePrettyNames[i.workspaceName] || i.workspaceName,
+        ),
       }))
       .sort((a, b) =>
         sorter(
