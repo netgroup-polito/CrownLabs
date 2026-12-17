@@ -25,7 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -83,7 +83,7 @@ var _ = Describe("Exposition helpers", func() {
 
 		reconciler = instanceReconciler
 		reconciler.Scheme = scheme.Scheme
-		reconciler.EventsRecorder = record.NewFakeRecorder(1024)
+		reconciler.EventsRecorder = events.NewFakeRecorder(1024)
 
 		// Default fake client for tests; individual tests may override with WithObjects.
 		reconciler.Client = FakeClientWrapped{Client: fake.NewClientBuilder().WithScheme(scheme.Scheme).Build(), serviceClusterIP: clusterIP}
