@@ -11,18 +11,13 @@ import { type FC, type SetStateAction, useContext, useState } from 'react';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
 import {
   EnvironmentType,
-  GuiMode,
   InstanceStatusPhase,
   useDeleteInstanceMutation,
 } from '../../../../generated-types';
-import {
-  type Instance,
-  WorkspaceRole,
-  instanceUidFromUrl,
-} from '../../../../utils';
+import { type Instance, WorkspaceRole } from '../../../../utils';
+import { environmentGuiUrl } from '../../../../utilsLogic';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
-import { BASE_URL } from '../../../../env';
 export interface IRowInstanceActionsDefaultProps {
   extended: boolean;
   instance: Instance;
@@ -36,7 +31,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   const { extended, instance, viewMode, setSshModal } = props;
   const {
     prettyName,
-    url,
     status,
     gui,
     name,
@@ -100,8 +94,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   const connectDisabled =
     status !== InstanceStatusPhase.Ready ||
     (environmentType === EnvironmentType.Container && !gui);
-  // The instance UID, the last segment of its URL (https://<host>/instance/<uid>/).
-  const instanceUid = instanceUidFromUrl(url);
   const font22px = { fontSize: '22px' };
 
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
@@ -114,18 +106,9 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   };
 
   const handleEnvironmentConnect = (env: InstanceEnvironment) => {
-    switch (env.guiMode) {
-      case GuiMode.Native:
-        window.open(`${BASE_URL}vnc/${instanceUid}/${env.name}`, '_blank');
-        break;
-      case GuiMode.Web: {
-        const baseUrl = url?.endsWith('/') ? url.slice(0, -1) : url;
-        window.open(`${baseUrl}/${env.name}/`, '_blank');
-        break;
-      }
-      default:
-        setSshModal(true);
-    }
+    const guiUrl = environmentGuiUrl(instance, env);
+    if (guiUrl) window.open(guiUrl, '_blank');
+    else setSshModal(true);
   };
 
   // Dropdown menu items for environments

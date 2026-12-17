@@ -94,6 +94,7 @@ export type Template = {
 
 export type Instance = {
   id: string;
+  uid: string;
   gui: boolean;
   templateId: string;
   templateName: string;
@@ -277,9 +278,6 @@ export function formatRelativeDate(value?: string, now = new Date()): string {
     normalizedMonths === 1 ? 'month' : 'months'
   } ago`;
 }
-
-export const instanceUidFromUrl = (url?: string | null) =>
-  url?.match(/\/instance\/([^/]+)\/?$/)?.[1];
 
 export type WorkspaceEntry = { role: Role; name: string };
 

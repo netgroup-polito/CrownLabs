@@ -28,6 +28,7 @@ import {
   Role,
   UpdateType,
 } from './generated-types';
+import { BASE_URL } from './env';
 import { getInstancePatchJson } from './graphql-components/utils';
 import {
   convertToGiB,
@@ -386,7 +387,7 @@ export const makeGuiInstance = (
 
   const { metadata, spec, status } = instance;
   const instanceLabels = (metadata?.labels ?? {}) as Record<string, string>;
-  const { name, namespace: tenantNamespace } = metadata ?? {};
+  const { name, namespace: tenantNamespace, uid } = metadata ?? {};
   const { running, prettyName, publicExposure } = spec ?? {};
   const { publicExposure: publicExposureStatus } = status ?? {};
 
@@ -471,6 +472,7 @@ export const makeGuiInstance = (
 
   return {
     id: instanceID,
+    uid: uid ?? '',
     name: name || '',
     prettyName: prettyName || '',
     gui: !!primaryStatus?.guiMode,
@@ -531,6 +533,28 @@ export const makeGuiInstance = (
         templateSpec?.cleanup?.deleteAfterInactivity ?? 'never',
     },
   };
+};
+
+// Returns the address opening the graphical desktop of the given environment of the instance,
+// or undefined if the environment has none. Native desktops are shown by the console page of
+// CrownLabs, while web ones are served under the instance URL.
+export const environmentGuiUrl = (
+  instance: Pick<Instance, 'uid' | 'url'>,
+  environment: Pick<InstanceEnvironment, 'name' | 'guiMode'>,
+): string | undefined => {
+  switch (environment.guiMode) {
+    case GuiMode.Native:
+      return `${BASE_URL}vnc/${instance.uid}/${environment.name}`;
+    case GuiMode.Web: {
+      if (!instance.url) return undefined;
+      const baseUrl = instance.url.endsWith('/')
+        ? instance.url.slice(0, -1)
+        : instance.url;
+      return `${baseUrl}/${environment.name}/`;
+    }
+    default:
+      return undefined;
+  }
 };
 
 export const makeWorkspace = (
@@ -984,7 +1008,6 @@ export const notifyStatus = (
   }
   const { name, namespace } = instance.metadata ?? {};
   const { prettyName } = instance.spec ?? {};
-  const { url, environments } = instance.status ?? {};
   const { prettyName: templateName } =
     instance.spec?.templateCrownlabsPolitoItTemplateRef?.templateWrapper
       ?.itPolitoCrownlabsV1alpha2Template?.spec ?? {};
@@ -1002,15 +1025,12 @@ export const notifyStatus = (
     return;
   }
 
-  // Only set URL for single-environment instances
-  let iUrl;
-  if (url && environments && environments.length == 1) {
-    const firstEnvName = environments[0]?.name;
-    if (firstEnvName) {
-      const baseUrl = url.endsWith('/') ? url.slice(0, -1) : url;
-      iUrl = `${baseUrl}/${firstEnvName}/`;
-    }
-  }
+  // Only set the link for single-environment instances
+  const guiInstance = makeGuiInstance(instance);
+  const iUrl =
+    guiInstance.environments?.length === 1
+      ? environmentGuiUrl(guiInstance, guiInstance.environments[0])
+      : undefined;
 
   switch (status) {
     case InstanceStatusPhase.Off:
