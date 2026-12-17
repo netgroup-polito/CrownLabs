@@ -161,7 +161,7 @@ func HTTPRouteRuleFilters(environment *clv1alpha2.Environment) []gatewayv1.HTTPR
 		}
 	case clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassVM:
 		if NativeVNCEnabled(environment) {
-			filters = append(filters, StripCookieHeaderFilter())
+			filters = append(filters, NativeVNCRequestHeadersFilter())
 		}
 		return filters
 	default:
@@ -188,14 +188,16 @@ func URLRewriteFilter(target string) gatewayv1.HTTPRouteFilter {
 	return filter
 }
 
-// StripCookieHeaderFilter returns a RequestHeaderModifier filter that removes the Cookie
-// header before forwarding to the backend. Used for native-VNC environments, whose QEMU
-// websocket listener has a small header-size limit and rejects the large session cookies
-// forwarded by the authentication gate.
-func StripCookieHeaderFilter() gatewayv1.HTTPRouteFilter {
+// NativeVNCRequestHeadersFilter returns a RequestHeaderModifier filter that trims the requests
+// forwarded to the QEMU websocket listener of native VNC environments, which rejects the handshakes
+// whose headers exceed 4096 bytes. It removes the session cookies forwarded by the authentication
+// gate, and reduces Sec-WebSocket-Protocol to the binary subprotocol required by QEMU, dropping the
+// access token appended by the client (route filters are applied after the gateway verified it).
+func NativeVNCRequestHeadersFilter() gatewayv1.HTTPRouteFilter {
 	return gatewayv1.HTTPRouteFilter{
 		Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier,
 		RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
+			Set:    []gatewayv1.HTTPHeader{{Name: "Sec-WebSocket-Protocol", Value: "binary"}},
 			Remove: []string{"Cookie"},
 		},
 	}

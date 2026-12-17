@@ -146,12 +146,13 @@ var _ = Describe("HTTPRoute helpers", func() {
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 			})
 
-			It("returns GUI rewrite plus cookie-stripping filter when environment is cloud VM with native VNC", func() {
+			It("returns GUI rewrite plus the native VNC headers filter when environment is cloud VM with native VNC", func() {
 				filters := forge.HTTPRouteRuleFilters(makeEnv(clv1alpha2.ClassCloudVM, true, clv1alpha2.GuiModeNative, ""))
 				Expect(filters).To(HaveLen(2))
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 				Expect(filters[1].Type).To(Equal(gatewayv1.HTTPRouteFilterRequestHeaderModifier))
 				Expect(filters[1].RequestHeaderModifier.Remove).To(ConsistOf("Cookie"))
+				Expect(filters[1].RequestHeaderModifier.Set).To(ConsistOf(gatewayv1.HTTPHeader{Name: "Sec-WebSocket-Protocol", Value: "binary"}))
 			})
 
 			It("returns GUI rewrite only when environment is local VM with the web desktop", func() {
@@ -160,12 +161,13 @@ var _ = Describe("HTTPRoute helpers", func() {
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 			})
 
-			It("returns GUI rewrite plus cookie-stripping filter when environment is local VM with native VNC", func() {
+			It("returns GUI rewrite plus the native VNC headers filter when environment is local VM with native VNC", func() {
 				filters := forge.HTTPRouteRuleFilters(makeEnv(clv1alpha2.ClassLocalVM, true, clv1alpha2.GuiModeNative, ""))
 				Expect(filters).To(HaveLen(2))
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 				Expect(filters[1].Type).To(Equal(gatewayv1.HTTPRouteFilterRequestHeaderModifier))
 				Expect(filters[1].RequestHeaderModifier.Remove).To(ConsistOf("Cookie"))
+				Expect(filters[1].RequestHeaderModifier.Set).To(ConsistOf(gatewayv1.HTTPHeader{Name: "Sec-WebSocket-Protocol", Value: "binary"}))
 			})
 
 			It("returns GUI rewrite only when environment is VM with the web desktop", func() {
@@ -174,12 +176,13 @@ var _ = Describe("HTTPRoute helpers", func() {
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 			})
 
-			It("returns GUI rewrite plus cookie-stripping filter when environment is VM with native VNC", func() {
+			It("returns GUI rewrite plus the native VNC headers filter when environment is VM with native VNC", func() {
 				filters := forge.HTTPRouteRuleFilters(makeEnv(clv1alpha2.ClassVM, true, clv1alpha2.GuiModeNative, ""))
 				Expect(filters).To(HaveLen(2))
 				Expect(filters[0].Type).To(Equal(gatewayv1.HTTPRouteFilterURLRewrite))
 				Expect(filters[1].Type).To(Equal(gatewayv1.HTTPRouteFilterRequestHeaderModifier))
 				Expect(filters[1].RequestHeaderModifier.Remove).To(ConsistOf("Cookie"))
+				Expect(filters[1].RequestHeaderModifier.Set).To(ConsistOf(gatewayv1.HTTPHeader{Name: "Sec-WebSocket-Protocol", Value: "binary"}))
 			})
 
 			It("returns nil for unknown environment type", func() {
