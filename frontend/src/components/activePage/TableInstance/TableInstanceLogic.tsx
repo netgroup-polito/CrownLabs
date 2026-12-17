@@ -16,7 +16,7 @@ export interface ITableInstanceLogicProps {
 
 const TableInstanceLogic: FC<ITableInstanceLogicProps> = ({ ...props }) => {
   const { viewMode, extended, showGuiIcon } = props;
-  const { hasSSHKeys } = useContext(TenantContext);
+  const { hasSSHKeys, data: tenantData } = useContext(TenantContext);
   const {
     instances: allInstances,
     loading,
@@ -32,17 +32,35 @@ const TableInstanceLogic: FC<ITableInstanceLogicProps> = ({ ...props }) => {
     setSortingData({ sortingType, sorting });
   };
 
+  // Map each workspace name to its pretty name, as known from the tenant
+  const workspacePrettyNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    tenantData?.tenant?.spec?.workspaces?.forEach(ws => {
+      const prettyName =
+        ws?.workspaceWrapperTenantV1alpha2?.itPolitoCrownlabsV1alpha1Workspace
+          ?.spec?.prettyName;
+      if (ws?.name && prettyName) names[ws.name] = prettyName;
+    });
+    return names;
+  }, [tenantData]);
+
   // Sort instances based on current sorting settings
   const instances = useMemo(() => {
-    return [...allInstances].sort((a, b) =>
-      sorter(
-        a,
-        b,
-        sortingData.sortingType as keyof Instance,
-        sortingData.sorting,
-      ),
-    );
-  }, [allInstances, sortingData]);
+    return allInstances
+      .map(i => ({
+        ...i,
+        workspacePrettyName:
+          workspacePrettyNames[i.workspaceName] || i.workspaceName,
+      }))
+      .sort((a, b) =>
+        sorter(
+          a,
+          b,
+          sortingData.sortingType as keyof Instance,
+          sortingData.sorting,
+        ),
+      );
+  }, [allInstances, sortingData, workspacePrettyNames]);
 
   return (
     <>

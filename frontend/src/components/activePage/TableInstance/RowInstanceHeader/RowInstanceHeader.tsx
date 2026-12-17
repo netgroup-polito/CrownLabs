@@ -40,13 +40,15 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
   const [timeStampOrder, setTimeStampOrder] = useState(0);
   const [tenantDisplayNameOrder, setTenantDisplayNameOrder] = useState(0);
   const [tenantIdOrder, setTenantIdOrder] = useState(0);
+  const [workspaceOrder, setWorkspaceOrder] = useState(0);
 
   type sortKey =
     | 'tenantId'
     | 'tenantDisplayName'
     | 'templatePrettyName'
     | 'timeStamp'
-    | 'prettyName';
+    | 'prettyName'
+    | 'workspacePrettyName';
 
   const varByKey = useMemo(
     () => ({
@@ -55,6 +57,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
       templatePrettyName: templatePrettyNameOrder,
       timeStamp: timeStampOrder,
       prettyName: prettyNameOrder,
+      workspacePrettyName: workspaceOrder,
     }),
     [
       tenantIdOrder,
@@ -62,6 +65,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
       templatePrettyNameOrder,
       timeStampOrder,
       prettyNameOrder,
+      workspaceOrder,
     ],
   );
 
@@ -79,6 +83,9 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
       setPrettyNameOrder(key === 'prettyName' ? getSorting(varByKey[key]) : 0);
       setTenantDisplayNameOrder(
         key === 'tenantDisplayName' ? getSorting(varByKey[key]) : 0,
+      );
+      setWorkspaceOrder(
+        key === 'workspacePrettyName' ? getSorting(varByKey[key]) : 0,
       );
     },
     [varByKey],
@@ -197,12 +204,21 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
             className={`flex items-center gap-8 ${
               viewMode === WorkspaceRole.manager
                 ? 'lg:w-2/5 xl:w-7/12 2xl:w-1/2'
-                : 'lg:w-1/2 xl:w-7/12'
+                : 'lg:w-1/2 xl:w-7/12 2xl:w-2/3 2xl:gap-4'
             }`}
           >
             <div className="flex items-center justify-center hidden sm:block w-12 xl:w-40 text-center">
               <Text strong>Utils</Text>
             </div>
+            {viewMode === WorkspaceRole.user && (
+              <div
+                className="flex items-center justify-center w-28 hidden 2xl:block text-center cursor-pointer"
+                onClick={() => selectOrder('workspacePrettyName')}
+              >
+                <Text strong>Workspace</Text>
+                {getArrow(workspaceOrder, true)}
+              </div>
+            )}
 
             <div
               className="flex items-center justify-center w-16 hidden lg:block text-center cursor-pointer"
@@ -219,7 +235,7 @@ const RowInstanceHeader: FC<IRowInstanceHeaderProps> = ({ ...props }) => {
             className={`flex justify-end items-center gap-2 w-full ${
               viewMode === WorkspaceRole.manager
                 ? 'lg:w-3/5 xl:w-5/12 2xl:w-1/2'
-                : 'lg:w-1/2 xl:w-5/12'
+                : 'lg:w-1/2 xl:w-5/12 2xl:w-1/3'
             }`}
           >
             <div className="flex items-center justify-center w-20 sm:w-40 lg:w-56 xl:w-48">
