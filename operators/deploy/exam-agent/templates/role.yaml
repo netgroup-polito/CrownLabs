@@ -1,0 +1,17 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.rbacResourcesName }}-access
+  namespace: {{ .Values.configurations.targetNamespace }}
+  labels:
+    {{- include "exam-agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["crownlabs.polito.it"]
+    resources: ["templates"]
+    verbs: ["get", "list"]
+  - apiGroups: ["crownlabs.polito.it"]
+    resources: ["instances"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["crownlabs.polito.it"]
+    resources: ["instances/status"]
+    verbs: ["patch"]
