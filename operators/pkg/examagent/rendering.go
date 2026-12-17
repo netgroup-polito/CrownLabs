@@ -54,20 +54,20 @@ func init() {
 
 // WriteErrorPage writes the error page to the given writer.
 func WriteErrorPage(w http.ResponseWriter, code int, text string) error {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	return httpPageErrorTemplate.Execute(w, HTTPErrorModel{Code: code, Text: text})
 }
 
 // WriteErrorJSON writes the error as a JSON to the given writer.
 func WriteErrorJSON(w http.ResponseWriter, code int, text string) error {
-	w.WriteHeader(code)
-	return WriteJSON(w, HTTPErrorModel{Code: code, Text: text})
+	return WriteJSON(w, code, HTTPErrorModel{Code: code, Text: text})
 }
 
-// WriteError writes the error as a JSON or as an HTML page depending on the request type.
-func WriteError(w http.ResponseWriter, r *http.Request, log logr.Logger, code int, text string) {
+// WriteError writes the error in the selected response format.
+func WriteError(w http.ResponseWriter, log logr.Logger, code int, text string, asHTML bool) {
 	var err error
-	if AcceptsHTML(r) {
+	if asHTML {
 		err = WriteErrorPage(w, code, text)
 	} else {
 		err = WriteErrorJSON(w, code, text)
@@ -83,13 +83,21 @@ func WriteStartupPage(w http.ResponseWriter) error {
 	return err
 }
 
-// WriteJSON writes the given object as JSON to the given writer.
-func WriteJSON(w http.ResponseWriter, obj interface{}) error {
+// WriteJSON writes the given object as JSON with the specified status code.
+func WriteJSON(w http.ResponseWriter, code int, obj interface{}) error {
+	body, err := json.Marshal(obj)
+	if err != nil {
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return err
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(obj)
+	w.WriteHeader(code)
+	_, err = w.Write(append(body, '\n'))
+	return err
 }
 
-// AcceptsHTML returns true if the request accepts JSON.
+// AcceptsHTML returns true if the request accepts HTML.
 func AcceptsHTML(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }

@@ -63,7 +63,9 @@ func main() {
 
 	handler.HandleFunc("/healthz", healthzHandler)
 
-	handler.Handle(InstanceEP, &examagent.InstanceHandler{Log: log.WithName("instance"), Client: k8sClient, AdapterEndpoint: InstanceRoot})
+	instanceHandler := examagent.NewInstanceHandler(log.WithName("instance"), k8sClient, InstanceRoot)
+	handler.HandleFunc(InstanceEP+"{id}/stop", instanceHandler.HandleStop)
+	handler.Handle(InstanceEP, instanceHandler)
 	handler.Handle(InstancesEP, &examagent.InstanceHandler{Log: log.WithName("instance"), Client: k8sClient, AdapterEndpoint: InstancesRoot})
 
 	handler.Handle(TemplateEP, &examagent.TemplateHandler{Log: log.WithName("template"), Client: k8sClient})
@@ -75,11 +77,10 @@ func main() {
 
 func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		fmt.Fprintf(w, "Method not allowed")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, "OK")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprint(w, "OK")
 }
