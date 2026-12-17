@@ -180,16 +180,14 @@ type Environment struct {
 	// Container, CloudVM, LocalVM, Standalone and Cluster.
 	EnvironmentType EnvironmentType `json:"environmentType"`
 
-	// +kubebuilder:default=true
-
 	// Whether the environment is characterized by a graphical desktop or not.
-	//
-	// Deprecated: ignored, use guiMode. Kept in the schema until the existing templates are migrated.
+	// Superseded by guiMode, which takes precedence: it is read only when guiMode is unset
+	// (i.e., in the templates created before guiMode existed), and true means Web.
 	GuiEnabled bool `json:"guiEnabled,omitempty"`
 
 	// How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
 	// VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
-	// When unset, the environment has no graphical desktop.
+	// When unset, guiEnabled decides: true means Web, false means no graphical desktop.
 	// +optional
 	GuiMode GuiMode `json:"guiMode,omitempty"`
 

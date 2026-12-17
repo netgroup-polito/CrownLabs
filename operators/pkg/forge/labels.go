@@ -387,10 +387,23 @@ func GuiModeLabelKey(environmentName string) string {
 
 // guiModeLabelValue returns the gui-mode label value describing the given environment.
 func guiModeLabelValue(environment *clv1alpha2.Environment) string {
-	if environment.GuiMode == "" {
+	guiMode := EffectiveGuiMode(environment)
+	if guiMode == "" {
 		return GuiModeNoneLabelValue
 	}
-	return string(environment.GuiMode)
+	return string(guiMode)
+}
+
+// EffectiveGuiMode returns how the graphical desktop of the environment is reached: guiMode
+// when set, otherwise the one implied by the legacy guiEnabled flag (true means Web).
+func EffectiveGuiMode(environment *clv1alpha2.Environment) clv1alpha2.GuiMode {
+	if environment.GuiMode != "" {
+		return environment.GuiMode
+	}
+	if environment.GuiEnabled {
+		return clv1alpha2.GuiModeWeb
+	}
+	return ""
 }
 
 // isVMEnvironment returns whether the environment is backed by a KubeVirt virtual machine.
@@ -403,24 +416,25 @@ func isVMEnvironment(environment *clv1alpha2.Environment) bool {
 	}
 }
 
-// EnvironmentWithRecordedGuiMode returns the given template environment as the instance was created with.
+// EnvironmentWithRecordedGuiMode returns the given template environment as the instance was created with:
+// VM environments keep the graphical interface mode recorded on the instance, while the others
+// (and the VMs with no valid recorded mode) take the effective mode of the template.
 func EnvironmentWithRecordedGuiMode(environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) *clv1alpha2.Environment {
-	if !isVMEnvironment(environment) {
-		return environment
+	guiMode := EffectiveGuiMode(environment)
+	if isVMEnvironment(environment) {
+		switch instance.GetLabels()[GuiModeLabelKey(environment.Name)] {
+		case string(clv1alpha2.GuiModeNative):
+			guiMode = clv1alpha2.GuiModeNative
+		case string(clv1alpha2.GuiModeWeb):
+			guiMode = clv1alpha2.GuiModeWeb
+		case GuiModeNoneLabelValue:
+			guiMode = ""
+		}
 	}
 
-	var guiMode clv1alpha2.GuiMode
-	switch instance.GetLabels()[GuiModeLabelKey(environment.Name)] {
-	case string(clv1alpha2.GuiModeNative):
-		guiMode = clv1alpha2.GuiModeNative
-	case string(clv1alpha2.GuiModeWeb):
-		guiMode = clv1alpha2.GuiModeWeb
-	case GuiModeNoneLabelValue:
-		guiMode = ""
-	default:
+	if guiMode == environment.GuiMode {
 		return environment
 	}
-
 	recorded := environment.DeepCopy()
 	recorded.GuiMode = guiMode
 	return recorded
