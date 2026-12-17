@@ -88,7 +88,6 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
     }
   }, [prettyName]);
 
-
   const aligned = viewMode === WorkspaceRole.user && extended;
 
   return (
@@ -268,9 +267,11 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                 </Tooltip>
               )}
               {extended && (
-                <Text className="w-36 pr-4 hidden 2xl:block" ellipsis>
-                  {workspacePrettyName || workspaceName}
-                </Text>
+                <Tooltip title={workspacePrettyName}>
+                  <Text className="w-36 pr-4 hidden 2xl:block" ellipsis>
+                    {workspacePrettyName || workspaceName}
+                  </Text>
+                </Tooltip>
               )}
               {extended && (
                 <div className="flex items-center gap-4">
