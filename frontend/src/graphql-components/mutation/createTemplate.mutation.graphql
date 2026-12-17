@@ -44,7 +44,7 @@ mutation createTemplate(
       nodeSelector
       environmentList {
         name
-        guiEnabled
+        guiMode
         persistent
         resources {
           cpu

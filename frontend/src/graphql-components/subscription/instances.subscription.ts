@@ -14,6 +14,7 @@ export default gql`
         metadata {
           name
           namespace
+          uid
           creationTimestamp
           labels
           annotations
@@ -70,7 +71,7 @@ export default gql`
                   }
                   environmentList {
                     name
-                    guiEnabled
+                    guiMode
                     persistent
                     environmentType
                     resources {

@@ -21,12 +21,14 @@ import type {
 import {
   AutoEnroll,
   EnvironmentType,
+  GuiMode,
   type InstanceStatusPublicExposurePhase,
   InstanceStatusPhase,
   SharedVolumeStatusPhase,
   Role,
   UpdateType,
 } from './generated-types';
+import { BASE_URL } from './env';
 import { getInstancePatchJson } from './graphql-components/utils';
 import {
   convertToGiB,
@@ -96,7 +98,7 @@ export const makeGuiTemplate = (
   const environmentList = tq.original.spec?.environmentList ?? [];
   const hasMultipleEnvironments = environmentList.length > 1;
 
-  const hasGUI = environmentList.some(env => env?.guiEnabled);
+  const hasGUI = environmentList.some(env => env?.guiMode);
   const hasPersistent = environmentList.some(env => env?.persistent);
 
   // Aggregate Resources from Environments of template
@@ -155,7 +157,7 @@ export const makeGuiTemplate = (
     },
     environmentList: environmentList.map(env => ({
       name: env?.name ?? '',
-      guiEnabled: !!env?.guiEnabled,
+      guiMode: env?.guiMode ?? undefined,
       disableControls: env?.disableControls ?? undefined,
       containerStartupOptions: env?.containerStartupOptions ?? undefined,
       storageClassName: env?.storageClassName,
@@ -344,6 +346,36 @@ const buildPublicExposureObject = (
   };
 };
 
+// Key of the instance label recording the graphical interface mode of the given environment, as
+// exposed by qlkube, which converts the label keys to camelCase: e.g.,
+// crownlabs.polito.it/gui-mode-my-vm becomes crownlabsPolitoItGuiModeMyVm.
+const guiModeLabelKey = (environmentName: string) =>
+  'crownlabsPolitoItGuiMode' +
+  environmentName
+    .split('-')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+
+// Returns the graphical interface mode the environment was created with, which the instance
+// operator records on the instance: the existing VMs do not follow the template changes.
+// Falls back to the template mode if the label has not been written yet.
+const getEnvironmentGuiMode = (
+  instanceLabels: Record<string, string>,
+  environmentName: string,
+  templateGuiMode?: GuiMode | null,
+): GuiMode | undefined => {
+  switch (instanceLabels[guiModeLabelKey(environmentName)]) {
+    case GuiMode.Native:
+      return GuiMode.Native;
+    case GuiMode.Web:
+      return GuiMode.Web;
+    case 'None':
+      return undefined;
+    default:
+      return templateGuiMode ?? undefined;
+  }
+};
+
 export const makeGuiInstance = (
   instance?: Nullable<DeepPartial<ItPolitoCrownlabsV1alpha2Instance>>,
 ): Instance => {
@@ -354,7 +386,8 @@ export const makeGuiInstance = (
   }
 
   const { metadata, spec, status } = instance;
-  const { name, namespace: tenantNamespace } = metadata ?? {};
+  const instanceLabels = (metadata?.labels ?? {}) as Record<string, string>;
+  const { name, namespace: tenantNamespace, uid } = metadata ?? {};
   const { running, prettyName, publicExposure } = spec ?? {};
   const { publicExposure: publicExposureStatus } = status ?? {};
 
@@ -393,7 +426,11 @@ export const makeGuiInstance = (
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
-        guiEnabled: templateEnv?.guiEnabled ?? false,
+        guiMode: getEnvironmentGuiMode(
+          instanceLabels,
+          templateEnv?.name ?? '',
+          templateEnv?.guiMode,
+        ),
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,
         quota: {
@@ -415,7 +452,7 @@ export const makeGuiInstance = (
   const primaryEnvironment = (templateEnvironmentList ?? [])[0] ?? {};
   const primaryStatus = environments[0];
 
-  const { guiEnabled, persistent, environmentType } = primaryEnvironment;
+  const { persistent, environmentType } = primaryEnvironment;
 
   // determine if public exposure is allowed from template spec
   const allowPublicExposure =
@@ -435,9 +472,10 @@ export const makeGuiInstance = (
 
   return {
     id: instanceID,
+    uid: uid ?? '',
     name: name || '',
     prettyName: prettyName || '',
-    gui: guiEnabled || false,
+    gui: !!primaryStatus?.guiMode,
     persistent: persistent || false,
     templatePrettyName: templatePrettyName,
     templateName: templateName,
@@ -495,6 +533,28 @@ export const makeGuiInstance = (
         templateSpec?.cleanup?.deleteAfterInactivity ?? 'never',
     },
   };
+};
+
+// Returns the address opening the graphical desktop of the given environment of the instance,
+// or undefined if the environment has none. Native desktops are shown by the console page of
+// CrownLabs, while web ones are served under the instance URL.
+export const environmentGuiUrl = (
+  instance: Pick<Instance, 'uid' | 'url'>,
+  environment: Pick<InstanceEnvironment, 'name' | 'guiMode'>,
+): string | undefined => {
+  switch (environment.guiMode) {
+    case GuiMode.Native:
+      return `${BASE_URL}vnc/${instance.uid}/${environment.name}`;
+    case GuiMode.Web: {
+      if (!instance.url) return undefined;
+      const baseUrl = instance.url.endsWith('/')
+        ? instance.url.slice(0, -1)
+        : instance.url;
+      return `${baseUrl}/${environment.name}/`;
+    }
+    default:
+      return undefined;
+  }
 };
 
 export const makeWorkspace = (
@@ -774,7 +834,7 @@ export const getTemplatesMapped = (
     const environmentList =
       environments?.map(env => ({
         name: env.name,
-        guiEnabled: env.guiEnabled || false,
+        guiMode: env.guiMode,
         persistent: env.persistent || false,
         environmentType: env.environmentType,
         resources: {
@@ -948,7 +1008,6 @@ export const notifyStatus = (
   }
   const { name, namespace } = instance.metadata ?? {};
   const { prettyName } = instance.spec ?? {};
-  const { url, environments } = instance.status ?? {};
   const { prettyName: templateName } =
     instance.spec?.templateCrownlabsPolitoItTemplateRef?.templateWrapper
       ?.itPolitoCrownlabsV1alpha2Template?.spec ?? {};
@@ -966,15 +1025,12 @@ export const notifyStatus = (
     return;
   }
 
-  // Only set URL for single-environment instances
-  let iUrl;
-  if (url && environments && environments.length == 1) {
-    const firstEnvName = environments[0]?.name;
-    if (firstEnvName) {
-      const baseUrl = url.endsWith('/') ? url.slice(0, -1) : url;
-      iUrl = `${baseUrl}/${firstEnvName}/`;
-    }
-  }
+  // Only set the link for single-environment instances
+  const guiInstance = makeGuiInstance(instance);
+  const iUrl =
+    guiInstance.environments?.length === 1
+      ? environmentGuiUrl(guiInstance, guiInstance.environments[0])
+      : undefined;
 
   switch (status) {
     case InstanceStatusPhase.Off:

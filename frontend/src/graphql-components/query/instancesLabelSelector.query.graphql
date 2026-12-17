@@ -4,7 +4,9 @@ query instancesLabelSelector($labels: String) {
       metadata {
         name
         namespace
+        uid
         creationTimestamp
+        labels
         annotations
       }
       status {
@@ -66,7 +68,7 @@ query instancesLabelSelector($labels: String) {
                 }
                 environmentList {
                   name
-                  guiEnabled
+                  guiMode
                   persistent
                   environmentType
                 }

@@ -137,7 +137,7 @@ const RowInstanceTitle: FC<IRowInstanceTitleProps> = ({ ...props }) => {
                             <div key={index} className="p-1">
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="font-medium">{env.name}</span>
-                                {env.guiEnabled ? (
+                                {env.guiMode ? (
                                   <div className="flex items-center gap-1.5">
                                     <DesktopOutlined
                                       style={{

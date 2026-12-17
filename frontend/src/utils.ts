@@ -1,6 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type {
   EnvironmentType,
+  GuiMode,
   InstanceStatusPhase,
   SharedVolumeStatusPhase,
 } from './generated-types';
@@ -33,7 +34,7 @@ export type Resources = {
 };
 export type TemplateEnvironment = {
   name: string;
-  guiEnabled: boolean;
+  guiMode?: GuiMode;
   persistent: boolean;
   environmentType?: EnvironmentType;
   resources: Resources;
@@ -62,7 +63,7 @@ export type InstanceEnvironment = {
   name: string;
   phase?: InstanceStatusPhase;
   ip?: string;
-  guiEnabled?: boolean;
+  guiMode?: GuiMode;
   persistent?: boolean;
   environmentType?: EnvironmentType;
   quota: InstanceResources;
@@ -93,6 +94,7 @@ export type Template = {
 
 export type Instance = {
   id: string;
+  uid: string;
   gui: boolean;
   templateId: string;
   templateName: string;
