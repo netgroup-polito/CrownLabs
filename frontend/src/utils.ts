@@ -110,6 +110,7 @@ export type Instance = {
   timeStamp: string;
   lastActivity: string;
   workspaceName: string;
+  workspacePrettyName?: string;
   running: boolean;
   nodeSelector?: Record<string, string>;
   nodeName?: string;
