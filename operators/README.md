@@ -845,19 +845,19 @@ The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objec
 
 1. The controller checks the CrownJob: its Instance (named by `spec.instance` and read in the namespace of the CrownJob, not being deleted), the Template (with a `job` section), the Workspace (with `jobOptions`), the Tenant (a user or manager of the Workspace), the args, `maxRunTime` and the resources. A failed check is final: `Failed`/`CannotStart`.
 2. It waits, without creating anything, while the Deployment or the disk of the instance does not exist yet (`InstanceNotReady`), or while the ClusterQueue of the Workspace, or the priority class of its jobs, does not exist (`QueueNotReady`). A change of the instance's Deployment wakes up its waiting jobs. Jobs run only on a ReadWriteMany disk: a disk without that access mode gives `CannotStart` ("Jobs need a disk that can be shared (ReadWriteMany), but the disk of the instance … is ReadWriteOnce.").
-3. It adds the finalizer `crownlabs.polito.it/crownjobs` to the Instance, applies the LocalQueue `crownlabs-<workspace>` in the namespace and creates the Job, suspended. The Job copies the pod template of the Deployment of the instance: only the app container, with the chosen args (see below), after an init container that creates `runs/<name>`. Each resource listed in the `job.resources` of the Template replaces the request and the limit of the instance, with the request equal to the limit; the resources not listed keep the values of the instance. Zero requests of extended resources (e.g., `nvidia.com/gpu: 0`, which the Template editor of the dashboard writes in an environment, or a Template lists in `job.resources` so that its jobs do not ask for it) are ignored: they are left out of the Job, and neither checked against the job queue nor mapped to a runtime class. Its pods carry an `activeDeadlineSeconds` equal to `maxRunTime` (the smaller of the values of the Template and of the Workspace, which the CrownJob can only lower), which the kubelet counts from the start of the pod: the time limit includes the job's set-up (mounting the disk, downloading the image). The Job names the LocalQueue and the WorkloadPriorityClass of its Workspace (see [Priority](#priority)).
+3. It adds the finalizer `crownlabs.polito.it/crownjobs` to the Instance, applies the LocalQueue `crownlabs-<workspace>` in the namespace and creates the Job, suspended. The Job copies the pod template of the Deployment of the instance: only the app container, with the chosen args (see below), after an init container that creates `runs/<name>` and the log helper, a native sidecar (see [Logs and retention](#logs-and-retention)). Each resource listed in the `job.resources` of the Template replaces the request and the limit of the instance, with the request equal to the limit; the resources not listed keep the values of the instance. Zero requests of extended resources (e.g., `nvidia.com/gpu: 0`, which the Template editor of the dashboard writes in an environment, or a Template lists in `job.resources` so that its jobs do not ask for it) are ignored: they are left out of the Job, and neither checked against the job queue nor mapped to a runtime class. Its pods carry an `activeDeadlineSeconds` equal to `maxRunTime` (the smaller of the values of the Template and of the Workspace, which the CrownJob can only lower), which the kubelet counts from the start of the pod: the time limit includes the job's set-up (mounting the disk, downloading the image). The Job names the LocalQueue and the WorkloadPriorityClass of its Workspace (see [Priority](#priority)).
 4. Kueue admits the Job when the job queue of the Workspace has room.
-5. Once the app container has started, a log helper Job saves its log into `runs/<name>/log.txt` (`log-2.txt`, ... for a pod that replaces it).
-6. The job ends: it succeeds or fails, or it reaches its time limit.
-7. The finished Job, with its pods, and each log helper are deleted after `--crownjob-finished-job-ttl`. The CrownJob is kept, with its final status.
+5. The log helper, which starts before the app container, saves the log of the app container into `runs/<name>/log.txt`.
+6. The job ends: it succeeds or fails, or it reaches its time limit. The pod ends once the log helper has saved the last lines.
+7. The finished Job, with its pods, is deleted after `--crownjob-finished-job-ttl`. The CrownJob is kept, with its final status.
 
 The args of a job are chosen as the `editable` table of the [Job API](#job-api) says; a CrownJob that sets `args` when its Template is not `editable` ends `CannotStart`: "The arguments of this job are fixed by its template: the job cannot set its own arguments.". The controller sets only `args`: the entrypoint and the working directory of the instance's container are kept. An image runs its args in a job only if its entrypoint does; it can detect a job through `CROWNLABS_JOB=true`.
 
 The resources of a job are checked before its Job is created, and a failed check is final (`CannotStart`):
 
 - In the `job.resources` of the Template, a negative quantity is refused, and so is 0 of a standard resource (a name without a `/`, e.g., `cpu`, `memory`). 0 of an extended resource means that the job does not ask for it.
-- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has no bound for one job, and no resource has one when `jobLimits` is absent. A negative quantity there is refused too.
-- Every resource the job requests must be covered by the job queue, within `limits`: otherwise the job could never start.
+- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has no bound for one job, and no resource has one when `jobLimits` is absent. A negative quantity there is refused too. This bound counts the student's containers only, without the log helper: a Template that asks for exactly the bound runs.
+- Every resource the job requests must be covered by the job queue, within `limits`: otherwise the job could never start. This check counts the whole pod, the log helper included, as Kueue and the scheduler do: the requests of the sidecars are added to those of the app container.
 
 Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota of its ClusterQueue) and `jobLimits` (`maxRunTime` and `resources`). Its `requests` and `perUser`, and the `overrideWindows`, are not applied: they are left to the follow-up pull request on queue policies.
 
@@ -872,7 +872,7 @@ Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota o
 | `Succeeded` | `Completed` | The job succeeded. |
 | `Failed` | `ExitCode`, `TimeLimit`, `CannotStart`, `Canceled`, `Error` | The job ended with a non-zero exit code; the time limit was reached; the job was refused, or its pod was rejected or evicted; the Instance was deleted before the job started; any other failure. |
 
-`message` is a sentence for the user, e.g. "Your job ended with exit code 3. The output is saved in runs/train-1/log.txt.". Each phase change is also an event of the CrownJob. A final status is written as soon as the Job ends, and changes once at most: when the log helper of the first pod has ended, " The output is saved in runs/<name>/log.txt." (or, if it failed, " The output could not be saved.") is appended to its message. `queuePosition` and `conditions` are not set yet.
+`message` is a sentence for the user, e.g. "Your job ended with exit code 3. The output is saved in runs/train-1/log.txt.". Each phase change is also an event of the CrownJob. A final status is written once, when the Job ends, and never changes: its message ends with a sentence about the log, read from the log helper of the pod that ran last: " The output is saved in runs/<name>/log.txt." if it ended with exit code 0, or else " The output could not be saved." (see [Logs and retention](#logs-and-retention)). `queuePosition` and `conditions` are not set yet.
 
 Known limits of the waiting reasons, fixed by the follow-up pull request on queue policies: the reason is read from the Kueue Workload of each job, so identical waiting jobs may read `InQueue` instead of `QuotaReached` (Kueue gives no condition to identical Workloads after the first); a reason may lag by up to 30 s, since the Workloads are not watched; and events are recorded on phase changes only, so a change from `InQueue` to `QuotaReached` has no event.
 
@@ -903,7 +903,7 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 
 ### Requirements and configuration
 
-The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default): the log helpers have no queue name. With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass and Workload kinds.
+The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default). With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass and Workload kinds.
 
 | CLI flag | Default | Helm value (umbrella chart) |
 | --- | --- | --- |
@@ -911,7 +911,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3
 | `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
 | `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
-| `--crownjob-log-helper-image` | `registry.k8s.io/kubectl:v1.34.1` | `operator.configurations.crownJob.logHelperImage` |
+| `--crownjob-log-helper-image` | `curlimages/curl:8.24.0` | `operator.configurations.crownJob.logHelperImage` |
 | `--crownjob-max-concurrent-reconciles` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
@@ -925,9 +925,17 @@ With `features.crownJob: false` the chart passes none of the operator flags. Dur
 
 ### Logs and retention
 
-The log of each job pod is saved in its run folder by a helper Job, which follows it from the start (`kubectl logs -f` through `go-runner`): nothing is lost when the kubelet rotates the log files. The helper runs with the ServiceAccount `crownjob-log-reader` of the namespace, which can only read pods and their logs, and on the node of the job pod when the disk is not ReadWriteMany. A helper that fails is reported with a `LogsNotSaved` event and does not change the phase. The final message says that the output is saved only once the helper of the first pod has completed.
+The log of each job pod is saved in its run folder by the log helper `save-log`, a native sidecar of the pod (an init container with `restartPolicy: Always`, after the one that creates the run folder), so that Kueue and the scheduler count it with the job, and it never waits for a node of its own:
 
-Finished Jobs and helpers are deleted after `--crownjob-finished-job-ttl`, with their pods and Kueue Workloads: until then, their finished pods keep the disk of an instance in use (`pvc-protection`), and a deleted instance keeps counting against `requests.storage`. CrownJobs are not deleted automatically.
+- It is a short shell loop in the image of `--crownjob-log-helper-image` (`curlimages/curl`, the image of the curl project: it must contain `sh` and `curl`). It follows the log of the app container from its start through the API server (`follow=true`) into `runs/<name>/log.txt`, so nothing is lost when the kubelet rotates the log files. Until the app container starts, the API server answers 400 and the loop retries every second; the kubelet starts the app container once the helper runs. A retry rewrites the whole file. A `log.txt` left by an earlier pod (a replacement pod, or a restart of the helper) is kept as `log-1.txt`, `log-2.txt`, ...: `log.txt` is always the output of the newest pod.
+- It ignores the stop signal of the kubelet: its stream ends by itself when the app container ends, and the pod ends after it, within the `terminationGracePeriodSeconds` of the pod (copied from the instance).
+- The pod runs with the ServiceAccount `crownjob-log-reader` of the namespace, which can only read pods and their logs, and `automountServiceAccountToken: false`: its token, the CA and the namespace are mounted only in the helper, at `/var/run/secrets/kubernetes.io/serviceaccount`. The app container gets no token. The controller applies the ServiceAccount, its Role and its RoleBinding before it creates the Job.
+- It mounts the disk of the job at the path of the app container, and runs with the user and group of the pod.
+- It requests 50m of CPU and 64Mi of memory, equal to its limits. They are added to the requests of the job in the job queue (Kueue) and in the check against `limits`, but not in the bound of one job (`jobLimits.resources`).
+
+When the Job ends, the final message says " The output is saved in runs/<name>/log.txt." if the helper of the pod that ran last ended with exit code 0, and " The output could not be saved." otherwise, with a `LogsNotSaved` event; if that pod can no longer be read, it says neither. The helper never changes the phase.
+
+Finished Jobs are deleted after `--crownjob-finished-job-ttl`, with their pods and Kueue Workloads: until then, their finished pods keep the disk of an instance in use (`pvc-protection`), and a deleted instance keeps counting against `requests.storage`. CrownJobs are not deleted automatically.
 
 ### Access control
 
@@ -938,7 +946,7 @@ Finished Jobs and helpers are deleted after `--crownjob-finished-job-ttl`, with 
 
 - Before disabling the controllers, delete the CrownJobs that are not final, or their Instances keep the finalizer, which no other component removes.
 - A job and its instance can run at the same time on a ReadWriteMany disk: two nodes appending to the same file on NFS lost lines in our tests, so they should write different files.
-- The log helper image must contain `/go-runner` and `/bin/kubectl`, as `registry.k8s.io/kubectl` does.
+- The log helper image must contain `sh` and `curl`, as `curlimages/curl` does.
 - If the operator is stopped for longer than the TTL across the end of a Job, the Job is gone when it restarts, and the CrownJob reads "The job was deleted before it ended.".
 
 ## CrownLabs Image List Updater

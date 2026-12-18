@@ -180,6 +180,7 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 			MaxRunTime:      maxRunTime,
 			RuntimeClasses:  r.RuntimeClasses,
 			FinishedJobTTL:  r.FinishedJobTTL,
+			LogHelperImage:  r.LogHelperImage,
 		},
 	}, nil
 }

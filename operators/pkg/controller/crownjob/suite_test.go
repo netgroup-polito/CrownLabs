@@ -65,7 +65,7 @@ const (
 	image               = "harbor.example.com/standalone:v1"
 	gpu                 = "nvidia.com/gpu"
 	fpga                = "example.com/fpga"
-	logHelperImage      = "registry.k8s.io/kubectl:v1.34.1"
+	logHelperImage      = "curlimages/curl:8.24.0"
 	finishedJobTTL      = 10 * time.Minute
 )
 

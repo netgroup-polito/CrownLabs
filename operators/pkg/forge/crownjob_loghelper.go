@@ -15,183 +15,125 @@
 package forge
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"path"
-	"strings"
-	"time"
 
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
-
-	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 )
 
 const (
 	// CrownJobInstanceFinalizer -> the finalizer that keeps an Instance while it has CrownJobs that are not terminal.
 	CrownJobInstanceFinalizer = "crownlabs.polito.it/crownjobs"
 
-	// LabelCrownJobComponentKey -> the key of the label telling the role of a Job owned by a CrownJob that is not
-	// its main Job (the main Job has the same name as the CrownJob).
-	LabelCrownJobComponentKey = CrownJobLabelPrefix + "component"
-	// CrownJobComponentLogHelper -> the value of the component label of the Jobs that save the log of a job pod.
-	CrownJobComponentLogHelper = "log-helper"
-	// AnnotationCrownJobPodKey -> the annotation of a log helper Job naming the job pod whose log it saves.
-	AnnotationCrownJobPodKey = CrownJobLabelPrefix + "pod"
-	// AnnotationCrownJobLogFileKey -> the annotation of a log helper Job with the file it writes, relative to the disk.
-	AnnotationCrownJobLogFileKey = CrownJobLabelPrefix + "log-file"
-	// AnnotationCrownJobLogsNotSavedKey -> the annotation set on a failed log helper Job once its failure is reported.
-	AnnotationCrownJobLogsNotSavedKey = CrownJobLabelPrefix + "logs-not-saved"
-	// AnnotationCrownJobLogFilesKey -> the annotation of the main Job of a CrownJob with the number of log helpers
-	// created for its pods. The helpers are deleted some time after they end, while the main Job lives longer.
-	AnnotationCrownJobLogFilesKey = CrownJobLabelPrefix + "log-files"
-	// AnnotationCrownJobLogSavedKey -> the annotation of the main Job of a CrownJob telling whether the log helper of its
-	// first pod completed ("true") or failed ("false"), set once that helper has ended: the helper is deleted some time
-	// after it ends, possibly before the main Job ends.
-	AnnotationCrownJobLogSavedKey = CrownJobLabelPrefix + "log-saved"
-
-	// CrownJobLogReaderName -> the name of the ServiceAccount, Role and RoleBinding of the log helpers of a namespace.
+	// CrownJobLogReaderName -> the name of the ServiceAccount, Role and RoleBinding with which the log helpers of the job
+	// pods of a namespace read their logs.
 	CrownJobLogReaderName = "crownjob-log-reader"
-	// CrownJobLogHelperContainerName -> the name of the container of a log helper.
+	// CrownJobLogHelperContainerName -> the name of the log helper: the native sidecar (an init container with
+	// restartPolicy Always) of each job pod, which saves the log of the app container into the run folder.
 	CrownJobLogHelperContainerName = "save-log"
+	// CrownJobLogTokenVolumeName -> the name of the projected volume with the token of the log reader, mounted only in
+	// the log helper.
+	//nolint:gosec // The constant is the name of a volume, and it is not a credential itself.
+	CrownJobLogTokenVolumeName = "crownjob-log-token"
+	// CrownJobLogTokenMountPath -> where the log helper mounts the token, the CA and the namespace of the log reader.
+	//nolint:gosec // The constant is the path where a token is mounted, and it is not a credential itself.
+	CrownJobLogTokenMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
 
-	crownJobLogHelperBackoffLimit = 2
-	crownJobLogHelperHashLength   = 5
-	crownJobLogFileName           = "log"
+	// CrownJobLogHelperCPU -> the CPU request, equal to the limit, of the log helper. Kueue and the scheduler add it to
+	// the request of the app container.
+	CrownJobLogHelperCPU = "50m"
+	// CrownJobLogHelperMemory -> the memory request, equal to the limit, of the log helper. Kueue and the scheduler add
+	// it to the request of the app container.
+	CrownJobLogHelperMemory = "64Mi"
+
+	// The environment variables of the log helper: the name and namespace of its pod, the name of the app container, and
+	// the absolute path of the log file.
+	crownJobLogHelperEnvPod       = "POD"
+	crownJobLogHelperEnvNamespace = "NS"
+	crownJobLogHelperEnvApp       = "APP"
+	crownJobLogHelperEnvLog       = "LOG"
+
+	crownJobLogFileName         = "log.txt"
+	crownJobLogTokenExpiration  = 3607
+	crownJobLogRootCAConfigMap  = "kube-root-ca.crt"
+	crownJobLogRootCAKey        = "ca.crt"
+	crownJobLogTokenFileName    = "token"
+	crownJobLogNamespaceFile    = "namespace"
+	crownJobLogTokenDefaultMode = 0o644
 )
 
-// CrownJobLogHelperOpts groups the inputs of the log helper of a job pod that do not come from the Job or the pod.
-type CrownJobLogHelperOpts struct {
-	// Image is the image of the helper: it must contain /go-runner and /bin/kubectl (e.g., registry.k8s.io/kubectl).
-	Image string
-	// ReadWriteMany tells whether the disk of the job can be mounted on another node: if not, the helper runs on the
-	// node of the job pod.
-	ReadWriteMany bool
-	// FinishedJobTTL is how long the helper Job is kept after it ends (0: no limit).
-	FinishedJobTTL time.Duration
+// CrownJobLogHelperScript is the script (sh -c) of the log helper. It runs before the app container starts, and the
+// kubelet starts the app container only once the helper runs: until the app container starts, the API server answers
+// 400 and the loop waits. Then the log is streamed from the start of the container (follow=true) into the log file, and
+// the stream ends by itself when the app container ends; the helper ignores the stop signal of the kubelet meanwhile.
+// A retry rewrites the whole file, since the stream starts from the beginning. A log.txt left by an earlier pod (a
+// replacement pod, or a restart of the helper) is kept as log-<n>.txt: log.txt is always the output of the newest pod.
+const CrownJobLogHelperScript = `trap '' TERM            # survive the kubelet's stop signal: the stream ends by itself when the app ends
+T=/var/run/secrets/kubernetes.io/serviceaccount
+D="$(dirname "$LOG")"; n=1
+if [ -e "$LOG" ]; then while [ -e "$D/log-$n.txt" ]; do n=$((n+1)); done; mv "$LOG" "$D/log-$n.txt"; fi
+until curl -sS --fail -N --cacert "$T/ca.crt" -H "Authorization: Bearer $(cat "$T/token")" \
+      "https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/$NS/pods/$POD/log?container=$APP&follow=true" \
+      -o "$LOG"; do sleep 1; done
+`
+
+// CrownJobLogFile returns the file, relative to the persistent disk of the instance, where the log of the newest pod of
+// a job is saved: runs/<name>/log.txt. The logs of the earlier pods, if any, are kept as log-1.txt, log-2.txt, ...
+func CrownJobLogFile(crownJob string) string {
+	return path.Join(CrownJobRunFolder(crownJob), crownJobLogFileName)
 }
 
-// CrownJobLogFile returns the file, relative to the persistent disk of the instance, where the log of the index-th pod of
-// a job (counting from 1) is saved: runs/<name>/log.txt for the first pod, log-2.txt, log-3.txt, ... for its replacements.
-func CrownJobLogFile(crownJob string, index int) string {
-	name := crownJobLogFileName + ".txt"
-	if index > 1 {
-		name = fmt.Sprintf("%s-%d.txt", crownJobLogFileName, index)
-	}
-	return path.Join(CrownJobRunFolder(crownJob), name)
-}
-
-// CrownJobLogHelperName returns the name of the index-th log helper Job of a CrownJob: the name of the CrownJob, cut to
-// fit in 63 characters, followed by "-log<index>-" and a hash of the CrownJob UID, so that it never equals the name
-// of the main Job of another CrownJob of the namespace by chance.
-func CrownJobLogHelperName(crownJob *clv1alpha2.CrownJob, index int) string {
-	hash := sha256.Sum256([]byte(crownJob.UID))
-	suffix := fmt.Sprintf("-log%d-%s", index, hex.EncodeToString(hash[:])[:crownJobLogHelperHashLength])
-	base := crownJob.Name
-	if maxLength := CrownJobMaxNameLength - len(suffix); len(base) > maxLength {
-		base = base[:maxLength]
-	}
-	return strings.TrimRight(base, "-.") + suffix
-}
-
-// CrownJobLogHelperJob forges the Job that saves into the run folder the log of the given pod of the Job of a CrownJob.
-// Its pod follows the log of the app container from its start (kubectl logs -f through go-runner, which writes it to the
-// file), with the security context and the persistent disk of the job pod. It carries a pod-level deadline (the maximum
-// run time of the job plus a margin), so that the namespace quota of the instances does not count it, and no Kueue label.
-func CrownJobLogHelperJob(crownJob *clv1alpha2.CrownJob, job *batchv1.Job, pod *corev1.Pod, index int, opts *CrownJobLogHelperOpts) (*batchv1.Job, error) {
-	podSpec := &job.Spec.Template.Spec
-	if len(podSpec.Containers) == 0 {
-		return nil, fmt.Errorf("the job %s has no container", job.Name)
-	}
-	app := &podSpec.Containers[0]
-
-	var mount *corev1.VolumeMount
-	for i := range app.VolumeMounts {
-		if app.VolumeMounts[i].Name == PersistentVolumeName {
-			mount = &app.VolumeMounts[i]
-			break
-		}
-	}
-	var volume *corev1.Volume
-	for i := range podSpec.Volumes {
-		if podSpec.Volumes[i].Name == PersistentVolumeName {
-			volume = podSpec.Volumes[i].DeepCopy()
-			break
-		}
-	}
-	if mount == nil || volume == nil {
-		return nil, fmt.Errorf("the job %s has no persistent disk", job.Name)
-	}
-	logFile := CrownJobLogFile(crownJob.Name, index)
-
-	container := GenericContainer(CrownJobLogHelperContainerName, opts.Image)
+// crownJobLogHelper forges the log helper of a job pod: a native sidecar that follows the log of the app container
+// through the API server, with the token of the log reader, and writes it into the log file of the job on the
+// persistent disk, mounted at the same path as in the app container. It has the restrictive security context of
+// GenericContainer, and the user, group and fsGroup of the pod.
+func crownJobLogHelper(image, appName, mountPath, crownJob string) corev1.Container {
+	container := GenericContainer(CrownJobLogHelperContainerName, image)
 	container.ImagePullPolicy = corev1.PullIfNotPresent
-	container.Command = []string{
-		"/go-runner", "-log-file=" + path.Join(mount.MountPath, logFile), "-redirect-stderr=false",
-		"/bin/kubectl", "logs", "-f", "-n", pod.Namespace, pod.Name, "-c", app.Name,
+	container.RestartPolicy = ptr.To(corev1.ContainerRestartPolicyAlways)
+	container.Command = []string{"sh", "-c", CrownJobLogHelperScript}
+	AddEnvVariableFromFieldToContainer(&container, crownJobLogHelperEnvPod, "metadata.name")
+	AddEnvVariableFromFieldToContainer(&container, crownJobLogHelperEnvNamespace, "metadata.namespace")
+	AddEnvVariableToContainer(&container, crownJobLogHelperEnvApp, appName)
+	AddEnvVariableToContainer(&container, crownJobLogHelperEnvLog, path.Join(mountPath, CrownJobLogFile(crownJob)))
+	AddContainerVolumeMount(&container, PersistentVolumeName, mountPath, false)
+	AddContainerVolumeMount(&container, CrownJobLogTokenVolumeName, CrownJobLogTokenMountPath, true)
+	resources := corev1.ResourceList{
+		corev1.ResourceCPU:    resource.MustParse(CrownJobLogHelperCPU),
+		corev1.ResourceMemory: resource.MustParse(CrownJobLogHelperMemory),
 	}
-	AddContainerVolumeMount(&container, PersistentVolumeName, mount.MountPath, false)
-	SetContainerResources(&container, 0.01, 0.1, 32, 64)
-
-	maxRunTime := time.Duration(ptr.Deref(podSpec.ActiveDeadlineSeconds, 0)) * time.Second
-	labels := map[string]string{
-		LabelCrownJobKey:          crownJob.Name,
-		LabelCrownJobComponentKey: CrownJobComponentLogHelper,
-	}
-
-	helper := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      CrownJobLogHelperName(crownJob, index),
-			Namespace: crownJob.Namespace,
-			Labels:    labels,
-			Annotations: map[string]string{
-				AnnotationCrownJobPodKey:     pod.Name,
-				AnnotationCrownJobLogFileKey: logFile,
-			},
-			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(crownJob, clv1alpha2.GroupVersion.WithKind("CrownJob"))},
-		},
-		Spec: batchv1.JobSpec{
-			BackoffLimit:            ptr.To[int32](crownJobLogHelperBackoffLimit),
-			TTLSecondsAfterFinished: CrownJobFinishedJobTTL(opts.FinishedJobTTL),
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: labels},
-				Spec: corev1.PodSpec{
-					RestartPolicy:                corev1.RestartPolicyNever,
-					ServiceAccountName:           CrownJobLogReaderName,
-					AutomountServiceAccountToken: ptr.To(true),
-					SecurityContext:              podSpec.SecurityContext.DeepCopy(),
-					ActiveDeadlineSeconds:        ptr.To(int64((maxRunTime + CrownJobDeadlineMargin) / time.Second)),
-					Containers:                   []corev1.Container{container},
-					Volumes:                      []corev1.Volume{*volume},
-				},
-			},
-		},
-	}
-
-	// A disk that is not ReadWriteMany can be mounted only on the node of the job pod. The node is selected by name,
-	// so that the helper is scheduled there also when the job pod has already ended.
-	if !opts.ReadWriteMany && pod.Spec.NodeName != "" {
-		helper.Spec.Template.Spec.Affinity = &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
-			RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{
-				NodeSelectorTerms: []corev1.NodeSelectorTerm{{
-					MatchFields: []corev1.NodeSelectorRequirement{{
-						Key:      metav1.ObjectNameField,
-						Operator: corev1.NodeSelectorOpIn,
-						Values:   []string{pod.Spec.NodeName},
-					}},
-				}},
-			},
-		}}
-	}
-
-	return helper, nil
+	container.Resources = corev1.ResourceRequirements{Requests: resources, Limits: resources.DeepCopy()}
+	return container
 }
 
-// CrownJobLogReaderServiceAccount forges the ServiceAccount of the log helpers of a namespace.
+// crownJobLogTokenVolume forges the projected volume of the log helper, as the one Kubernetes mounts in every container
+// when the token is automounted: the token of the ServiceAccount of the pod, the CA of the API server and the namespace.
+func crownJobLogTokenVolume() corev1.Volume {
+	return corev1.Volume{
+		Name: CrownJobLogTokenVolumeName,
+		VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+			DefaultMode: ptr.To[int32](crownJobLogTokenDefaultMode),
+			Sources: []corev1.VolumeProjection{
+				{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{
+					Path: crownJobLogTokenFileName, ExpirationSeconds: ptr.To[int64](crownJobLogTokenExpiration),
+				}},
+				{ConfigMap: &corev1.ConfigMapProjection{
+					LocalObjectReference: corev1.LocalObjectReference{Name: crownJobLogRootCAConfigMap},
+					Items:                []corev1.KeyToPath{{Key: crownJobLogRootCAKey, Path: crownJobLogRootCAKey}},
+				}},
+				{DownwardAPI: &corev1.DownwardAPIProjection{Items: []corev1.DownwardAPIVolumeFile{{
+					Path: crownJobLogNamespaceFile, FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"},
+				}}}},
+			},
+		}},
+	}
+}
+
+// CrownJobLogReaderServiceAccount forges the ServiceAccount of the job pods of a namespace, whose token only their log
+// helpers mount.
 func CrownJobLogReaderServiceAccount(namespace string) *corev1.ServiceAccount {
 	return &corev1.ServiceAccount{
 		TypeMeta:   metav1.TypeMeta{APIVersion: corev1.SchemeGroupVersion.String(), Kind: "ServiceAccount"},

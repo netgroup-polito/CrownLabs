@@ -44,10 +44,10 @@ func init() {
 		"The RuntimeClass of the jobs that request a given resource, as a comma-separated list of resource=runtimeClass (e.g., nvidia.com/gpu=nvidia)")
 	flag.StringVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", "2h",
 		"The maximum run time of a job when neither its Template nor its Workspace set one, as a number followed by m, h or d")
-	flag.StringVar(&crownJobLogHelperImage, "crownjob-log-helper-image", "registry.k8s.io/kubectl:v1.34.1",
-		"The image of the Jobs that save the log of each job pod into its run folder (it must contain /go-runner and /bin/kubectl)")
+	flag.StringVar(&crownJobLogHelperImage, "crownjob-log-helper-image", "curlimages/curl:8.24.0",
+		"The image of the log helper, the sidecar of each job pod that saves its log into the run folder (it must contain sh and curl)")
 	flag.StringVar(&crownJobFinishedJobTTL, "crownjob-finished-job-ttl", "10m",
-		"How long the Job of a CrownJob, and each of its log helpers, is kept after it ends, with its pods, as a number followed by m, h or d (the CrownJob is kept)")
+		"How long the Job of a CrownJob is kept after it ends, with its pods, as a number followed by m, h or d (the CrownJob is kept)")
 	flag.IntVar(&maxConcurrentCrownJobReconciles, "crownjob-max-concurrent-reconciles", 1,
 		"The maximum number of concurrent Reconciles which can be run for the CrownJob controllers")
 }

@@ -98,11 +98,11 @@ configurations:
     runtimeClasses: ""
     # The maximum run time of a job when neither its Template nor its Workspace sets one (a number followed by m, h or d).
     defaultMaxRunTime: "2h"
-    # How long a finished Job, and each log helper, is kept with its pods, which keep the disk of the instance in use.
+    # How long a finished Job is kept with its pods, which keep the disk of the instance in use.
     # The CrownJob itself is kept.
     finishedJobTTL: "10m"
-    # The image of the Jobs that save the log of each job pod: it must contain /go-runner and /bin/kubectl.
-    logHelperImage: "registry.k8s.io/kubectl:v1.34.1"
+    # The image of the log helper, the sidecar that saves the log of each job pod: it must contain sh and curl.
+    logHelperImage: "curlimages/curl:8.24.0"
     maxConcurrentReconciles: 1
 
   pvcMirrorProvisioner:
