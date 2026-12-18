@@ -58,8 +58,9 @@ type Reconciler struct {
 	RuntimeClasses map[string]string
 	// DefaultMaxRunTime is the maximum run time of a job when neither its Template nor its Workspace set one.
 	DefaultMaxRunTime time.Duration
-	// LogHelperImage is the image of the log helper, the sidecar of each job pod that saves its log into the run folder.
-	LogHelperImage string
+	// ContainerEnvOpts are the image and the tag of the content-tools image, which runs the log helper, the sidecar of
+	// each job pod that saves its log into the run folder.
+	ContainerEnvOpts forge.ContainerEnvOpts
 	// FinishedJobTTL is how long the Job of a CrownJob is kept after it ends, with its pods. The CrownJob is kept, with
 	// its terminal status.
 	FinishedJobTTL time.Duration

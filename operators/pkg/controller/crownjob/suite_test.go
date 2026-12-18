@@ -65,7 +65,8 @@ const (
 	image               = "harbor.example.com/standalone:v1"
 	gpu                 = "nvidia.com/gpu"
 	fpga                = "example.com/fpga"
-	logHelperImage      = "curlimages/curl:8.24.0"
+	contentToolsImg     = "crownlabs/content-tools"
+	sidecarsTag         = "v0.1.2"
 	finishedJobTTL      = 10 * time.Minute
 )
 
@@ -121,7 +122,7 @@ var _ = BeforeSuite(func() {
 		EventsRecorder:     recorder,
 		RuntimeClasses:     map[string]string{gpu: "nvidia", fpga: "fpga"},
 		DefaultMaxRunTime:  2 * time.Hour,
-		LogHelperImage:     logHelperImage,
+		ContainerEnvOpts:   forge.ContainerEnvOpts{ImagesTag: sidecarsTag, ContentToolsImg: contentToolsImg},
 		FinishedJobTTL:     finishedJobTTL,
 		ReconcileDeferHook: GinkgoRecover,
 	}

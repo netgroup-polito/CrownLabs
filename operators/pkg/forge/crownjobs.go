@@ -103,9 +103,9 @@ type CrownJobJobOpts struct {
 	RuntimeClasses map[string]string
 	// FinishedJobTTL is how long the Job is kept after it ends, with its pods and its Workload (0: no limit).
 	FinishedJobTTL time.Duration
-	// LogHelperImage is the image of the log helper, the sidecar that saves the log of the app container: it must
-	// contain sh and curl (e.g., curlimages/curl).
-	LogHelperImage string
+	// ContainerEnvOpts are the image and the tag of the content-tools image, which runs the log helper, the sidecar that
+	// saves the log of the app container.
+	ContainerEnvOpts ContainerEnvOpts
 }
 
 // CrownJobBatchJob forges the Job of the given CrownJob, by copying the pod template of the Deployment of the instance:
@@ -173,7 +173,7 @@ func CrownJobBatchJob(crownJob *clv1alpha2.CrownJob, opts *CrownJobJobOpts) (*ba
 
 	podTemplate.Spec.Containers = []corev1.Container{*app}
 	podTemplate.Spec.InitContainers = []corev1.Container{
-		runFolderContainer, crownJobLogHelper(opts.LogHelperImage, app.Name, mountPath, crownJob.Name),
+		runFolderContainer, crownJobLogHelper(&opts.ContainerEnvOpts, app.Name, mountPath, crownJob.Name),
 	}
 	// The token of the log reader is mounted only in the log helper: the app container gets none.
 	podTemplate.Spec.ServiceAccountName = CrownJobLogReaderName

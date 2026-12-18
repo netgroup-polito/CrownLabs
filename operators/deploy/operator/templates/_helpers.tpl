@@ -36,6 +36,13 @@ The version of the application to be deployed
 {{- end }}
 
 {{/*
+The tag to be used for sidecar containers images
+*/}}
+{{- define "operator.containerEnvironmentSidecarsTag" -}}
+{{- .Values.configurations.containerEnvironmentOptions.tag | default ( include "operator.version" . ) }}
+{{- end }}
+
+{{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "operator.chart" -}}

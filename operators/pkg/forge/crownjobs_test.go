@@ -139,12 +139,12 @@ var _ = Describe("CrownJobs forging", func() {
 			podTemplate.Labels["app.kubernetes.io/name"] = "x"
 
 			opts = forge.CrownJobJobOpts{
-				Workspace:       workspaceName,
-				EnvironmentName: envName,
-				PodTemplate:     &podTemplate,
-				Args:            []string{"python", "train.py"},
-				MaxRunTime:      6 * time.Hour,
-				LogHelperImage:  "curlimages/curl:8.24.0",
+				Workspace:        workspaceName,
+				EnvironmentName:  envName,
+				PodTemplate:      &podTemplate,
+				Args:             []string{"python", "train.py"},
+				MaxRunTime:       6 * time.Hour,
+				ContainerEnvOpts: forge.ContainerEnvOpts{ImagesTag: "v1", ContentToolsImg: "crownlabs/content-tools"},
 			}
 		})
 
