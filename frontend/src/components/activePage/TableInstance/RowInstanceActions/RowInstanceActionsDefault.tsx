@@ -17,6 +17,11 @@ import {
 import { type Instance, WorkspaceRole } from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
+import {
+  canConnectEnvironment,
+  hasClusterEnvironment,
+  supportsEnvironmentSSH,
+} from '../../../../utils/cluster';
 export interface IRowInstanceActionsDefaultProps {
   extended: boolean;
   instance: Instance;
@@ -38,6 +43,9 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     environmentType,
     environments,
   } = instance;
+  const hasCluster =
+    environmentType === EnvironmentType.Cluster ||
+    hasClusterEnvironment(environments ?? []);
 
   const { apolloErrorCatcher } = useContext(ErrorContext);
 
@@ -57,6 +65,11 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
                 <b>You have reached your limit of resources</b>
                 <br />
                 Please delete an instance to create a new one
+              </div>
+            ) : status === InstanceStatusPhase.Ready && hasCluster ? (
+              <div>
+                Cluster connection credentials are not available through the
+                dashboard yet.
               </div>
             ) : (
               <div>
@@ -91,9 +104,10 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     return 'default';
   };
 
-  const connectDisabled =
-    status !== InstanceStatusPhase.Ready ||
-    (environmentType === EnvironmentType.Container && !gui);
+  const connectDisabled = hasCluster
+    ? !environments?.some(canConnectEnvironment)
+    : status !== InstanceStatusPhase.Ready ||
+      (environmentType === EnvironmentType.Container && !gui);
 
   const font22px = { fontSize: '22px' };
 
@@ -111,7 +125,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
       const baseUrl = url?.endsWith('/') ? url.slice(0, -1) : url;
       const envUrl = `${baseUrl}/${env.name}/`;
       window.open(envUrl, '_blank');
-    } else {
+    } else if (!hasCluster || supportsEnvironmentSSH(env)) {
       setSshModal(true);
     }
   };
@@ -121,14 +135,15 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
     if (!environments || environments.length <= 1) return [];
 
     return environments.map(env => {
-      const isReady = env.phase === InstanceStatusPhase.Ready;
       const isGuiEnabled = env.guiEnabled;
 
       return {
         key: env.name,
         label: env.name,
         icon: isGuiEnabled ? <ExportOutlined /> : <CodeOutlined />,
-        disabled: !isReady,
+        disabled: hasCluster
+          ? !canConnectEnvironment(env)
+          : env.phase !== InstanceStatusPhase.Ready,
         onClick: () => handleEnvironmentConnect(env),
       };
     });
