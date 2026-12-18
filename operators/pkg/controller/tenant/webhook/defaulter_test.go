@@ -22,7 +22,6 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
@@ -30,12 +29,6 @@ import (
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/tenant/webhook"
 )
-
-// DummyObject implements runtime.Object to test error case.
-type DummyObject struct{}
-
-func (d *DummyObject) GetObjectKind() schema.ObjectKind { return nil }
-func (d *DummyObject) DeepCopyObject() runtime.Object   { return &DummyObject{} }
 
 var _ = Describe("Defaulter webhook", func() {
 	var (
@@ -76,7 +69,6 @@ var _ = Describe("Defaulter webhook", func() {
 	Describe("The TenantMutator.Default method", func() {
 		var (
 			tenant *clv1alpha2.Tenant
-			obj    runtime.Object
 			ctx    context.Context
 		)
 
@@ -87,12 +79,11 @@ var _ = Describe("Defaulter webhook", func() {
 		Context("when creating a normal tenant", func() {
 			BeforeEach(func() {
 				tenant = forgeTenantWithLabels("test-tenant", nil)
-				obj = tenant
 				request = forgeRequest(admissionv1.Create, tenant, nil)
 				ctx = admission.NewContextWithRequest(ctx, request)
 			})
 			It("should set the operator selector label and base workspaces", func() {
-				err := mutatingWH.Default(ctx, obj)
+				err := mutatingWH.Default(ctx, tenant)
 				Expect(err).To(BeNil())
 				labels := tenant.GetLabels()
 				Expect(labels).To(HaveKeyWithValue(opSelector.GetKey(), opSelector.GetValue()))
@@ -102,12 +93,11 @@ var _ = Describe("Defaulter webhook", func() {
 		Context("when creating the service tenant", func() {
 			BeforeEach(func() {
 				tenant = forgeTenantWithLabels(clv1alpha2.SVCTenantName, map[string]string{opSelector.GetKey(): "should-be-removed"})
-				obj = tenant
 				request = forgeRequest(admissionv1.Create, tenant, nil)
 				ctx = admission.NewContextWithRequest(ctx, request)
 			})
 			It("should not set the operator selector label", func() {
-				err := mutatingWH.Default(ctx, obj)
+				err := mutatingWH.Default(ctx, tenant)
 				Expect(err).To(BeNil())
 				labels := tenant.GetLabels()
 				Expect(labels[opSelector.GetKey()]).To(Equal(""))
@@ -118,21 +108,20 @@ var _ = Describe("Defaulter webhook", func() {
 			BeforeEach(func() {
 				oldTenant := forgeTenantWithLabels("test-tenant", map[string]string{opSelector.GetKey(): "old-value"})
 				tenant = forgeTenantWithLabels("test-tenant", map[string]string{opSelector.GetKey(): "new-value"})
-				obj = tenant
 				request = forgeRequest(admissionv1.Update, tenant, oldTenant)
 				ctx = admission.NewContextWithRequest(ctx, request)
 			})
 			It("should revert the label to the old value", func() {
-				err := mutatingWH.Default(ctx, obj)
+				err := mutatingWH.Default(ctx, tenant)
 				Expect(err).To(BeNil())
 				labels := tenant.GetLabels()
 				Expect(labels[opSelector.GetKey()]).To(Equal("old-value"))
 			})
 		})
 
-		Context("when passing a non-Tenant object", func() {
+		Context("when passing a nil Tenant", func() {
 			It("should return an error", func() {
-				err := mutatingWH.Default(ctx, &DummyObject{})
+				err := mutatingWH.Default(ctx, nil)
 				Expect(err).ToNot(BeNil())
 			})
 		})
