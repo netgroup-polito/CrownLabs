@@ -140,16 +140,6 @@ func CrownJobLogReaderRoleBinding(namespace string) *rbacv1.RoleBinding {
 	}
 }
 
-// IsReadWriteMany returns whether the given access modes include ReadWriteMany.
-func IsReadWriteMany(accessModes []corev1.PersistentVolumeAccessMode) bool {
-	for _, mode := range accessModes {
-		if mode == corev1.ReadWriteMany {
-			return true
-		}
-	}
-	return false
-}
-
 // crownJobLogReaderMeta returns the metadata of the objects of the log helpers of a namespace.
 func crownJobLogReaderMeta(namespace string) metav1.ObjectMeta {
 	return metav1.ObjectMeta{

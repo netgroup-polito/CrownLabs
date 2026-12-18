@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -246,7 +247,7 @@ func (r *Reconciler) checkDisk(ctx context.Context, deployment *appsv1.Deploymen
 		return err
 	} else if !found {
 		return errInstanceNotReady
-	} else if !forge.IsReadWriteMany(pvc.Spec.AccessModes) {
+	} else if !slices.Contains(pvc.Spec.AccessModes, corev1.ReadWriteMany) {
 		return forge.NewCannotStartError(msgDiskNotShared, instanceName)
 	}
 	return nil

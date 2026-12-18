@@ -50,7 +50,7 @@ func init() {
 		"The content-tools image (without its tag), which runs the log helper of the jobs: the sidecar of each job pod that saves its log into the run folder")
 	flag.DurationVar(&crownJobFinishedJobTTL, "crownjob-finished-job-ttl", 10*time.Minute,
 		"How long the Job of a CrownJob is kept after it ends, with its pods (a positive Go duration, e.g., 10m, 1h; the CrownJob is kept)")
-	flag.IntVar(&maxConcurrentCrownJobReconciles, "crownjob-max-concurrent-reconciles", 1,
+	flag.IntVar(&maxConcurrentCrownJobReconciles, "max-concurrent-reconciles-crownjob", 1,
 		"The maximum number of concurrent Reconciles which can be run for the CrownJob controllers")
 }
 

@@ -80,8 +80,7 @@ func logSentence(crownJob *clv1alpha2.CrownJob, pod *corev1.Pod) (sentence, notS
 func (r *Reconciler) endMessage(crownJob *clv1alpha2.CrownJob, pod *corev1.Pod, message string) string {
 	sentence, notSaved := logSentence(crownJob, pod)
 	if notSaved != "" {
-		r.EventsRecorder.Event(crownJob, corev1.EventTypeWarning, ReasonLogsNotSaved,
-			fmt.Sprintf(msgLogsNotSaved, forge.CrownJobLogFile(crownJob.Name), notSaved))
+		r.EventsRecorder.Eventf(crownJob, corev1.EventTypeWarning, ReasonLogsNotSaved, msgLogsNotSaved, forge.CrownJobLogFile(crownJob.Name), notSaved)
 	}
 	return message + sentence
 }

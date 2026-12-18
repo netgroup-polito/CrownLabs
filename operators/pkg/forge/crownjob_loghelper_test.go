@@ -264,12 +264,4 @@ var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 			Expect(rb.Subjects).To(Equal([]rbacv1.Subject{{Kind: "ServiceAccount", Name: "crownjob-log-reader", Namespace: namespace}}))
 		})
 	})
-
-	Describe("The forge.IsReadWriteMany function", func() {
-		It("Should tell whether ReadWriteMany is among the access modes", func() {
-			Expect(forge.IsReadWriteMany([]corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce})).To(BeFalse())
-			Expect(forge.IsReadWriteMany(nil)).To(BeFalse())
-			Expect(forge.IsReadWriteMany([]corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce, corev1.ReadWriteMany})).To(BeTrue())
-		})
-	})
 })
