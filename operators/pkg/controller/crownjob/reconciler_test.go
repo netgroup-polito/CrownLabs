@@ -360,6 +360,53 @@ var _ = Describe("The CrownJob controller", func() {
 		})
 	})
 
+	Describe("Writing the run folder whenever the Job exists", func() {
+		It("Should write the run folder again when its status write was lost, and the Job exists", func() {
+			cj, _ := startJob("inst", sh)
+			Expect(crownJobStatus(cj).RunFolder).To(Equal("runs/" + cj.Name))
+
+			By("Clearing status.runFolder through the status subresource, as a lost write would leave it")
+			var current clv1alpha2.CrownJob
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cj), &current)).To(Succeed())
+			original := current.DeepCopy()
+			current.Status.RunFolder = ""
+			Expect(k8sClient.Status().Patch(ctx, &current, client.MergeFrom(original))).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cj), &current)).To(Succeed())
+			Expect(current.Status.RunFolder).To(BeEmpty())
+			cleared := current.ResourceVersion
+
+			reconcileCrownJob(cj)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cj), &current)).To(Succeed())
+			Expect(current.Status.RunFolder).To(Equal("runs/"+cj.Name), "written back by the reconcile that finds the Job")
+			Expect(current.ResourceVersion).ToNot(Equal(cleared))
+		})
+
+		It("Should keep the run folder empty for a job refused before its Job exists", func() {
+			cj := newCrownJob("ghost", sh, "")
+			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart, "The instance ghost does not exist.")
+			Expect(crownJobStatus(cj).RunFolder).To(BeEmpty())
+			reconcileCrownJob(cj)
+			Expect(crownJobStatus(cj).RunFolder).To(BeEmpty(), "no folder was made: still empty after another reconcile")
+			_, err := getJob(cj.Name)
+			Expect(kerrors.IsNotFound(err)).To(BeTrue())
+		})
+
+		It("Should not write the status again when the run folder is already right", func() {
+			cj, _ := startJob("inst", sh)
+			reconcileCrownJob(cj) // the admitted Job: the phase settles first
+			var current clv1alpha2.CrownJob
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cj), &current)).To(Succeed())
+			Expect(current.Status.RunFolder).To(Equal("runs/" + cj.Name))
+			before := current.ResourceVersion
+
+			reconcileCrownJob(cj)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cj), &current)).To(Succeed())
+			Expect(current.ResourceVersion).To(Equal(before), "no status write")
+			Expect(current.Status.RunFolder).To(Equal("runs/" + cj.Name))
+		})
+	})
+
 	Describe("Creating the Job", func() {
 		It("Should create the Job and the LocalQueue with the expected fields, and wait in the queue", func() {
 			cj := newCrownJob("inst", sh, "30m")
