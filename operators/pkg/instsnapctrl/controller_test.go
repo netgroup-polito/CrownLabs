@@ -23,6 +23,7 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -155,7 +156,6 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			WithStatusSubresource(&clv1alpha2.InstanceSnapshot{}).Build()
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         cl,
-			APIReader:      cl,
 			Scheme:         scheme,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -238,7 +238,6 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 				WithStatusSubresource(&clv1alpha2.InstanceSnapshot{}).Build()
 			reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 				Client:         cl,
-				APIReader:      cl,
 				Scheme:         scheme,
 				EventsRecorder: record.NewFakeRecorder(10),
 			}
@@ -351,6 +350,55 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(snap.Status.Phase).To(Equal(clv1alpha2.SnapshotPhaseFailed))
 		})
 
+		DescribeTable("does not reserve a name without an artifact", func(phase clv1alpha2.SnapshotPhase) {
+			ctx := context.Background()
+			snap := snapshot()
+			snap.Status.Phase = phase
+			key := client.ObjectKeyFromObject(snap)
+			if phase == clv1alpha2.SnapshotPhaseFailed {
+				cl := reconcile(snap, referencingTemplate())
+				Expect(cl.Get(ctx, key, snap)).To(Succeed())
+				Expect(meta.IsStatusConditionFalse(snap.Status.Conditions, "InUse")).To(BeTrue())
+			}
+			now := metav1.Now()
+			snap.DeletionTimestamp = &now
+			cl := reconcile(snap, referencingTemplate(), stoppedInstance(), singleEnvTemplate(), persistentVolumeClaim(sourcePVCName))
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, &cdiv1beta1.DataVolume{}))).To(BeTrue())
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, snap))).To(BeTrue())
+		},
+			Entry("failed snapshot", clv1alpha2.SnapshotPhaseFailed),
+			Entry("pending snapshot with a valid source", clv1alpha2.SnapshotPhasePending),
+		)
+
+		It("releases a succeeded DataVolume with a missing PVC despite a Template reference", func() {
+			ctx := context.Background()
+			snap := deletingSnapshot(tenantNamespace, artifactName)
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseProcessing
+			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
+			dv.Status.Phase = cdiv1beta1.Succeeded
+			cl := reconcile(snap, dv, referencingTemplate())
+			key := client.ObjectKeyFromObject(snap)
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, snap))).To(BeTrue())
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, dv))).To(BeTrue())
+		})
+
+		It("releases a failed clone and its PVC even when a Template references its name", func() {
+			ctx := context.Background()
+			snap := deletingSnapshot(tenantNamespace, artifactName)
+			snap.Status.Phase = clv1alpha2.SnapshotPhaseProcessing
+			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
+			dv.Status.Phase = cdiv1beta1.Failed
+			pvc := persistentVolumeClaim(artifactName)
+			pvc.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))}
+			pvc.Finalizers = []string{clv1alpha2.SnapshotPVCProtectionFinalizer}
+			cl := reconcile(snap, dv, pvc, referencingTemplate())
+			key := client.ObjectKeyFromObject(snap)
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, snap))).To(BeTrue())
+			Expect(kerrors.IsNotFound(cl.Get(ctx, key, dv))).To(BeTrue())
+			Expect(cl.Get(ctx, key, pvc)).To(Succeed())
+			Expect(pvc.Finalizers).NotTo(ContainElement(clv1alpha2.SnapshotPVCProtectionFinalizer))
+		})
+
 		It("finishes a referenced clone after ordinary deletion is requested", func() {
 			ctx := context.Background()
 			snap := snapshot()
@@ -358,14 +406,19 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			cl := fake.NewClientBuilder().WithScheme(scheme).
 				WithObjects(snap, tmpl, stoppedInstance(), singleEnvTemplate(), persistentVolumeClaim(sourcePVCName)).
 				WithStatusSubresource(snap, &cdiv1beta1.DataVolume{}).Build()
-			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl, APIReader: cl, Scheme: scheme, EventsRecorder: record.NewFakeRecorder(10)}
+			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl, Scheme: scheme, EventsRecorder: record.NewFakeRecorder(10)}
 			key := client.ObjectKeyFromObject(snap)
 			run := func() {
 				_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 				Expect(err).NotTo(HaveOccurred())
 			}
+			run()
+			Expect(cl.Get(ctx, key, snap)).To(Succeed())
 			Expect(cl.Delete(ctx, snap)).To(Succeed())
 			run()
+			Expect(cl.Get(ctx, key, snap)).To(Succeed())
+			Expect(meta.IsStatusConditionTrue(snap.Status.Conditions, "InUse")).To(BeTrue())
+			Expect(snap.Status.Phase).To(Equal(clv1alpha2.SnapshotPhasePending))
 			var dv cdiv1beta1.DataVolume
 			Expect(cl.Get(ctx, key, &dv)).To(Succeed())
 			Expect(dv.Spec.Source.PVC.Name).To(Equal(sourcePVCName))
@@ -398,7 +451,8 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(kerrors.IsNotFound(err)).To(BeTrue())
 		})
 
-		DescribeTable("keeps a published image used by a Template even without a controlling reference on its PVC", func(dvPresent, matchesOwner bool) {
+		DescribeTable("keeps a published image used by a Template even without a controlling reference on its PVC", func(version string, matchesOwner bool) {
+			dvPresent := version != ""
 			snap := deletingSnapshot(tenantNamespace, artifactName)
 			snap.Status.Phase = clv1alpha2.SnapshotPhaseCompleted
 			dv := dataVolume(tenantNamespace, artifactName, "InstanceSnapshot", snap.UID)
@@ -409,6 +463,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			if dvPresent {
 				// Kubernetes also garbage-collects dependents with a non-controller owner reference.
 				ref := metav1.NewControllerRef(dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"))
+				ref.APIVersion = version
 				ref.Controller = nil
 				if !matchesOwner {
 					ref.UID = "previous-datavolume"
@@ -426,9 +481,10 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			Expect(ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)).To(Equal(matchesOwner))
 			Expect(cl.Get(context.Background(), key, snap)).To(Succeed())
 			Expect(snap.Finalizers).To(ContainElement(clv1alpha2.InstSnapCtrlFinalizerName))
-		}, Entry("with the owned DataVolume", true, true),
-			Entry("with a same-name DataVolume but a different owner UID on the PVC", true, false),
-			Entry("after the DataVolume disappears", false, false))
+		}, Entry("with the owned DataVolume", cdiv1beta1.SchemeGroupVersion.String(), true),
+			Entry("with an older CDI owner reference", "cdi.kubevirt.io/v1alpha1", true),
+			Entry("with a same-name DataVolume but a different owner UID on the PVC", cdiv1beta1.SchemeGroupVersion.String(), false),
+			Entry("after the DataVolume disappears", "", false))
 
 		It("Should leave untouched a DataVolume the snapshot does not control", func() {
 			// The status points at the disk of the VM of another tenant, controlled by its Instance:
@@ -462,7 +518,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			tmpl := referencingTemplate()
 			cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(pvc, tmpl).Build()
 			Expect(cl.Delete(ctx, pvc)).To(Succeed())
-			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl, APIReader: cl}
+			r := instsnapctrl.InstanceSnapshotReconciler{Client: cl}
 			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(pvc)}
 			_, err := r.Reconcile(ctx, req)
 			Expect(err).NotTo(HaveOccurred())
@@ -598,7 +654,6 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
-			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -635,7 +690,6 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
-			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -672,7 +726,6 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
-			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}
@@ -710,7 +763,6 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
-			APIReader:      fakeClient,
 			Scheme:         s,
 			EventsRecorder: record.NewFakeRecorder(10),
 		}

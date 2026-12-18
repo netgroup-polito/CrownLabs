@@ -43,7 +43,6 @@ const (
 type InstanceValidator struct {
 	admission.CustomValidator
 	Client                  client.Client
-	APIReader               client.Reader
 	PublicSnapshotNamespace string
 	BypassGroups            []string
 }
@@ -55,16 +54,10 @@ func accumulateEnvResources(envList []clv1alpha2.Environment, total *apicommon.R
 	}
 }
 
-func validateQuota(ctx context.Context, instance *clv1alpha2.Instance, cl client.Client) (admission.Warnings, error) {
+func validateQuota(ctx context.Context, instance *clv1alpha2.Instance, instanceTemplate *clv1alpha2.Template, cl client.Client) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
 	tenantNamespace := instance.Namespace
-
-	// Get the instance's template
-	instanceTemplate := &clv1alpha2.Template{}
-	if err := cl.Get(ctx, forge.NamespacedNameFromGenericRef(instance.Spec.Template), instanceTemplate); err != nil {
-		return warnings, fmt.Errorf("failed to get instance template: %w", err)
-	}
 
 	// Get the workspace details (quota, templates namespace)
 	wsName := instanceTemplate.Spec.WorkspaceRef.Name
@@ -201,21 +194,33 @@ func hasLocalVMEnvironment(template *clv1alpha2.Template) bool {
 	return false
 }
 
-// validateVolumeSources verifies access to every LocalVM source and ensures the target disk
-// is large enough to clone it.
-func (iv *InstanceValidator) validateVolumeSources(ctx context.Context, instance *clv1alpha2.Instance) error {
-	// The template is resolved through its own reference, so templates living outside the tenant
-	// namespace are covered as well.
+func (iv *InstanceValidator) validateInstance(ctx context.Context, previous, instance *clv1alpha2.Instance) (admission.Warnings, error) {
+	newReference := previous == nil || previous.Spec.Template != instance.Spec.Template
+	checkQuota := previous == nil || (!previous.Spec.Running && instance.Spec.Running)
+	if !newReference && !checkQuota {
+		return nil, nil
+	}
+
+	// Use the same Template for deletion, volume and quota checks.
 	template := &clv1alpha2.Template{}
 	if err := iv.Client.Get(ctx, forge.NamespacedNameFromGenericRef(instance.Spec.Template), template); err != nil {
-		return fmt.Errorf("failed to get instance template: %w", err)
+		return nil, fmt.Errorf("failed to get instance template: %w", err)
 	}
-
-	// Nothing to validate unless the template boots from a volume.
-	if !hasLocalVMEnvironment(template) {
-		return nil
+	if newReference && !template.DeletionTimestamp.IsZero() {
+		return nil, fmt.Errorf("cannot reference template %s while it is being deleted", client.ObjectKeyFromObject(template))
 	}
+	if hasLocalVMEnvironment(template) {
+		if err := iv.validateVolumeSources(ctx, instance, template); err != nil {
+			return nil, err
+		}
+	}
+	if checkQuota {
+		return validateQuota(ctx, instance, template, iv.Client)
+	}
+	return nil, nil
+}
 
+func (iv *InstanceValidator) validateVolumeSources(ctx context.Context, instance *clv1alpha2.Instance, template *clv1alpha2.Template) error {
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get admission request from context: %w", err)
@@ -271,7 +276,7 @@ func (iv *InstanceValidator) validateSourceVolume(
 	requireSnapshotArtifact bool,
 ) error {
 	pvc := &corev1.PersistentVolumeClaim{}
-	if err := iv.APIReader.Get(ctx, source, pvc); err != nil {
+	if err := iv.Client.Get(ctx, source, pvc); err != nil {
 		if kerrors.IsNotFound(err) {
 			return fmt.Errorf("environment %q refers to volume %s, which does not exist", env.Name, source)
 		}
@@ -305,53 +310,28 @@ func (iv *InstanceValidator) ValidateCreate(
 	ctx context.Context,
 	obj runtime.Object,
 ) (admission.Warnings, error) {
-	var warnings admission.Warnings
-
-	// Get the instance being created
 	instance, ok := obj.(*clv1alpha2.Instance)
 	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", obj)
+		return nil, fmt.Errorf("expected Instance resource but got %T", obj)
 	}
 
-	if err := iv.validateVolumeSources(ctx, instance); err != nil {
-		return warnings, err
-	}
-
-	return validateQuota(ctx, instance, iv.Client)
+	return iv.validateInstance(ctx, nil, instance)
 }
 
-// ValidateUpdate checks if a paused instance can be started again.
+// ValidateUpdate checks Template changes and Instance restarts.
 func (iv *InstanceValidator) ValidateUpdate(
 	ctx context.Context,
 	oldObj, newObj runtime.Object,
 ) (admission.Warnings, error) {
-	var warnings admission.Warnings
-
-	// Get the instance objects
 	oldInstance, ok := oldObj.(*clv1alpha2.Instance)
 	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", oldObj)
+		return nil, fmt.Errorf("expected Instance resource but got %T", oldObj)
 	}
 
 	newInstance, ok := newObj.(*clv1alpha2.Instance)
 	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", newObj)
+		return nil, fmt.Errorf("expected Instance resource but got %T", newObj)
 	}
 
-	// If the instance is not being started, no further checks are needed
-	if oldInstance.Spec.Running || !newInstance.Spec.Running {
-		return warnings, nil
-	}
-
-	quotaWarnings, err := validateQuota(ctx, newInstance, iv.Client)
-	if err != nil {
-		return quotaWarnings, err
-	}
-	warnings = append(warnings, quotaWarnings...)
-
-	if err := iv.validateVolumeSources(ctx, newInstance); err != nil {
-		return warnings, err
-	}
-
-	return warnings, nil
+	return iv.validateInstance(ctx, oldInstance, newInstance)
 }

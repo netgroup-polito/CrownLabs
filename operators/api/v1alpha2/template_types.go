@@ -144,6 +144,8 @@ type TemplateSpec struct {
 
 // TemplateStatus reflects the most recently observed status of the Template.
 type TemplateStatus struct {
+	// Conditions report why a Template is waiting for deletion.
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // Environment defines the characteristics of an environment composing the Template.

@@ -24,7 +24,6 @@ import (
 func setupTemplate(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 	return (&template.Reconciler{
 		Client:         mgr.GetClient(),
-		APIReader:      mgr.GetAPIReader(),
 		TargetLabel:    targetLabel,
 		EventsRecorder: mgr.GetEventRecorderFor("Template"),
 	}).SetupWithManager(mgr)

@@ -4,10 +4,9 @@ import {
   InfoCircleOutlined,
   LoadingOutlined,
 } from '@ant-design/icons';
-import { Badge, Button, Drawer, Empty, Table, Tooltip } from 'antd';
+import { Badge, Button, Drawer, Empty, Table, Tooltip, message } from 'antd';
 import { useContext, useMemo, useState, type FC } from 'react';
 import {
-  ConditionsListItemStatus,
   InstanceSnapshotStatusPhase,
   type WorkspaceImageFieldsFragment,
   useDeleteWorkspaceImageMutation,
@@ -42,17 +41,15 @@ const formatCreationDate = (value?: string | null) => {
 };
 
 function deleteBlockedReason(image?: WorkspaceImageFieldsFragment | null) {
-  const usage = image?.status?.conditions?.find(
-    c => c?.type === 'InUse',
-  )?.status;
+  const usage = image?.status?.conditions?.find(c => c?.type === 'InUse');
   if (
-    usage === ConditionsListItemStatus.False &&
+    usage?.status === 'False' &&
     image?.metadata?.uid &&
     image.metadata.resourceVersion
   )
     return undefined;
-  if (usage === ConditionsListItemStatus.True)
-    return 'A LocalVM template uses this image.';
+  if (usage?.status === 'True')
+    return usage.message || 'A LocalVM template uses this image.';
   return 'Waiting for the operator to check template references.';
 }
 
@@ -76,11 +73,26 @@ const ImagesDrawer: FC = () => {
   });
   const data = open ? currentImages : cachedImages;
   const [selectedId, setSelectedId] = useState<string>();
-  const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
-
   const [deletingImage, setDeletingImage] = useState(false);
   const [deleteWorkspaceImage] = useDeleteWorkspaceImageMutation({
-    onError: apolloErrorCatcher,
+    onError: error => {
+      const conflict = error.graphQLErrors.some(
+        ({ extensions = {} }) =>
+          Number(extensions.http ?? extensions.statusCode) === 409 ||
+          (extensions.k8s as { code?: number } | undefined)?.code === 409,
+      );
+      const network = error.networkError;
+      if (
+        conflict ||
+        (network && 'statusCode' in network && network.statusCode === 409)
+      ) {
+        void message.warning(
+          'This image changed. Review its current status before confirming deletion again.',
+        );
+        return;
+      }
+      apolloErrorCatcher(error);
+    },
   });
 
   const images = useMemo<WorkspaceImage[]>(
@@ -144,7 +156,6 @@ const ImagesDrawer: FC = () => {
         await refetch();
         return;
       }
-      setShowDeleteModalConfirm(false);
       setSelectedId(undefined);
     } finally {
       setDeletingImage(false);
@@ -223,10 +234,7 @@ const ImagesDrawer: FC = () => {
               icon={<DeleteOutlined />}
               disabled={deletingImage || !!image.deleteBlockedReason}
               aria-label={`Delete ${image.name}`}
-              onClick={() => {
-                setSelectedId(image.id);
-                setShowDeleteModalConfirm(true);
-              }}
+              onClick={() => setSelectedId(image.id)}
             />
           </span>
         </Tooltip>
@@ -257,7 +265,10 @@ const ImagesDrawer: FC = () => {
         height={300}
         getContainer={false}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          setSelectedId(undefined);
+        }}
         rootStyle={{
           position: 'absolute',
           zIndex: 1000,
@@ -299,7 +310,7 @@ const ImagesDrawer: FC = () => {
               className="mr-2 w-24"
               type="default"
               disabled={deletingImage}
-              onClick={() => setShowDeleteModalConfirm(false)}
+              onClick={() => setSelectedId(undefined)}
             >
               Close
             </Button>,
@@ -316,9 +327,9 @@ const ImagesDrawer: FC = () => {
               Delete
             </Button>,
           ]}
-          show={showDeleteModalConfirm}
+          show={!!selectedImage}
           setShow={visible => {
-            if (!deletingImage) setShowDeleteModalConfirm(visible);
+            if (!visible && !deletingImage) setSelectedId(undefined);
           }}
         />
       </Drawer>

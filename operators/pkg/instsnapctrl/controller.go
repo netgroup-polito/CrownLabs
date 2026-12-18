@@ -48,7 +48,6 @@ import (
 // InstanceSnapshotReconciler reconciles an InstanceSnapshot object.
 type InstanceSnapshotReconciler struct {
 	client.Client
-	APIReader      client.Reader
 	Scheme         *runtime.Scheme
 	EventsRecorder record.EventRecorder
 }
@@ -56,12 +55,13 @@ type InstanceSnapshotReconciler struct {
 // Reconcile reconciles the state of an InstanceSnapshot resource.
 //
 //nolint:gocyclo // This method coordinates the snapshot state machine and its dependent resources.
-func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ctrl.Result, retErr error) {
+func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Result, retErr error) {
 	log := ctrl.LoggerFrom(ctx, "instancesnapshot", req.NamespacedName)
 
 	key := req.NamespacedName
 	var snapshot clv1alpha2.InstanceSnapshot
-	if err := r.APIReader.Get(ctx, key, &snapshot); err != nil && !kerrors.IsNotFound(err) {
+	// A missing snapshot may still have a protected orphan PVC.
+	if err := client.IgnoreNotFound(r.Get(ctx, key, &snapshot)); err != nil {
 		return ctrl.Result{}, err
 	}
 	var dv cdiv1beta1.DataVolume
@@ -75,12 +75,12 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 				return ctrl.Result{}, err
 			}
 		}
-		if err := r.APIReader.Get(ctx, key, &dv); err != nil && !kerrors.IsNotFound(err) {
+		if err := client.IgnoreNotFound(r.Get(ctx, key, &dv)); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
 	var pvc corev1.PersistentVolumeClaim
-	if err := r.APIReader.Get(ctx, key, &pvc); err != nil && !kerrors.IsNotFound(err) {
+	if err := client.IgnoreNotFound(r.Get(ctx, key, &pvc)); err != nil {
 		return ctrl.Result{}, err
 	}
 	original := snapshot.DeepCopy()
@@ -109,20 +109,23 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		}
 	}()
 
-	if snapshot.Status.Phase == "" {
-		snapshot.Status.Phase = clv1alpha2.SnapshotPhasePending
-	}
-
 	if snapshot.Status.Phase == clv1alpha2.SnapshotPhaseFailed || snapshot.Status.Phase == clv1alpha2.SnapshotPhaseCompleted {
 		return ctrl.Result{}, nil // Already in a terminal state
 	}
 
 	// CDI transfers the PVC to the snapshot before deleting a successful DataVolume.
-	if metav1.IsControlledBy(&pvc, &snapshot) && pvc.Annotations["cdi.kubevirt.io/garbageCollected"] == "true" {
+	if cloneTransferred(&snapshot, &pvc) {
 		return ctrl.Result{}, r.completeSnapshot(ctx, &snapshot, &pvc)
+	}
+	// Record CDI completion for existing users, but never start another clone.
+	if !snapshot.DeletionTimestamp.IsZero() && dv.Status.Phase != cdiv1beta1.Succeeded {
+		return ctrl.Result{}, nil
 	}
 	if dv.Name != "" {
 		return ctrl.Result{}, r.observeClone(ctx, &snapshot, &dv, &pvc)
+	}
+	if snapshot.Status.Phase == "" {
+		snapshot.Status.Phase = clv1alpha2.SnapshotPhasePending
 	}
 
 	// Verify source Instance and its VM state.
@@ -195,40 +198,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, err
 	}
 
-	storageQuantity := sourcePVC.Spec.Resources.Requests[corev1.ResourceStorage]
-
-	// Create the DV
-	dv = cdiv1beta1.DataVolume{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      key.Name,
-			Namespace: key.Namespace,
-			Labels: map[string]string{
-				forge.LabelSnapshotArtifactKey: forge.LabelSnapshotArtifactValue,
-			},
-			Annotations: map[string]string{},
-		},
-		Spec: cdiv1beta1.DataVolumeSpec{
-			Source: &cdiv1beta1.DataVolumeSource{
-				PVC: &cdiv1beta1.DataVolumeSourcePVC{
-					Namespace: environmentNN.Namespace,
-					Name:      environmentNN.Name,
-				},
-			},
-			PVC: &corev1.PersistentVolumeClaimSpec{
-				StorageClassName: sourcePVC.Spec.StorageClassName,
-				AccessModes:      sourcePVC.Spec.AccessModes,
-				VolumeMode:       sourcePVC.Spec.VolumeMode,
-				Resources: corev1.VolumeResourceRequirements{
-					Requests: corev1.ResourceList{
-						corev1.ResourceStorage: storageQuantity,
-					},
-				},
-			},
-		},
-	}
-
-	r.populateMetadata(&snapshot, &dv)
-
+	dv = forge.SnapshotDataVolume(&snapshot, &sourcePVC)
 	if err := ctrlutil.SetControllerReference(&snapshot, &dv, r.Scheme); err != nil {
 		return ctrl.Result{}, err
 	}
@@ -241,7 +211,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		Name:      dv.Name,
 		Namespace: dv.Namespace,
 	}
-	snapshot.Status.Artifact.VolumeSize = storageQuantity
+	snapshot.Status.Artifact.VolumeSize = sourcePVC.Spec.Resources.Requests[corev1.ResourceStorage]
 	return ctrl.Result{}, nil
 }
 
@@ -296,67 +266,64 @@ func (r *InstanceSnapshotReconciler) completeSnapshot(ctx context.Context, snaps
 	return nil
 }
 
-func (r *InstanceSnapshotReconciler) populateMetadata(snapshot *clv1alpha2.InstanceSnapshot, dv *cdiv1beta1.DataVolume) {
-	if snapshot.Spec.ImageName != "" {
-		dv.Annotations["crownlabs.polito.it/image-name"] = snapshot.Spec.ImageName
-	}
-	if snapshot.Spec.Description != "" {
-		dv.Annotations["crownlabs.polito.it/snapshot-description"] = snapshot.Spec.Description
-	}
-
-	if tenant := snapshot.Labels[forge.LabelTenantKey]; tenant != "" {
-		dv.Annotations["crownlabs.polito.it/snapshot-tenant"] = tenant
-	}
+func cloneTransferred(snapshot *clv1alpha2.InstanceSnapshot, pvc *corev1.PersistentVolumeClaim) bool {
+	return metav1.IsControlledBy(pvc, snapshot) && pvc.Annotations["cdi.kubevirt.io/garbageCollected"] == "true"
 }
 
 // protectArtifact keeps the PVC finalizer in sync and reports whether a Template holds this snapshot.
 func (r *InstanceSnapshotReconciler) protectArtifact(ctx context.Context, key client.ObjectKey, snapshot *clv1alpha2.InstanceSnapshot, dv *cdiv1beta1.DataVolume, pvc *corev1.PersistentVolumeClaim) (bool, error) {
+	protected := ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
+	if snapshot.Name == "" && !protected {
+		return false, nil
+	}
+
 	published := snapshot.Status.Phase == clv1alpha2.SnapshotPhaseCompleted &&
 		forge.NamespacedNameFromGenericRef(snapshot.Status.Artifact.DataVolumeRef) == key
 	ownsDV := metav1.IsControlledBy(dv, snapshot)
 	owned := hasPVCOwner(pvc, snapshot, clv1alpha2.GroupVersion.WithKind("InstanceSnapshot"), published) ||
 		(ownsDV && hasPVCOwner(pvc, dv, cdiv1beta1.SchemeGroupVersion.WithKind("DataVolume"), published))
-	if pvc.Name == "" {
-		// A referenced snapshot can still be waiting for CDI to create its claim.
-		owned = snapshot.Name != "" && (dv.Name == "" || ownsDV)
-	}
 
-	protected := ctrlutil.ContainsFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
-	if snapshot.Name == "" && !protected {
-		return false, nil
+	// An active clone can still create its PVC. Once CDI succeeds, the PVC must exist.
+	usable := published && pvc.Name != ""
+	if !published && snapshot.Status.Phase != clv1alpha2.SnapshotPhaseFailed {
+		active := ownsDV && dv.Status.Phase != cdiv1beta1.Failed && dv.Status.Phase != cdiv1beta1.Succeeded
+		usable = active || (ownsDV && dv.Status.Phase == cdiv1beta1.Succeeded && owned) || cloneTransferred(snapshot, pvc)
 	}
-	heldBySnapshot := snapshot.DeletionTimestamp.IsZero() && (owned || published)
-	var reader client.Reader = r.Client
-	if !snapshot.DeletionTimestamp.IsZero() || (protected && !heldBySnapshot) {
-		reader = r.APIReader // Verify references directly before releasing a finalizer.
-	}
-	reference, err := templateUsingImage(ctx, reader, key)
+	reference, err := r.templateUsingImage(ctx, key)
 	if err != nil {
 		return false, err
 	}
 	// Retaining the published image is independent of permission to modify a same-name PVC.
-	inUse := reference != nil && (published || ownsDV || owned)
+	inUse := reference != nil && usable
 	if snapshot.Name != "" {
-		setImageUsage(snapshot, inUse)
+		setImageUsage(snapshot, inUse, reference != nil)
 	}
 	if inUse && !snapshot.DeletionTimestamp.IsZero() {
 		r.EventsRecorder.Eventf(snapshot, corev1.EventTypeWarning, "DeletionBlocked",
 			"Snapshot is still referenced by LocalVM Template %s", client.ObjectKeyFromObject(reference))
 	}
-	keep := (owned || protected) && (heldBySnapshot || reference != nil)
+	// Preserve an orphan until its last user disappears, but release failed
+	// clone PVCs together with their snapshot.
+	heldBySnapshot := snapshot.DeletionTimestamp.IsZero() && (owned || published)
+	orphanInUse := snapshot.Name == "" && reference != nil
+	keep := (owned || protected) && (heldBySnapshot || inUse || orphanInUse)
 	if pvc.Name == "" || keep == protected {
 		return inUse, nil
 	}
+	return inUse, r.patchPVCFinalizer(ctx, pvc, keep)
+}
+
+func (r *InstanceSnapshotReconciler) patchPVCFinalizer(ctx context.Context, pvc *corev1.PersistentVolumeClaim, keep bool) error {
 	original := pvc.DeepCopy()
 	if keep {
 		if !pvc.DeletionTimestamp.IsZero() {
-			return inUse, nil // Kubernetes only permits removing finalizers after DELETE.
+			return nil // Kubernetes only permits removing finalizers after DELETE.
 		}
 		ctrlutil.AddFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
 	} else {
 		ctrlutil.RemoveFinalizer(pvc, clv1alpha2.SnapshotPVCProtectionFinalizer)
 	}
-	return inUse, r.Patch(ctx, pvc, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
+	return r.Patch(ctx, pvc, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
 }
 
 func hasPVCOwner(pvc *corev1.PersistentVolumeClaim, owner metav1.Object, kind schema.GroupVersionKind, published bool) bool {
@@ -365,14 +332,16 @@ func hasPVCOwner(pvc *corev1.PersistentVolumeClaim, owner metav1.Object, kind sc
 	}
 	// A published PVC can be a garbage-collection dependent without a controlling owner.
 	return published && owner.GetUID() != "" && slices.ContainsFunc(pvc.OwnerReferences, func(ref metav1.OwnerReference) bool {
-		return ref.UID == owner.GetUID() && ref.Name == owner.GetName() &&
-			ref.Kind == kind.Kind && ref.APIVersion == kind.GroupVersion().String()
+		// Owner references can use an older served version of the same CDI resource.
+		gv, err := schema.ParseGroupVersion(ref.APIVersion)
+		return err == nil && gv.Version != "" && gv.Group == kind.Group &&
+			ref.Kind == kind.Kind && ref.UID == owner.GetUID() && ref.Name == owner.GetName()
 	})
 }
 
-func templateUsingImage(ctx context.Context, reader client.Reader, key client.ObjectKey) (*clv1alpha2.Template, error) {
+func (r *InstanceSnapshotReconciler) templateUsingImage(ctx context.Context, key client.ObjectKey) (*clv1alpha2.Template, error) {
 	var templates clv1alpha2.TemplateList
-	if err := reader.List(ctx, &templates); err != nil {
+	if err := r.List(ctx, &templates); err != nil {
 		return nil, err
 	}
 	for i := range templates.Items {
@@ -383,7 +352,7 @@ func templateUsingImage(ctx context.Context, reader client.Reader, key client.Ob
 	return nil, nil
 }
 
-func setImageUsage(snapshot *clv1alpha2.InstanceSnapshot, inUse bool) {
+func setImageUsage(snapshot *clv1alpha2.InstanceSnapshot, inUse, referenced bool) {
 	condition := metav1.Condition{
 		Type: "InUse", ObservedGeneration: snapshot.Generation,
 		Status: metav1.ConditionFalse, Reason: "NoTemplateReference", Message: "No LocalVM template uses this image.",
@@ -392,6 +361,12 @@ func setImageUsage(snapshot *clv1alpha2.InstanceSnapshot, inUse bool) {
 		condition.Status = metav1.ConditionTrue
 		condition.Reason = "ReferencedByTemplate"
 		condition.Message = "A LocalVM template uses this image."
+		if !snapshot.DeletionTimestamp.IsZero() {
+			condition.Message = "Deletion pending until all LocalVM templates release this image."
+		}
+	} else if referenced {
+		condition.Reason = "NoUsableArtifact"
+		condition.Message = "No published disk or active clone is available for this template."
 	}
 	meta.SetStatusCondition(&snapshot.Status.Conditions, condition)
 }
@@ -405,7 +380,7 @@ func (r *InstanceSnapshotReconciler) cleanupDataVolume(ctx context.Context, snap
 	// Only a DataVolume controlled by this very snapshot may be deleted: otherwise a tampered reference would
 	// make the operator, which holds cluster-wide permissions, delete the disk of somebody else's VM.
 	var dv cdiv1beta1.DataVolume
-	if err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}, &dv); err != nil {
+	if err := r.Get(ctx, types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}, &dv); err != nil {
 		return client.IgnoreNotFound(err)
 	}
 
