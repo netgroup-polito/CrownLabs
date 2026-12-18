@@ -118,7 +118,7 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 	}
 
 	// 6. The maximum run time.
-	maxRunTime, err := forge.CrownJobMaxRunTime(crownJob.Spec.MaxRunTime, templateJob.MaxRunTime, queueLimits.JobLimits, r.DefaultMaxRunTime)
+	maxRunTime, err := forge.CrownJobMaxRunTime(ctx, crownJob.Spec.MaxRunTime, templateJob.MaxRunTime, queueLimits.JobLimits, r.DefaultMaxRunTime)
 	if err != nil {
 		return nil, err
 	}

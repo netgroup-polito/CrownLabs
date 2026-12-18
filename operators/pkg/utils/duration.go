@@ -15,40 +15,49 @@
 package utils
 
 import (
+	"context"
 	"fmt"
-	"math"
 	"regexp"
 	"strconv"
 	"time"
+
+	ctrl "sigs.k8s.io/controller-runtime"
 )
 
-// durationWithDaysRegex is the format read by ParseDurationWithDays, the same as in pkg/instautoctrl.
 var durationWithDaysRegex = regexp.MustCompile(`^(\d+)([mhd])$`)
 
-var durationWithDaysUnits = map[string]time.Duration{
-	"m": time.Minute,
-	"h": time.Hour,
-	"d": 24 * time.Hour,
-}
+// ParseDurationWithDays parses a duration string that respects the format
+// specified in 'durationWithDaysRegex'.
+func ParseDurationWithDays(ctx context.Context, input string) (time.Duration, error) {
+	log := ctrl.LoggerFrom(ctx).WithName("parse-duration-with-days")
 
-// ParseDurationWithDays parses a duration made of a number and a unit among m, h and d
-// (e.g., 30m, 6h, 2d), with the same rules as instautoctrl.ParseDurationWithDays.
-// Unlike that function, it refuses zero and the values that do not fit in a time.Duration.
-func ParseDurationWithDays(input string) (time.Duration, error) {
+	var parsedDuration time.Duration
+	var err error
 	matches := durationWithDaysRegex.FindStringSubmatch(input)
 	if len(matches) != 3 {
-		return 0, fmt.Errorf("invalid duration %q: expected a number followed by m, h or d", input)
+		log.Error(nil, "invalid input format", "value", input)
+		return 0, fmt.Errorf("invalid input format: %s", input)
 	}
+	value := matches[1]
+	unit := matches[2]
 
-	unit := durationWithDaysUnits[matches[2]]
-	value, err := strconv.ParseInt(matches[1], 10, 64)
-	if err != nil || value > math.MaxInt64/int64(unit) {
-		return 0, fmt.Errorf("invalid duration %q: the value is too large", input)
+	// Handle day units separately since time.ParseDuration doesn't support days
+	if unit == "d" {
+		numDays, err := strconv.Atoi(value)
+		if err != nil {
+			log.Error(err, "failed parsing days value")
+			return 0, err
+		}
+		parsedDuration = time.Duration(numDays) * 24 * time.Hour
+	} else {
+		// For hours and minutes, use standard ParseDuration
+		parsedDuration, err = time.ParseDuration(input)
+		if err != nil {
+			log.Error(err, "failed parsing expiration duration")
+			return 0, err
+		}
 	}
-	if value == 0 {
-		return 0, fmt.Errorf("invalid duration %q: the value must be positive", input)
-	}
-	return time.Duration(value) * unit, nil
+	return parsedDuration, nil
 }
 
 // FormatDurationWithDays formats a duration in the format read by ParseDurationWithDays,

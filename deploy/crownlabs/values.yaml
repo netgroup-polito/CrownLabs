@@ -120,9 +120,9 @@ operator:
     crownJob:
       # The RuntimeClass of the jobs that request a resource, as resource=runtimeClass,... (e.g. nvidia.com/gpu=nvidia).
       runtimeClasses: ""
-      # The maximum run time of a job when neither its Template nor its Workspace sets one.
+      # The maximum run time of a job when neither its Template nor its Workspace sets one: a Go duration (e.g., 2h, 90m).
       defaultMaxRunTime: "2h"
-      # How long a finished Job is kept with its pods (the CrownJob is kept).
+      # How long a finished Job is kept with its pods (the CrownJob is kept): a Go duration (e.g., 2h, 90m).
       finishedJobTTL: "10m"
       maxConcurrentReconciles: 1
     # Used only when features.crownJob is true: the content-tools image runs the log helper of the jobs.

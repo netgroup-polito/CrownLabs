@@ -1,0 +1,47 @@
+// Copyright 2020-2026 Politecnico di Torino
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
+)
+
+// TestSetupCrownJobRefusesNonPositiveDurations checks that the operator refuses, at start, a value of
+// --crownjob-default-max-run-time or --crownjob-finished-job-ttl that is not positive, before it uses the manager.
+func TestSetupCrownJobRefusesNonPositiveDurations(t *testing.T) {
+	defer func(maxRunTime, ttl time.Duration) {
+		crownJobDefaultMaxRunTime, crownJobFinishedJobTTL = maxRunTime, ttl
+	}(crownJobDefaultMaxRunTime, crownJobFinishedJobTTL)
+
+	for _, c := range []struct {
+		maxRunTime, ttl time.Duration
+		flag            string
+	}{
+		{0, 10 * time.Minute, "--crownjob-default-max-run-time"},
+		{-time.Hour, 10 * time.Minute, "--crownjob-default-max-run-time"},
+		{2 * time.Hour, 0, "--crownjob-finished-job-ttl"},
+		{2 * time.Hour, -time.Minute, "--crownjob-finished-job-ttl"},
+	} {
+		crownJobDefaultMaxRunTime, crownJobFinishedJobTTL = c.maxRunTime, c.ttl
+		err := setupCrownJob(nil, ctrlcommon.KVLabel{})
+		if err == nil || !strings.Contains(err.Error(), "invalid value of "+c.flag) || !strings.Contains(err.Error(), "positive duration") {
+			t.Errorf("max run time %s, TTL %s: expected the refusal of %s, got %v", c.maxRunTime, c.ttl, c.flag, err)
+		}
+	}
+}

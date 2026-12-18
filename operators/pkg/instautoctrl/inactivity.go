@@ -208,7 +208,7 @@ func (r *InstanceInactiveTerminationReconciler) Reconcile(ctx context.Context, r
 		return r.RequeueAfterRandom(), nil
 	}
 
-	stopAfterInactivityDuration, parseErr := ParseDurationWithDays(ctx, stopAfterInactivity)
+	stopAfterInactivityDuration, parseErr := utils.ParseDurationWithDays(ctx, stopAfterInactivity)
 	if parseErr != nil {
 		log.Error(parseErr, "failed to parse stopAfterInactivity duration")
 		return ctrl.Result{}, fmt.Errorf("failed to parse stopAfterInactivity duration %s: %w", stopAfterInactivity, parseErr)
@@ -983,7 +983,7 @@ func (r *InstanceInactiveTerminationReconciler) GetRemainingInactivityDestructio
 		return 0, false, nil
 	}
 
-	deleteAfterInactivityDuration, err := ParseDurationWithDays(ctx, deleteAfterInactivity)
+	deleteAfterInactivityDuration, err := utils.ParseDurationWithDays(ctx, deleteAfterInactivity)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to parse deleteAfterInactivity duration %s: %w", deleteAfterInactivity, err)
 	}

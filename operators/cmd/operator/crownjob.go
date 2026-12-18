@@ -17,6 +17,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
@@ -24,13 +25,12 @@ import (
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/crownjob"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
-	"github.com/netgroup-polito/CrownLabs/operators/pkg/utils"
 )
 
 var (
 	crownJobRuntimeClasses          string
-	crownJobDefaultMaxRunTime       string
-	crownJobFinishedJobTTL          string
+	crownJobDefaultMaxRunTime       time.Duration
+	crownJobFinishedJobTTL          time.Duration
 	maxConcurrentCrownJobReconciles int
 	crownJobContainerEnvOpts        forge.ContainerEnvOpts
 )
@@ -42,14 +42,14 @@ const (
 func init() {
 	flag.StringVar(&crownJobRuntimeClasses, "crownjob-runtime-classes", "",
 		"The RuntimeClass of the jobs that request a given resource, as a comma-separated list of resource=runtimeClass (e.g., nvidia.com/gpu=nvidia)")
-	flag.StringVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", "2h",
-		"The maximum run time of a job when neither its Template nor its Workspace set one, as a number followed by m, h or d")
+	flag.DurationVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", 2*time.Hour,
+		"The maximum run time of a job when neither its Template nor its Workspace set one (a positive Go duration, e.g., 2h, 90m)")
 	flag.StringVar(&crownJobContainerEnvOpts.ImagesTag, "container-env-sidecars-tag", "latest",
 		"The tag of the content-tools image, which runs the log helper of the jobs")
 	flag.StringVar(&crownJobContainerEnvOpts.ContentToolsImg, "container-env-content-tools-img", "crownlabs/content-tools",
 		"The content-tools image (without its tag), which runs the log helper of the jobs: the sidecar of each job pod that saves its log into the run folder")
-	flag.StringVar(&crownJobFinishedJobTTL, "crownjob-finished-job-ttl", "10m",
-		"How long the Job of a CrownJob is kept after it ends, with its pods, as a number followed by m, h or d (the CrownJob is kept)")
+	flag.DurationVar(&crownJobFinishedJobTTL, "crownjob-finished-job-ttl", 10*time.Minute,
+		"How long the Job of a CrownJob is kept after it ends, with its pods (a positive Go duration, e.g., 10m, 1h; the CrownJob is kept)")
 	flag.IntVar(&maxConcurrentCrownJobReconciles, "crownjob-max-concurrent-reconciles", 1,
 		"The maximum number of concurrent Reconciles which can be run for the CrownJob controllers")
 }
@@ -61,13 +61,11 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 	if err != nil {
 		return fmt.Errorf("invalid value of --crownjob-runtime-classes: %w", err)
 	}
-	defaultMaxRunTime, err := utils.ParseDurationWithDays(crownJobDefaultMaxRunTime)
-	if err != nil {
-		return fmt.Errorf("invalid value of --crownjob-default-max-run-time: %w", err)
+	if crownJobDefaultMaxRunTime <= 0 {
+		return fmt.Errorf("invalid value of --crownjob-default-max-run-time: %s, it must be a positive duration", crownJobDefaultMaxRunTime)
 	}
-	finishedJobTTL, err := utils.ParseDurationWithDays(crownJobFinishedJobTTL)
-	if err != nil {
-		return fmt.Errorf("invalid value of --crownjob-finished-job-ttl: %w", err)
+	if crownJobFinishedJobTTL <= 0 {
+		return fmt.Errorf("invalid value of --crownjob-finished-job-ttl: %s, it must be a positive duration", crownJobFinishedJobTTL)
 	}
 	if err := checkKueueKinds(mgr); err != nil {
 		return err
@@ -79,9 +77,9 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 		TargetLabel:       targetLabel,
 		EventsRecorder:    mgr.GetEventRecorderFor(crownJobCtrl),
 		RuntimeClasses:    runtimeClasses,
-		DefaultMaxRunTime: defaultMaxRunTime,
+		DefaultMaxRunTime: crownJobDefaultMaxRunTime,
 		ContainerEnvOpts:  crownJobContainerEnvOpts,
-		FinishedJobTTL:    finishedJobTTL,
+		FinishedJobTTL:    crownJobFinishedJobTTL,
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles); err != nil {
 		return err
 	}

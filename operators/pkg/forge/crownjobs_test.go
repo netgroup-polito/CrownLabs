@@ -15,6 +15,7 @@
 package forge_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -764,7 +765,7 @@ var _ = Describe("CrownJobs forging", func() {
 				case c.resourcesOnly:
 					jobLimits = &apicommon.JobLimits{Resources: map[string]resource.Quantity{"cpu": resource.MustParse("1")}}
 				}
-				maxRunTime, err := forge.CrownJobMaxRunTime(c.crownJob, c.template, jobLimits, 2*time.Hour)
+				maxRunTime, err := forge.CrownJobMaxRunTime(context.Background(), c.crownJob, c.template, jobLimits, 2*time.Hour)
 				if c.cannotStart != "" {
 					expectCannotStart(err, c.cannotStart)
 					return
@@ -796,9 +797,9 @@ var _ = Describe("CrownJobs forging", func() {
 	})
 
 	Describe("The utils.ParseDurationWithDays and utils.FormatDurationWithDays functions", func() {
-		DescribeTable("Parsing the shapes the API pattern admits, and its extremes",
+		DescribeTable("Parsing the shapes the API pattern admits (^[1-9][0-9]{0,3}[mhd]$), and its extremes",
 			func(input string, expected time.Duration) {
-				Expect(utils.ParseDurationWithDays(input)).To(Equal(expected))
+				Expect(utils.ParseDurationWithDays(context.Background(), input)).To(Equal(expected))
 			},
 			Entry("1m", "1m", time.Minute),
 			Entry("9999m", "9999m", 9999*time.Minute),
@@ -808,17 +809,16 @@ var _ = Describe("CrownJobs forging", func() {
 			Entry("9999d", "9999d", 9999*24*time.Hour),
 		)
 
-		DescribeTable("Refusing what is not a positive duration that fits",
+		DescribeTable("Refusing what is not a number followed by m, h or d (zero and more than four digits are refused by the API pattern)",
 			func(input string) {
-				_, err := utils.ParseDurationWithDays(input)
+				_, err := utils.ParseDurationWithDays(context.Background(), input)
 				Expect(err).To(HaveOccurred())
 			},
 			Entry("empty", ""),
-			Entry("zero", "0h"),
 			Entry("seconds", "30s"),
 			Entry("no unit", "30"),
 			Entry("negative", "-1h"),
-			Entry("106752d overflows int64 nanoseconds (P8-1)", "106752d"),
+			Entry("a Go duration with two units", "1h30m"),
 			Entry("a value larger than int64", "99999999999999999999m"),
 		)
 
