@@ -913,7 +913,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
 | `--container-env-content-tools-img` | `crownlabs/content-tools` | `operator.configurations.containerEnvironmentOptions.contentToolsImg` |
 | `--container-env-sidecars-tag` | `latest` | `operator.configurations.containerEnvironmentOptions.tag` (empty: the version of the operator) |
-| `--crownjob-max-concurrent-reconciles` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
+| `--max-concurrent-reconciles-crownjob` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
 With `features.crownJob: false` the chart passes none of the operator flags. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less.

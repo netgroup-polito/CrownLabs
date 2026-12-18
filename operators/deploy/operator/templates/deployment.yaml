@@ -88,7 +88,7 @@ spec:
             - "--crownjob-finished-job-ttl={{ .Values.configurations.crownJob.finishedJobTTL }}"
             - "--container-env-sidecars-tag={{ include "operator.containerEnvironmentSidecarsTag" . }}"
             - "--container-env-content-tools-img={{ .Values.configurations.containerEnvironmentOptions.contentToolsImg }}"
-            - "--crownjob-max-concurrent-reconciles={{ .Values.configurations.crownJob.maxConcurrentReconciles }}"
+            - "--max-concurrent-reconciles-crownjob={{ .Values.configurations.crownJob.maxConcurrentReconciles }}"
             {{- end }}
           ports:
             - name: metrics
