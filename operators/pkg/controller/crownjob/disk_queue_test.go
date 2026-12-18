@@ -28,7 +28,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -64,123 +63,34 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 		ExpectWithOffset(1, k8sClient.Delete(ctx, inst)).To(Succeed())
 	}
 
-	Describe("Waiting for the disk of the instance", func() {
-		It("Should wait with DiskInUse while a ReadWriteOnce disk is used by the instance, then start, and never check again", func() {
+	Describe("The disk of the instance", func() {
+		It("Should refuse a ReadWriteOnce disk with CannotStart, and create no Job", func() {
 			inst := newInstanceWithDisk("inst-rwo", corev1.ReadWriteOnce)
+			var deployment appsv1.Deployment
+			Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &deployment)).To(Succeed())
+			Expect(deployment.Spec.Replicas).To(PointTo(BeNumerically("==", 1)))
+
 			cj := newCrownJob("inst-rwo", sh, "")
-
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
-			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonDiskInUse,
-				"Your job will start when you stop the instance inst-rwo: its disk can be used by one machine at a time.")
-			Expect(drainEvents()).To(ConsistOf("Normal DiskInUse Your job will start when you stop the instance inst-rwo: its disk can be used by one machine at a time."))
+			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
+			message := "Jobs need a disk that can be shared (ReadWriteMany), but the disk of the instance inst-rwo is ReadWriteOnce."
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart, message)
+			Expect(drainEvents()).To(ConsistOf("Warning CannotStart " + message))
+			Expect(crownJobStatus(cj).RunFolder).To(BeEmpty())
 			_, err := getJob(cj.Name)
-			Expect(kerrors.IsNotFound(err)).To(BeTrue())
-
-			By("Scaling the Deployment to 0 while its pod is still stopping: still waiting")
-			var deployment appsv1.Deployment
-			Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &deployment)).To(Succeed())
-			deployment.Spec.Replicas = ptr.To[int32](0)
-			Expect(k8sClient.Update(ctx, &deployment)).To(Succeed())
-			deployment.Status.Replicas = 1
-			Expect(k8sClient.Status().Update(ctx, &deployment)).To(Succeed())
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 2 * time.Second}), "checked again soon while the pod stops")
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonDiskInUse))
-
-			By("Once the pod is gone, the Job is created")
-			stopInstanceContainer(inst)
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
-			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
-			_, err = getJob(cj.Name)
+			Expect(kerrors.IsNotFound(err)).To(BeTrue(), "no Job")
+			inst, err = getInstance("inst-rwo")
 			Expect(err).ToNot(HaveOccurred())
+			Expect(inst.Finalizers).ToNot(ContainElement(finalizer))
 
-			By("Starting the instance again: the Job exists, so the disk is not checked again")
-			Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &deployment)).To(Succeed())
-			deployment.Spec.Replicas = ptr.To[int32](1)
-			Expect(k8sClient.Update(ctx, &deployment)).To(Succeed())
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonInQueue))
-		})
-
-		It("Should wait with DiskInUse while a pod of the instance is still terminating, with the counters of the Deployment at 0 (S1-2)", func() {
-			inst := newInstanceWithDisk("inst-rwo-term", corev1.ReadWriteOnce)
-			var deployment appsv1.Deployment
-			Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &deployment)).To(Succeed())
-
-			By("The pod of the instance is being deleted: bound to a node, so it is kept until its container has stopped")
-			instancePod := &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{Name: deployment.Name + "-0", Namespace: tenantNamespace, Labels: deployment.Spec.Template.Labels},
-				Spec:       *deployment.Spec.Template.Spec.DeepCopy(),
-			}
-			instancePod.Spec.NodeName = "node-1"
-			create(instancePod)
-			instancePod.Status.Phase = corev1.PodRunning
-			Expect(k8sClient.Status().Update(ctx, instancePod)).To(Succeed())
-			Expect(k8sClient.Delete(ctx, instancePod)).To(Succeed())
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(instancePod), instancePod)).To(Succeed())
-			Expect(instancePod.DeletionTimestamp).ToNot(BeNil())
-
-			By("The Deployment wants 0 replicas and counts none: what PR #2 read as a stopped container")
+			By("Stopping the instance does not help: the job is terminal, and a new one is refused the same way")
 			stopInstanceContainer(inst)
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&deployment), &deployment)).To(Succeed())
-			Expect(deployment.Spec.Replicas).To(PointTo(BeNumerically("==", 0)))
-			Expect(deployment.Status.Replicas).To(BeNumerically("==", 0))
-			Expect(deployment.Status.TerminatingReplicas).To(BeNil())
-
-			cj := newCrownJob("inst-rwo-term", sh, "")
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 2 * time.Second}), "checked again soon while the pod stops")
-			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonDiskInUse,
-				"Your job will start when you stop the instance inst-rwo-term: its disk can be used by one machine at a time.")
-			_, err := getJob(cj.Name)
-			Expect(kerrors.IsNotFound(err)).To(BeTrue())
-
-			By("The container has stopped (Failed) but the pod is not gone yet: the kubelet deletes it once its volumes are unmounted")
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(instancePod), instancePod)).To(Succeed())
-			instancePod.Status.Phase = corev1.PodFailed
-			instancePod.Status.ContainerStatuses = []corev1.ContainerStatus{terminated(envName, 137)}
-			Expect(k8sClient.Status().Update(ctx, instancePod)).To(Succeed())
-			reconcileCrownJob(cj)
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonDiskInUse))
-			_, err = getJob(cj.Name)
-			Expect(kerrors.IsNotFound(err)).To(BeTrue())
-
-			By("The pod is gone: the Job is created")
-			Expect(k8sClient.Delete(ctx, instancePod, client.GracePeriodSeconds(0))).To(Succeed())
-			Eventually(func() bool {
-				return kerrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(instancePod), &corev1.Pod{}))
-			}).Should(BeTrue())
-			reconcileCrownJob(cj)
-			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
-			_, err = getJob(cj.Name)
-			Expect(err).ToNot(HaveOccurred())
-		})
-
-		It("Should wait with DiskInUse while the Deployment counts a terminating replica, and not for a pod that has ended", func() {
-			inst := newInstanceWithDisk("inst-rwo-termcount", corev1.ReadWriteOnce)
-			stopInstanceContainer(inst)
-			var deployment appsv1.Deployment
-			Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &deployment)).To(Succeed())
-			deployment.Status.TerminatingReplicas = ptr.To[int32](1)
-			Expect(k8sClient.Status().Update(ctx, &deployment)).To(Succeed())
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&deployment), &deployment)).To(Succeed())
-			Expect(deployment.Status.TerminatingReplicas).To(PointTo(BeNumerically("==", 1)),
-				"the API server must keep status.terminatingReplicas for this test to mean anything")
-
-			cj := newCrownJob("inst-rwo-termcount", sh, "")
-			reconcileCrownJob(cj)
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonDiskInUse))
-
-			By("No terminating replica, and the only pod of the instance has ended (Failed): the Job is created")
-			deployment.Status.TerminatingReplicas = ptr.To[int32](0)
-			Expect(k8sClient.Status().Update(ctx, &deployment)).To(Succeed())
-			endedPod := &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{Name: deployment.Name + "-0", Namespace: tenantNamespace, Labels: deployment.Spec.Template.Labels},
-				Spec:       *deployment.Spec.Template.Spec.DeepCopy(),
-			}
-			create(endedPod)
-			endedPod.Status.Phase = corev1.PodFailed
-			Expect(k8sClient.Status().Update(ctx, endedPod)).To(Succeed())
-			reconcileCrownJob(cj)
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonInQueue))
+			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart, message)
+			again := newCrownJob("inst-rwo", sh, "")
+			Expect(reconcileCrownJob(again)).To(Equal(ctrl.Result{}))
+			expectPhase(again, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart, message)
+			_, err = getJob(again.Name)
+			Expect(kerrors.IsNotFound(err)).To(BeTrue(), "no Job")
 		})
 
 		It("Should create the Job at once when the disk is ReadWriteMany, while the instance runs", func() {
@@ -190,8 +100,10 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 			Expect(deployment.Spec.Replicas).To(PointTo(BeNumerically("==", 1)))
 
 			cj := newCrownJob("inst-rwx", sh, "")
-			reconcileCrownJob(cj)
+			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
 			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
+			_, err := getJob(cj.Name)
+			Expect(err).ToNot(HaveOccurred())
 		})
 	})
 
@@ -206,10 +118,14 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 				ExpectWithOffset(1, k8sClient.Status().Update(ctx, cj)).To(Succeed())
 			}
 
-			inst := newInstanceWithDisk("inst-wake", corev1.ReadWriteOnce)
-			diskInUse := newCrownJob("inst-wake", sh, "")
-			reconcileCrownJob(diskInUse)
-			Expect(crownJobStatus(diskInUse).Reason).To(Equal(crownjob.ReasonDiskInUse))
+			// The Deployment of the instance exists, its disk not yet: the job waits with InstanceNotReady.
+			createInstance(tenantNamespace, "inst-wake", "tpl", tenantName, false)
+			inst, err := getInstance("inst-wake")
+			Expect(err).ToNot(HaveOccurred())
+			createDeployment(inst, "tpl")
+			notReady := newCrownJob("inst-wake", sh, "")
+			reconcileCrownJob(notReady)
+			Expect(crownJobStatus(notReady).Reason).To(Equal(crownjob.ReasonInstanceNotReady))
 			notReconciled := newCrownJob("inst-wake", sh, "")
 			running := newCrownJob("inst-wake", sh, "")
 			setPhase(running, clv1alpha2.CrownJobPhaseRunning, crownjob.ReasonRunning)
@@ -231,7 +147,7 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 			event := &metav1.PartialObjectMetadata{ObjectMeta: *deployment.ObjectMeta.DeepCopy()}
 			event.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind("Deployment"))
 			expected := ConsistOf(
-				reconcile.Request{NamespacedName: client.ObjectKeyFromObject(diskInUse)},
+				reconcile.Request{NamespacedName: client.ObjectKeyFromObject(notReady)},
 				reconcile.Request{NamespacedName: client.ObjectKeyFromObject(notReconciled)})
 			mapped := func() []reconcile.Request { return crownjob.InstanceDeploymentToCrownJobs(&reconciler, ctx, event) }
 			Eventually(mapped).WithTimeout(10 * time.Second).Should(expected)
@@ -337,14 +253,23 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 		})
 
 		It("Should not be added when the job cannot start, or waits", func() {
-			newInstanceWithDisk("inst-nofin", corev1.ReadWriteOnce)
+			newInstanceWithDisk("inst-nofin", corev1.ReadWriteMany)
 			cj := newCrownJob("inst-nofin", sh, "2h")
 			reconcileCrownJob(cj)
 			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonCannotStart))
-			cj = newCrownJob("inst-nofin", sh, "")
-			reconcileCrownJob(cj)
-			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonDiskInUse))
 			inst, err := getInstance("inst-nofin")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(inst.Finalizers).To(BeEmpty())
+
+			// The Deployment exists, its disk not yet: the job waits.
+			createInstance(tenantNamespace, "inst-nofin-wait", "tpl", tenantName, false)
+			inst, err = getInstance("inst-nofin-wait")
+			Expect(err).ToNot(HaveOccurred())
+			createDeployment(inst, "tpl")
+			cj = newCrownJob("inst-nofin-wait", sh, "")
+			reconcileCrownJob(cj)
+			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonInstanceNotReady))
+			inst, err = getInstance("inst-nofin-wait")
 			Expect(err).ToNot(HaveOccurred())
 			Expect(inst.Finalizers).To(BeEmpty())
 		})

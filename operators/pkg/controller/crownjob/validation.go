@@ -22,11 +22,9 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
@@ -37,12 +35,6 @@ import (
 var (
 	// errInstanceNotReady is returned when the Deployment of the Instance, or its disk, does not exist yet.
 	errInstanceNotReady = errors.New("the deployment of the instance does not exist yet")
-	// errDiskInUse is returned when the disk of the Instance is not ReadWriteMany and its container is running, or
-	// still stopping.
-	errDiskInUse = errors.New("the disk of the instance is in use")
-	// errInstanceStopping is returned when the container of the Instance has been stopped, but one of its pods still
-	// exists: the disk is still in use, for a short time.
-	errInstanceStopping = fmt.Errorf("%w: the container of the instance is stopping", errDiskInUse)
 	// errQueueNotReady is returned when the ClusterQueue of the Workspace, or the WorkloadPriorityClass of its jobs, does
 	// not exist yet.
 	errQueueNotReady = errors.New("the job queue of the workspace does not exist yet")
@@ -56,8 +48,8 @@ type jobInputs struct {
 }
 
 // gatherJobInputs reads the objects a CrownJob refers to, and checks the rules a job must respect before its Job
-// is created. It returns a forge.CannotStartError if the job can never start; errInstanceNotReady, errDiskInUse (or
-// errInstanceStopping, which wraps it) or errQueueNotReady if it has to wait (with the Instance and, for the queue, the Workspace in the inputs); and any
+// is created. It returns a forge.CannotStartError if the job can never start; errInstanceNotReady or errQueueNotReady
+// if it has to wait (with the Instance and, for the queue, the Workspace in the inputs); and any
 // other error if an object could not be read.
 // The objects are read with the API reader (without cache), since they are needed only once per CrownJob.
 func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.CrownJob) (*jobInputs, error) {
@@ -150,10 +142,8 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 		return &jobInputs{instance: &instance}, errInstanceNotReady
 	}
 
-	// The disk: one that is not ReadWriteMany can be used by one node at a time, so the job waits while the container
-	// of the instance runs, or still stops. It is checked only before the Job exists: an instance started later waits
-	// for the disk.
-	if err := r.checkDisk(ctx, &deployment); errors.Is(err, errInstanceNotReady) || errors.Is(err, errDiskInUse) {
+	// The disk: jobs run only on a ReadWriteMany disk, which the job pod can mount on any node while the instance runs.
+	if err := r.checkDisk(ctx, &deployment, instance.Name); errors.Is(err, errInstanceNotReady) {
 		return &jobInputs{instance: &instance}, err
 	} else if err != nil {
 		return nil, err
@@ -243,10 +233,9 @@ func persistentClaimName(spec *corev1.PodSpec) string {
 	return ""
 }
 
-// checkDisk returns errInstanceNotReady if the disk of the instance of the given Deployment does not exist yet, and
-// errDiskInUse (or errInstanceStopping, which wraps it) if the disk is not ReadWriteMany and the container of the
-// instance runs, or still stops.
-func (r *Reconciler) checkDisk(ctx context.Context, deployment *appsv1.Deployment) error {
+// checkDisk returns errInstanceNotReady if the disk of the instance of the given Deployment does not exist yet, and a
+// forge.CannotStartError if it is not ReadWriteMany: a job runs only on a disk that can be shared.
+func (r *Reconciler) checkDisk(ctx context.Context, deployment *appsv1.Deployment, instanceName string) error {
 	claimName := persistentClaimName(&deployment.Spec.Template.Spec)
 	if claimName == "" {
 		return nil
@@ -256,62 +245,10 @@ func (r *Reconciler) checkDisk(ctx context.Context, deployment *appsv1.Deploymen
 		return err
 	} else if !found {
 		return errInstanceNotReady
-	} else if forge.IsReadWriteMany(pvc.Spec.AccessModes) {
-		return nil
-	}
-
-	switch state, err := r.instanceContainer(ctx, deployment); {
-	case err != nil:
-		return err
-	case state == containerRunning:
-		return errDiskInUse
-	case state == containerStopping:
-		return errInstanceStopping
+	} else if !forge.IsReadWriteMany(pvc.Spec.AccessModes) {
+		return forge.NewCannotStartError(msgDiskNotShared, instanceName)
 	}
 	return nil
-}
-
-// containerState tells whether the container of an instance uses its disk.
-type containerState int
-
-const (
-	// containerStopped -> the Deployment wants no replica, and each pod it selects is gone, or has ended without being deleted.
-	containerStopped containerState = iota
-	// containerRunning -> the Deployment wants a replica: the instance is running, or starting.
-	containerRunning
-	// containerStopping -> the Deployment wants no replica, but one of its pods is being deleted, or has not ended yet.
-	containerStopping
-)
-
-// instanceContainer returns the state of the container of the instance of the given Deployment. A pod being deleted
-// still uses the disk, but status.replicas does not count it, and status.terminatingReplicas is set only where the
-// feature gate DeploymentReplicaSetTerminatingReplicas is enabled: when the counters say "stopped", the pods selected
-// by the Deployment are listed with the API reader, and one that is being deleted, or has neither succeeded nor
-// failed, keeps the disk in use. A pod being deleted counts until it is gone, whatever its phase: the kubelet sets it
-// to Failed when its container stops, and deletes it once its volumes are unmounted.
-func (r *Reconciler) instanceContainer(ctx context.Context, deployment *appsv1.Deployment) (containerState, error) {
-	if ptr.Deref(deployment.Spec.Replicas, 1) > 0 {
-		return containerRunning, nil
-	}
-	if deployment.Status.Replicas > 0 || ptr.Deref(deployment.Status.TerminatingReplicas, 0) > 0 {
-		return containerStopping, nil
-	}
-
-	selector, err := metav1.LabelSelectorAsSelector(deployment.Spec.Selector)
-	if err != nil {
-		return containerStopped, fmt.Errorf("invalid selector of deployment %s/%s: %w", deployment.Namespace, deployment.Name, err)
-	}
-	var pods corev1.PodList
-	if err := r.APIReader.List(ctx, &pods, client.InNamespace(deployment.Namespace), client.MatchingLabelsSelector{Selector: selector}); err != nil {
-		return containerStopped, fmt.Errorf("failed retrieving the pods of deployment %s/%s: %w", deployment.Namespace, deployment.Name, err)
-	}
-	for i := range pods.Items {
-		pod := &pods.Items[i]
-		if phase := pod.Status.Phase; !pod.DeletionTimestamp.IsZero() || (phase != corev1.PodSucceeded && phase != corev1.PodFailed) {
-			return containerStopping, nil
-		}
-	}
-	return containerStopped, nil
 }
 
 // read gets the given object with the API reader, and returns whether it exists.

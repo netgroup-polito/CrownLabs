@@ -160,10 +160,22 @@ var _ = Describe("Saving the log of the job pods (P10)", func() {
 		inst, err := getInstance("inst-log-rwo")
 		Expect(err).ToNot(HaveOccurred())
 		createDeployment(inst, "tpl")
-		createDisk(inst, corev1.ReadWriteOnce)
-		stopInstanceContainer(inst)
+		createDisk(inst, corev1.ReadWriteMany)
 
 		cj, job := startJob("inst-log-rwo", sh)
+		// A Job created on a ReadWriteOnce disk, by an operator that allowed it: the disk is replaced by one of that mode.
+		var pvc corev1.PersistentVolumeClaim
+		Expect(k8sClient.Get(ctx, forge.NamespacedNameWithSuffix(inst, envName), &pvc)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, &pvc)).To(Succeed())
+		Eventually(func() bool {
+			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(&pvc), &pvc); kerrors.IsNotFound(err) {
+				return true
+			}
+			pvc.Finalizers = nil // envtest runs no PVC protection controller
+			_ = k8sClient.Update(ctx, &pvc)
+			return false
+		}).Should(BeTrue())
+		createDisk(inst, corev1.ReadWriteOnce)
 		createNodePod(job, job.Name+"-a", "node-7", running(envName))
 		setReady(job, 1)
 		reconcileCrownJob(cj)

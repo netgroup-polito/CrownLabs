@@ -118,11 +118,11 @@ var _ = Describe("The instance controller of the CrownJobs (crownjob-instance)",
 		Expect(err).ToNot(HaveOccurred())
 		admit(job)
 		Expect(crownJobStatus(justAdmitted).Phase).To(Equal(clv1alpha2.CrownJobPhaseWaiting))
-		// A job waiting before its Job exists (e.g., for the disk).
+		// A job waiting before its Job exists (e.g., for the Deployment of the instance).
 		noJob := newCrownJob("inst-del", sh, "")
 		var current clv1alpha2.CrownJob
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(noJob), &current)).To(Succeed())
-		current.Status = clv1alpha2.CrownJobStatus{Phase: clv1alpha2.CrownJobPhaseWaiting, Reason: crownjob.ReasonDiskInUse, Message: "waiting"}
+		current.Status = clv1alpha2.CrownJobStatus{Phase: clv1alpha2.CrownJobPhaseWaiting, Reason: crownjob.ReasonInstanceNotReady, Message: "waiting"}
 		Expect(k8sClient.Status().Update(ctx, &current)).To(Succeed())
 		// A job its reconciler has not seen yet: left to it.
 		unseen := newCrownJob("inst-del", sh, "")
