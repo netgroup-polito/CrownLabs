@@ -60,8 +60,8 @@ type Reconciler struct {
 	DefaultMaxRunTime time.Duration
 	// LogHelperImage is the image of the Jobs that save the log of each job pod into its run folder.
 	LogHelperImage string
-	// FinishedJobTTL is how long a Job (the main Job, or a log helper) is kept after it ends, with its pods: then they
-	// no longer keep the disk of the instance in use. The CrownJob is kept, with its terminal status.
+	// FinishedJobTTL is how long a Job (the main Job, or a log helper) is kept after it ends, with its pods. The CrownJob
+	// is kept, with its terminal status.
 	FinishedJobTTL time.Duration
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
@@ -210,12 +210,6 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 	case errors.Is(err, errInstanceNotReady):
 		setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonInstanceNotReady, fmt.Sprintf(msgInstanceNotReady, inputs.instance.Name))
 		return ctrl.Result{RequeueAfter: requeueInstanceNotReady}, nil
-	case errors.Is(err, errDiskInUse):
-		setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonDiskInUse, fmt.Sprintf(msgDiskInUse, inputs.instance.Name))
-		if errors.Is(err, errInstanceStopping) {
-			return ctrl.Result{RequeueAfter: requeueDiskReleasing}, nil
-		}
-		return ctrl.Result{RequeueAfter: requeueDiskInUse}, nil
 	case errors.Is(err, errQueueNotReady):
 		setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonQueueNotReady, fmt.Sprintf(msgQueueNotReady, inputs.workspace.Name))
 		return ctrl.Result{RequeueAfter: requeueQueueNotReady}, nil
@@ -289,8 +283,8 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 }
 
 // instanceDeploymentToCrownJobs maps (an event of) the Deployment of an instance to the CrownJobs of that instance that
-// have not started yet (no phase, or Waiting): among them, those waiting for its disk to be released (DiskInUse) or for
-// the Deployment to exist (InstanceNotReady). The CrownJobs are listed from the cache, through their field index.
+// have not started yet (no phase, or Waiting): among them, those waiting for the Deployment, or its disk, to exist
+// (InstanceNotReady). The CrownJobs are listed from the cache, through their field index.
 func (r *Reconciler) instanceDeploymentToCrownJobs(ctx context.Context, obj client.Object) []reconcile.Request {
 	instance := obj.GetLabels()[forge.LabelInstanceKey]
 	if instance == "" {

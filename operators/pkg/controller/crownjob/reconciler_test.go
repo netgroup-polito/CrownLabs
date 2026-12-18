@@ -344,12 +344,7 @@ var _ = Describe("The CrownJob controller", func() {
 				"The instance inst-late is not ready yet: the job will be created when it is.")
 			_, err = getJob(cj.Name)
 			Expect(kerrors.IsNotFound(err)).To(BeTrue())
-			createDisk(&inst, corev1.ReadWriteOnce)
-			// The disk is ReadWriteOnce: the job waits until the instance is stopped.
-			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
-			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonDiskInUse,
-				"Your job will start when you stop the instance inst-late: its disk can be used by one machine at a time.")
-			stopInstanceContainer(&inst)
+			createDisk(&inst, corev1.ReadWriteMany)
 
 			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
 			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")

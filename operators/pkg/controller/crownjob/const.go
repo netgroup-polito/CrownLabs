@@ -24,8 +24,6 @@ const (
 	ReasonQuotaReached = "QuotaReached"
 	// ReasonInstanceNotReady -> the job is waiting for the Deployment of the Instance to exist.
 	ReasonInstanceNotReady = "InstanceNotReady"
-	// ReasonDiskInUse -> the job is waiting for the Instance to stop, since its disk can be used by one node at a time.
-	ReasonDiskInUse = "DiskInUse"
 	// ReasonQueueNotReady -> the job is waiting for the ClusterQueue of the Workspace, and for the priority class of its jobs, to exist.
 	ReasonQueueNotReady = "QueueNotReady"
 	// ReasonAdmitted -> the job has been admitted by the queue, and its pod is not running yet.
@@ -69,7 +67,7 @@ const (
 	msgInstanceNotReady = "The instance %s is not ready yet: the job will be created when it is."
 	msgInstanceDeleting = "The instance %s is being deleted."
 	msgInstanceGone     = "The instance %s does not exist."
-	msgDiskInUse        = "Your job will start when you stop the instance %s: its disk can be used by one machine at a time."
+	msgDiskNotShared    = "Jobs need a disk that can be shared (ReadWriteMany), but the disk of the instance %s is ReadWriteOnce."
 	msgQueueNotReady    = "The job queue of workspace %s is not ready yet: your job will start when it is."
 	msgCanceled         = "The instance %s was deleted before your job started."
 	msgLogSaved         = " The output is saved in %s."
@@ -102,12 +100,6 @@ const (
 	requeueWaiting = 30 * time.Second
 	// requeueInstanceNotReady -> how often a job waiting for the Deployment of its Instance is checked again.
 	requeueInstanceNotReady = 15 * time.Second
-	// requeueDiskInUse -> how often a job waiting for its Instance to stop is checked again (the watch on the Deployment of
-	// the instance wakes it up when the instance is stopped).
-	requeueDiskInUse = 30 * time.Second
-	// requeueDiskReleasing -> how often a job is checked again while the container of its Instance stops: when the last
-	// pod goes, the Deployment may not change (status.terminatingReplicas is set only where its feature gate is enabled).
-	requeueDiskReleasing = 2 * time.Second
 	// requeueQueueNotReady -> how often a job waiting for the ClusterQueue or the priority class of its Workspace is checked again.
 	requeueQueueNotReady = 30 * time.Second
 	// requeueConflict -> how soon a CrownJob or Instance is reconciled again after a conflict on its write.
