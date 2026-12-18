@@ -58,10 +58,10 @@ type Reconciler struct {
 	RuntimeClasses map[string]string
 	// DefaultMaxRunTime is the maximum run time of a job when neither its Template nor its Workspace set one.
 	DefaultMaxRunTime time.Duration
-	// LogHelperImage is the image of the Jobs that save the log of each job pod into its run folder.
+	// LogHelperImage is the image of the log helper, the sidecar of each job pod that saves its log into the run folder.
 	LogHelperImage string
-	// FinishedJobTTL is how long a Job (the main Job, or a log helper) is kept after it ends, with its pods. The CrownJob
-	// is kept, with its terminal status.
+	// FinishedJobTTL is how long the Job of a CrownJob is kept after it ends, with its pods. The CrownJob is kept, with
+	// its terminal status.
 	FinishedJobTTL time.Duration
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
@@ -70,8 +70,8 @@ type Reconciler struct {
 	ReconcileDeferHook func()
 }
 
-// SetupWithManager registers a new controller for CrownJob resources. It watches the CrownJobs and their Jobs (the main
-// Job, with the name of the CrownJob, and the log helpers), and the metadata of the Deployments of the instances, to
+// SetupWithManager registers a new controller for CrownJob resources. It watches the CrownJobs and their Jobs (with the
+// name of the CrownJob), and the metadata of the Deployments of the instances, to
 // wake up the jobs that wait for them: pods and Workloads are read when needed, to keep the cache of the operator small.
 // The field index of the CrownJobs on their Instance is registered by InstanceReconciler.SetupWithManager.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
@@ -128,7 +128,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 	if !crownJob.GetDeletionTimestamp().IsZero() {
 		return ctrl.Result{}, nil
 	}
-	// A terminal phase never changes again: only its log helpers are still looked at.
+	// A terminal phase never changes again.
 	if isTerminal(crownJob.Status.Phase) {
 		return r.reconcileTerminal(ctx, &crownJob)
 	}
@@ -171,13 +171,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 		if crownJob.Status.RunFolder == "" {
 			return r.createJob(ctx, &crownJob)
 		}
-		// The Job was created before: the cache may not have seen it yet, so check with a live read.
+		// The Job was created before: the cache may not have seen it yet, so check with a live read. Without the Job,
+		// its pods can no longer be read, so the message has no sentence about the log.
 		if err = r.APIReader.Get(ctx, req.NamespacedName, &job); kerrors.IsNotFound(err) {
-			helpers, err := r.logHelpers(ctx, &crownJob)
-			if err != nil {
-				return ctrl.Result{}, err
-			}
-			setStatus(&crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonError, msgJobDeleted+logSentence(&crownJob, nil, helpers))
+			setStatus(&crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonError, msgJobDeleted)
 			return ctrl.Result{}, nil
 		} else if err != nil {
 			log.Error(err, "failed retrieving the job")
@@ -220,8 +217,9 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 
 	job, err := forge.CrownJobBatchJob(crownJob, &inputs.opts)
 	if err == nil {
-		// 7. The resources of the pod must be within what one job of the Workspace may ask for (jobLimits); then every
-		// resource it requests must be covered by the queue, within limits.
+		// 7. The resources of the student's containers, without the log helper, must be within what one job of the
+		// Workspace may ask for (jobLimits); then every resource the whole pod requests, the log helper included, must be
+		// covered by the queue, within limits.
 		queueLimits := &inputs.workspace.Spec.JobOptions.QueueLimits
 		if err = forge.CrownJobCheckJobResources(inputs.workspace.Name, queueLimits.JobLimits, &job.Spec.Template.Spec); err == nil {
 			err = forge.CrownJobCheckQueueLimits(inputs.workspace.Name, queueLimits, forge.PodEffectiveRequests(&job.Spec.Template.Spec))
@@ -259,6 +257,10 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 	localQueue := forge.KueueLocalQueue(inputs.workspace, crownJob.Namespace)
 	if err := r.Patch(ctx, localQueue, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
 		log.Error(err, "failed to apply the local queue", "localqueue", klog.KObj(localQueue))
+		return ctrl.Result{}, err
+	}
+	// The ServiceAccount of the job pods, before the Job: a pod naming a missing ServiceAccount is refused.
+	if err := r.applyLogReader(ctx, crownJob.Namespace); err != nil {
 		return ctrl.Result{}, err
 	}
 
@@ -316,10 +318,8 @@ func (r *Reconciler) addInstanceFinalizer(ctx context.Context, instance *clv1alp
 	return r.Patch(ctx, instance, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
 }
 
-// reconcileTerminal handles a CrownJob in a terminal phase, whose phase and reason never change again: the Job of a
-// CrownJob canceled before its admission is deleted (it may have been created just before the cancellation), the
-// failures of its log helpers are reported, and the sentence about the log of its first pod is appended to its
-// message once that log helper has ended.
+// reconcileTerminal handles a CrownJob in a terminal phase, whose status never changes again: the Job of a CrownJob
+// canceled before its admission is deleted (it may have been created just before the cancellation).
 func (r *Reconciler) reconcileTerminal(ctx context.Context, crownJob *clv1alpha2.CrownJob) (ctrl.Result, error) {
 	if crownJob.Status.Reason == ReasonCanceled {
 		var job batchv1.Job
@@ -332,15 +332,7 @@ func (r *Reconciler) reconcileTerminal(ctx context.Context, crownJob *clv1alpha2
 			return ctrl.Result{}, err
 		}
 	}
-
-	helpers, err := r.logHelpers(ctx, crownJob)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	if err := r.reportFailedLogHelpers(ctx, crownJob, helpers); err != nil {
-		return ctrl.Result{}, err
-	}
-	return r.appendLogSentence(ctx, crownJob, helpers)
+	return ctrl.Result{}, nil
 }
 
 // isTerminal returns whether the given phase is terminal.

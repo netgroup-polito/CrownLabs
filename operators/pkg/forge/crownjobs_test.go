@@ -144,6 +144,7 @@ var _ = Describe("CrownJobs forging", func() {
 				PodTemplate:     &podTemplate,
 				Args:            []string{"python", "train.py"},
 				MaxRunTime:      6 * time.Hour,
+				LogHelperImage:  "curlimages/curl:8.24.0",
 			}
 		})
 
@@ -202,9 +203,10 @@ var _ = Describe("CrownJobs forging", func() {
 				Expect(job.Spec.Template.Spec.Containers[0].Image).To(Equal(image))
 			})
 
-			It("Should drop every instance init container, and add only the run-folder one", func() {
-				Expect(job.Spec.Template.Spec.InitContainers).To(HaveLen(1))
+			It("Should drop every instance init container, and add only the run-folder one and the log helper", func() {
+				Expect(job.Spec.Template.Spec.InitContainers).To(HaveLen(2))
 				Expect(job.Spec.Template.Spec.InitContainers[0].Name).To(Equal(forge.CrownJobRunFolderContainerName))
+				Expect(job.Spec.Template.Spec.InitContainers[1].Name).To(Equal(forge.CrownJobLogHelperContainerName))
 				Expect(findContainer(job.Spec.Template.Spec.InitContainers, forge.ContentDownloaderName)).To(BeNil())
 			})
 
@@ -296,12 +298,14 @@ var _ = Describe("CrownJobs forging", func() {
 				}}))
 			})
 
-			It("Should keep volumes, nodeSelector, security context, service-account settings and grace period", func() {
+			It("Should keep volumes (adding the token of the log helper), nodeSelector, security context and grace period", func() {
 				spec := job.Spec.Template.Spec
-				Expect(spec.Volumes).To(Equal(podTemplate.Spec.Volumes))
-				Expect(spec.Volumes).To(HaveLen(2))
+				Expect(spec.Volumes[:len(spec.Volumes)-1]).To(Equal(podTemplate.Spec.Volumes))
+				Expect(spec.Volumes).To(HaveLen(3))
+				Expect(spec.Volumes[2].Name).To(Equal(forge.CrownJobLogTokenVolumeName))
 				Expect(spec.NodeSelector).To(Equal(map[string]string{"zone": "a"}))
 				Expect(spec.SecurityContext).To(Equal(forge.PodSecurityContext()))
+				Expect(spec.ServiceAccountName).To(Equal(forge.CrownJobLogReaderName))
 				Expect(spec.AutomountServiceAccountToken).To(Equal(ptr.To(false)))
 				Expect(spec.EnableServiceLinks).To(Equal(ptr.To(false)))
 				Expect(spec.TerminationGracePeriodSeconds).To(Equal(podTemplate.Spec.TerminationGracePeriodSeconds))
@@ -845,6 +849,27 @@ var _ = Describe("CrownJobs forging", func() {
 			Expect(requests.Cpu().String()).To(Equal("750m"))
 			Expect(requests.Memory().String()).To(Equal("8Gi"))
 			Expect(requests.Name(gpu, resource.DecimalSI).String()).To(Equal("1"))
+		})
+
+		It("Should add the sidecars (restartPolicy Always) to the containers, and to the init containers after them", func() {
+			always := ptr.To(corev1.ContainerRestartPolicyAlways)
+			requests := func(cpu, memory string) corev1.ResourceRequirements {
+				return corev1.ResourceRequirements{Requests: corev1.ResourceList{"cpu": resource.MustParse(cpu), "memory": resource.MustParse(memory)}}
+			}
+			spec := corev1.PodSpec{
+				InitContainers: []corev1.Container{
+					{Name: "first", Resources: requests("10m", "16Mi")},
+					{Name: "sidecar-1", RestartPolicy: always, Resources: requests("50m", "64Mi")},
+					{Name: "after-sidecar", Resources: requests("2", "100Mi")},
+					{Name: "sidecar-2", RestartPolicy: always, Resources: requests("25m", "32Mi")},
+				},
+				Containers: []corev1.Container{{Name: "app", Resources: requests("500m", "1Gi")}},
+			}
+			effective := forge.PodEffectiveRequests(&spec)
+			// cpu: max(500m + 50m + 25m, 10m, 2 + 50m) = 2050m; memory: max(1Gi + 64Mi + 32Mi, 16Mi, 100Mi + 64Mi) = 1120Mi.
+			Expect(effective.Cpu().String()).To(Equal("2050m"))
+			Expect(effective.Memory().String()).To(Equal("1120Mi"))
+			Expect(effective).To(HaveLen(2))
 		})
 	})
 

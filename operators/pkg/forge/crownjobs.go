@@ -103,11 +103,16 @@ type CrownJobJobOpts struct {
 	RuntimeClasses map[string]string
 	// FinishedJobTTL is how long the Job is kept after it ends, with its pods and its Workload (0: no limit).
 	FinishedJobTTL time.Duration
+	// LogHelperImage is the image of the log helper, the sidecar that saves the log of the app container: it must
+	// contain sh and curl (e.g., curlimages/curl).
+	LogHelperImage string
 }
 
 // CrownJobBatchJob forges the Job of the given CrownJob, by copying the pod template of the Deployment of the instance:
 // only the app container is kept, without probes and ports, with the chosen args, the job environment variables and the
-// resources of the job, after an init container that creates the run folder. The Job is suspended, so that Kueue admits it.
+// resources of the job, after an init container that creates the run folder and the log helper, a native sidecar that
+// saves the log of the app container into the run folder. The pod runs with the ServiceAccount of the log reader, whose
+// token is mounted only in the log helper. The Job is suspended, so that Kueue admits it.
 func CrownJobBatchJob(crownJob *clv1alpha2.CrownJob, opts *CrownJobJobOpts) (*batchv1.Job, error) {
 	podTemplate := opts.PodTemplate.DeepCopy()
 	podTemplate.Labels = CrownJobPodLabels(podTemplate.Labels, crownJob.Name, opts.Workspace)
@@ -167,7 +172,14 @@ func CrownJobBatchJob(crownJob *clv1alpha2.CrownJob, opts *CrownJobJobOpts) (*ba
 	SetContainerResources(&runFolderContainer, 0.01, 0.1, 16, 64)
 
 	podTemplate.Spec.Containers = []corev1.Container{*app}
-	podTemplate.Spec.InitContainers = []corev1.Container{runFolderContainer}
+	podTemplate.Spec.InitContainers = []corev1.Container{
+		runFolderContainer, crownJobLogHelper(opts.LogHelperImage, app.Name, mountPath, crownJob.Name),
+	}
+	// The token of the log reader is mounted only in the log helper: the app container gets none.
+	podTemplate.Spec.ServiceAccountName = CrownJobLogReaderName
+	podTemplate.Spec.DeprecatedServiceAccount = ""
+	podTemplate.Spec.AutomountServiceAccountToken = ptr.To(false)
+	podTemplate.Spec.Volumes = append(podTemplate.Spec.Volumes, crownJobLogTokenVolume())
 	podTemplate.Spec.RestartPolicy = corev1.RestartPolicyNever
 	podTemplate.Spec.ActiveDeadlineSeconds = ptr.To(int64(opts.MaxRunTime / time.Second))
 
@@ -313,21 +325,46 @@ func CrownJobMaxRunTime(crownJobValue, templateValue string, workspaceLimits *ap
 	return requested, nil
 }
 
-// PodEffectiveRequests returns the resource requests of a pod as the scheduler and Kueue count them: for each
-// resource, the largest between the requests of each init container and the sum of the requests of the containers.
+// PodEffectiveRequests returns the resource requests of a pod as the scheduler and Kueue count them, following the rule
+// of Kubernetes for sidecars (init containers with restartPolicy Always), which keep running beside the containers:
+// for each resource, the largest between the sum of the requests of the containers and of all the sidecars, and the
+// request of each other init container plus those of the sidecars started before it.
 func PodEffectiveRequests(spec *corev1.PodSpec) corev1.ResourceList {
 	requests := corev1.ResourceList{}
 	for i := range spec.Containers {
 		requests = addResourceList(requests, spec.Containers[i].Resources.Requests)
 	}
+	initRequests, sidecarRequests := corev1.ResourceList{}, corev1.ResourceList{}
 	for i := range spec.InitContainers {
-		for name, quantity := range spec.InitContainers[i].Resources.Requests {
-			if current, found := requests[name]; !found || quantity.Cmp(current) > 0 {
-				requests[name] = quantity.DeepCopy()
-			}
+		container := &spec.InitContainers[i]
+		var containerRequests corev1.ResourceList
+		if isSidecar(container) {
+			requests = addResourceList(requests, container.Resources.Requests)
+			sidecarRequests = addResourceList(sidecarRequests, container.Resources.Requests)
+			containerRequests = sidecarRequests
+		} else {
+			containerRequests = addResourceList(container.Resources.Requests, sidecarRequests)
+		}
+		initRequests = maxResourceList(initRequests, containerRequests)
+	}
+	return maxResourceList(requests, initRequests)
+}
+
+// podRequestsWithoutSidecars returns the requests of a pod as PodEffectiveRequests counts them, without its sidecars:
+// for a job pod, those of the student's containers, without the log helper.
+func podRequestsWithoutSidecars(spec *corev1.PodSpec) corev1.ResourceList {
+	withoutSidecars := corev1.PodSpec{Containers: spec.Containers}
+	for i := range spec.InitContainers {
+		if !isSidecar(&spec.InitContainers[i]) {
+			withoutSidecars.InitContainers = append(withoutSidecars.InitContainers, spec.InitContainers[i])
 		}
 	}
-	return requests
+	return PodEffectiveRequests(&withoutSidecars)
+}
+
+// isSidecar returns whether the given init container is a sidecar (restartPolicy Always).
+func isSidecar(container *corev1.Container) bool {
+	return container.RestartPolicy != nil && *container.RestartPolicy == corev1.ContainerRestartPolicyAlways
 }
 
 // CrownJobCheckTemplateResources checks the resources of the job section of the given Template (job.resources), which
@@ -350,14 +387,15 @@ func CrownJobCheckTemplateResources(template string, resources map[string]resour
 
 // CrownJobCheckJobResources checks the pod of a job against the resources of the jobLimits of the queue limits of the
 // given Workspace (queueLimits.jobLimits.resources), which are the most that one job may ask for. For each resource they
-// list, neither the request of the pod (as PodEffectiveRequests counts it) nor the limit of its containers (a job pod
-// has one: the app container) may exceed it. A resource they do not list has no bound for one job, and no resource has
-// one when jobLimits is absent (nil). A negative bound is refused.
+// list, neither the request of the pod (as PodEffectiveRequests counts it, without the log helper) nor the limit of its
+// containers (a job pod has one: the app container) may exceed it: a Template that asks for exactly the bound runs. A
+// resource they do not list has no bound for one job, and no resource has one when jobLimits is absent (nil). A
+// negative bound is refused.
 func CrownJobCheckJobResources(workspace string, jobLimits *apicommon.JobLimits, spec *corev1.PodSpec) error {
 	if jobLimits == nil {
 		return nil
 	}
-	requests := PodEffectiveRequests(spec)
+	requests := podRequestsWithoutSidecars(spec)
 	containerLimits := corev1.ResourceList{}
 	for i := range spec.Containers {
 		containerLimits = addResourceList(containerLimits, spec.Containers[i].Resources.Limits)
@@ -510,6 +548,20 @@ func addResourceList(list, other corev1.ResourceList) corev1.ResourceList {
 		sum := result[name]
 		sum.Add(quantity)
 		result[name] = sum
+	}
+	return result
+}
+
+// maxResourceList returns a copy of the given resource list where each quantity is the larger of the two lists.
+func maxResourceList(list, other corev1.ResourceList) corev1.ResourceList {
+	result := make(corev1.ResourceList, len(list)+len(other))
+	for name, quantity := range list {
+		result[name] = quantity.DeepCopy()
+	}
+	for name, quantity := range other {
+		if current, found := result[name]; !found || quantity.Cmp(current) > 0 {
+			result[name] = quantity.DeepCopy()
+		}
 	}
 	return result
 }

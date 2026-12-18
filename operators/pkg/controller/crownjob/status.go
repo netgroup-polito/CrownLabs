@@ -35,26 +35,26 @@ import (
 )
 
 // observeJob sets the status of the CrownJob from the state of its Job, reading the pod of the Job and its Kueue
-// Workload only when needed. Once the pod of the Job is read, its log helper is created if needed.
+// Workload only when needed. When the Job ends, the terminal message ends with the sentence about the log of its pod.
 func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJob, job *batchv1.Job) (ctrl.Result, error) {
 	workspace := strings.TrimPrefix(job.Labels[forge.KueueQueueNameLabel], forge.CrownJobQueuePrefix)
 
 	if jobConditionTrue(job, batchv1.JobComplete) != nil {
-		helpers, _, err := r.observePod(ctx, crownJob, job)
+		pod, err := r.jobPod(ctx, job)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
-		setStatus(crownJob, clv1alpha2.CrownJobPhaseSucceeded, ReasonCompleted, msgCompleted+logSentence(crownJob, job, helpers))
+		setStatus(crownJob, clv1alpha2.CrownJobPhaseSucceeded, ReasonCompleted, r.endMessage(crownJob, pod, msgCompleted))
 		return ctrl.Result{}, nil
 	}
 
 	if failed := jobConditionTrue(job, batchv1.JobFailed); failed != nil {
-		helpers, pod, err := r.observePod(ctx, crownJob, job)
+		pod, err := r.jobPod(ctx, job)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
 		reason, message := failureStatus(job, failed, pod)
-		setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, reason, message+logSentence(crownJob, job, helpers))
+		setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, reason, r.endMessage(crownJob, pod, message))
 		return ctrl.Result{}, nil
 	}
 
@@ -70,16 +70,14 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 	if ptr.Deref(job.Status.Ready, 0) > 0 {
 		wasRunning := crownJob.Status.Phase == clv1alpha2.CrownJobPhaseRunning
 		setStatus(crownJob, clv1alpha2.CrownJobPhaseRunning, ReasonRunning, msgRunning)
-		// The pod is read at every reconcile while running (they happen only on changes of the Job or the CrownJob),
-		// so that the log helper of a pod is created even if a previous attempt failed.
-		_, pod, err := r.observePod(ctx, crownJob, job)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
 		if wasRunning && crownJob.Status.Deadline != nil {
 			return ctrl.Result{}, nil
 		}
 		// The deadline is that of the running pod: its start time plus the maximum run time.
+		pod, err := r.jobPod(ctx, job)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
 		if pod == nil || pod.Status.StartTime == nil || job.Spec.Template.Spec.ActiveDeadlineSeconds == nil {
 			return ctrl.Result{RequeueAfter: requeueWaiting}, nil
 		}
@@ -89,7 +87,7 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 	}
 
 	// Admitted, and no pod is ready.
-	_, pod, err := r.observePod(ctx, crownJob, job)
+	pod, err := r.jobPod(ctx, job)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -109,23 +107,6 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 	setStatus(crownJob, clv1alpha2.CrownJobPhaseStarting, ReasonAdmitted, message)
 	crownJob.Status.Deadline = nil
 	return ctrl.Result{RequeueAfter: requeueWaiting}, nil
-}
-
-// observePod reads the newest pod of the Job, creates its log helper if needed, records the end of the log helper of
-// the first pod, reports the failed log helpers, and returns the log helpers of the CrownJob and the pod.
-func (r *Reconciler) observePod(ctx context.Context, crownJob *clv1alpha2.CrownJob, job *batchv1.Job) ([]batchv1.Job, *corev1.Pod, error) {
-	pod, err := r.jobPod(ctx, job)
-	if err != nil {
-		return nil, nil, err
-	}
-	helpers, err := r.ensureLogHelper(ctx, crownJob, job, pod)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := r.recordFirstLogSaved(ctx, crownJob, job, helpers); err != nil {
-		return nil, nil, err
-	}
-	return helpers, pod, r.reportFailedLogHelpers(ctx, crownJob, helpers)
 }
 
 // isRunningPod returns whether the given pod is the one whose start defined the deadline of the CrownJob.

@@ -20,13 +20,11 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	. "github.com/onsi/gomega/gstruct"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/utils/ptr"
 
 	apicommon "github.com/netgroup-polito/CrownLabs/operators/api/common"
@@ -34,23 +32,31 @@ import (
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 )
 
-var _ = Describe("CrownJob log helpers forging", func() {
+var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 	const (
-		namespace = "tenant-student"
-		envName   = "app"
-		nodeName  = "node-2"
-		podName   = "train-1-abcde"
+		namespace   = "tenant-student"
+		envName     = "app"
+		helperImage = "curlimages/curl:8.24.0"
+		tokenPath   = "/var/run/secrets/kubernetes.io/serviceaccount"
 	)
 
 	var (
-		crownJob clv1alpha2.CrownJob
-		job      *batchv1.Job
-		pod      corev1.Pod
-		opts     forge.CrownJobLogHelperOpts
-		index    int
-		helper   *batchv1.Job
-		err      error
+		crownJob    clv1alpha2.CrownJob
+		podTemplate corev1.PodTemplateSpec
+		opts        forge.CrownJobJobOpts
+		job         *batchv1.Job
+		err         error
 	)
+
+	// initContainer returns the named init container of the Job, or nil.
+	initContainer := func(name string) *corev1.Container {
+		for i := range job.Spec.Template.Spec.InitContainers {
+			if job.Spec.Template.Spec.InitContainers[i].Name == name {
+				return &job.Spec.Template.Spec.InitContainers[i]
+			}
+		}
+		return nil
+	}
 
 	BeforeEach(func() {
 		crownJob = clv1alpha2.CrownJob{ObjectMeta: metav1.ObjectMeta{Name: "train-1", Namespace: namespace, UID: "cj-uid"}}
@@ -70,190 +76,159 @@ var _ = Describe("CrownJob log helpers forging", func() {
 			Spec:       clv1alpha2.InstanceSpec{Template: clv1alpha2.GenericRef{Name: "tpl", Namespace: "workspace-ws"}, Running: true},
 		}
 		mountInfos := []corev1.VolumeMount{{Name: "shvol", MountPath: "/mnt/shared", ReadOnly: true}}
-		podTemplate := forge.DeploymentSpec(&instance, &template, &environment, mountInfos,
+		podTemplate = forge.DeploymentSpec(&instance, &template, &environment, mountInfos,
 			&forge.ContainerEnvOpts{ImagesTag: "v1", ContentToolsImg: "tools"}).Template
-		job, err = forge.CrownJobBatchJob(&crownJob, &forge.CrownJobJobOpts{
+		opts = forge.CrownJobJobOpts{
 			Workspace: "ws", EnvironmentName: envName, PodTemplate: &podTemplate,
-			Args: []string{"python", "train.py"}, MaxRunTime: time.Hour,
-		})
-		Expect(err).ToNot(HaveOccurred())
-
-		pod = corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: namespace}, Spec: corev1.PodSpec{NodeName: nodeName}}
-		opts = forge.CrownJobLogHelperOpts{Image: "registry.k8s.io/kubectl:v1.34.1"}
-		index = 1
+			Args: []string{"python", "train.py"}, MaxRunTime: time.Hour, LogHelperImage: helperImage,
+		}
 	})
 
 	JustBeforeEach(func() {
-		helper, err = forge.CrownJobLogHelperJob(&crownJob, job, &pod, index, &opts)
+		job, err = forge.CrownJobBatchJob(&crownJob, &opts)
+		Expect(err).ToNot(HaveOccurred())
 	})
 
-	Describe("The forge.CrownJobLogHelperJob function", func() {
-		It("Should not fail", func() {
-			Expect(err).ToNot(HaveOccurred())
-		})
+	It("Should add save-log as an init container with restartPolicy Always, right after run-folder", func() {
+		initContainers := job.Spec.Template.Spec.InitContainers
+		Expect(initContainers).To(HaveLen(2))
+		Expect(initContainers[0].Name).To(Equal(forge.CrownJobRunFolderContainerName))
+		Expect(initContainers[0].RestartPolicy).To(BeNil(), "run-folder is an ordinary init container")
+		Expect(initContainers[1].Name).To(Equal("save-log"))
+		Expect(initContainers[1].RestartPolicy).To(Equal(ptr.To(corev1.ContainerRestartPolicyAlways)))
+		Expect(job.Spec.Template.Spec.Containers).To(HaveLen(1), "the log helper is not an app container")
+	})
 
-		It("Should set the name, the namespace and the controller ownerReference to the CrownJob", func() {
-			Expect(helper.Name).To(Equal(forge.CrownJobLogHelperName(&crownJob, 1)))
-			Expect(helper.Namespace).To(Equal(namespace))
-			Expect(helper.OwnerReferences).To(HaveLen(1))
-			Expect(helper.OwnerReferences[0].Name).To(Equal(crownJob.Name))
-			Expect(helper.OwnerReferences[0].Controller).To(PointTo(BeTrue()))
-		})
+	It("Should run the script with sh -c, in the image of the flag, pulled if not present", func() {
+		helper := initContainer("save-log")
+		Expect(helper.Image).To(Equal(helperImage))
+		Expect(helper.ImagePullPolicy).To(Equal(corev1.PullIfNotPresent))
+		Expect(helper.Command).To(Equal([]string{"sh", "-c", forge.CrownJobLogHelperScript}))
+		Expect(helper.Args).To(BeEmpty())
+	})
 
-		It("Should set only the CrownJob and component labels, on the Job and on its pods: no Kueue and no CrownLabs label", func() {
-			expected := map[string]string{forge.LabelCrownJobKey: "train-1", forge.LabelCrownJobComponentKey: forge.CrownJobComponentLogHelper}
-			Expect(helper.Labels).To(Equal(expected))
-			Expect(helper.Spec.Template.Labels).To(Equal(expected))
-			for key := range helper.Labels {
-				Expect(key).ToNot(HavePrefix("kueue.x-k8s.io/"))
-				Expect(key).ToNot(HavePrefix("crownlabs.polito.it/"))
+	It("Should run the decided script: ignore TERM, keep an earlier log.txt, and stream the log of the app until it ends", func() {
+		Expect(forge.CrownJobLogHelperScript).To(Equal(
+			"trap '' TERM            # survive the kubelet's stop signal: the stream ends by itself when the app ends\n" +
+				"T=/var/run/secrets/kubernetes.io/serviceaccount\n" +
+				"D=\"$(dirname \"$LOG\")\"; n=1\n" +
+				"if [ -e \"$LOG\" ]; then while [ -e \"$D/log-$n.txt\" ]; do n=$((n+1)); done; mv \"$LOG\" \"$D/log-$n.txt\"; fi\n" +
+				"until curl -sS --fail -N --cacert \"$T/ca.crt\" -H \"Authorization: Bearer $(cat \"$T/token\")\" \\\n" +
+				"      \"https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/$NS/pods/$POD/log?container=$APP&follow=true\" \\\n" +
+				"      -o \"$LOG\"; do sleep 1; done\n"))
+		Expect(forge.CrownJobLogHelperScript).To(ContainSubstring("T="+forge.CrownJobLogTokenMountPath+"\n"),
+			"the script reads the token where the helper mounts it")
+	})
+
+	It("Should set POD and NS from the Downward API, APP to the app container and LOG to the absolute path of log.txt", func() {
+		Expect(initContainer("save-log").Env).To(Equal([]corev1.EnvVar{
+			{Name: "POD", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}},
+			{Name: "NS", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
+			{Name: "APP", Value: envName},
+			{Name: "LOG", Value: forge.PersistentDefaultMountPath + "/runs/train-1/log.txt"},
+		}))
+	})
+
+	It("Should request 50m CPU and 64Mi memory, equal to its limits", func() {
+		expected := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("50m"), corev1.ResourceMemory: resource.MustParse("64Mi")}
+		resources := initContainer("save-log").Resources
+		Expect(resources.Requests).To(HaveLen(2))
+		Expect(resources.Limits).To(HaveLen(2))
+		for name, quantity := range expected {
+			request, limit := resources.Requests[name], resources.Limits[name]
+			Expect(request.Cmp(quantity)).To(BeZero(), "request of %s", name)
+			Expect(limit.Cmp(quantity)).To(BeZero(), "limit of %s", name)
+		}
+	})
+
+	It("Should mount the persistent disk at the path of the app container, and the token read-only", func() {
+		app := job.Spec.Template.Spec.Containers[0]
+		appDisk := corev1.VolumeMount{}
+		for _, mount := range app.VolumeMounts {
+			if mount.Name == forge.PersistentVolumeName {
+				appDisk = mount
 			}
-		})
+		}
+		Expect(appDisk.MountPath).To(Equal(forge.PersistentDefaultMountPath))
+		Expect(initContainer("save-log").VolumeMounts).To(Equal([]corev1.VolumeMount{
+			{Name: forge.PersistentVolumeName, MountPath: appDisk.MountPath},
+			{Name: forge.CrownJobLogTokenVolumeName, MountPath: tokenPath, ReadOnly: true},
+		}))
+	})
 
-		It("Should name the pod and the log file in its annotations", func() {
-			Expect(helper.Annotations).To(Equal(map[string]string{
-				forge.AnnotationCrownJobPodKey:     podName,
-				forge.AnnotationCrownJobLogFileKey: "runs/train-1/log.txt",
-			}))
-		})
+	It("Should use the security context of the pod: no user or group of its own, and no capability", func() {
+		helper := initContainer("save-log")
+		Expect(helper.SecurityContext).To(Equal(forge.RestrictiveSecurityContext()))
+		Expect(helper.SecurityContext.RunAsUser).To(BeNil())
+		Expect(helper.SecurityContext.RunAsGroup).To(BeNil())
+		Expect(job.Spec.Template.Spec.SecurityContext).To(Equal(forge.PodSecurityContext()))
+	})
 
-		It("Should retry twice, and never restart the container", func() {
-			Expect(helper.Spec.BackoffLimit).To(PointTo(BeNumerically("==", 2)))
-			Expect(helper.Spec.Template.Spec.RestartPolicy).To(Equal(corev1.RestartPolicyNever))
-			Expect(helper.Spec.Suspend).To(BeNil())
-		})
+	It("Should run the pod as the log reader, with no automounted token, and mount the token only in save-log", func() {
+		spec := job.Spec.Template.Spec
+		Expect(spec.ServiceAccountName).To(Equal("crownjob-log-reader"))
+		Expect(spec.DeprecatedServiceAccount).To(BeEmpty())
+		Expect(spec.AutomountServiceAccountToken).To(Equal(ptr.To(false)))
 
-		It("Should set no ttlSecondsAfterFinished when no TTL is given", func() {
-			Expect(helper.Spec.TTLSecondsAfterFinished).To(BeNil())
-		})
-
-		When("a finished-job TTL is given", func() {
-			BeforeEach(func() { opts.FinishedJobTTL = 90 * time.Minute })
-
-			It("Should set ttlSecondsAfterFinished to the TTL, in seconds", func() {
-				Expect(helper.Spec.TTLSecondsAfterFinished).To(PointTo(BeNumerically("==", 5400)))
-			})
-		})
-
-		It("Should use the log reader ServiceAccount, with its token mounted", func() {
-			Expect(helper.Spec.Template.Spec.ServiceAccountName).To(Equal("crownjob-log-reader"))
-			Expect(helper.Spec.Template.Spec.AutomountServiceAccountToken).To(PointTo(BeTrue()))
-		})
-
-		It("Should use the security context of the job pod (UID, GID and fsGroup 1010)", func() {
-			Expect(helper.Spec.Template.Spec.SecurityContext).To(Equal(job.Spec.Template.Spec.SecurityContext))
-			Expect(helper.Spec.Template.Spec.SecurityContext.RunAsUser).To(PointTo(BeNumerically("==", 1010)))
-			Expect(helper.Spec.Template.Spec.SecurityContext.RunAsGroup).To(PointTo(BeNumerically("==", 1010)))
-			Expect(helper.Spec.Template.Spec.SecurityContext.FSGroup).To(PointTo(BeNumerically("==", 1010)))
-		})
-
-		It("Should mount only the persistent disk of the job, at the same path", func() {
-			var jobVolume corev1.Volume
-			for _, v := range job.Spec.Template.Spec.Volumes {
-				if v.Name == forge.PersistentVolumeName {
-					jobVolume = v
+		mountedIn := []string{}
+		for _, list := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+			for _, c := range list {
+				for _, mount := range c.VolumeMounts {
+					if mount.Name == forge.CrownJobLogTokenVolumeName || strings.HasPrefix(mount.MountPath, "/var/run/secrets") {
+						mountedIn = append(mountedIn, c.Name)
+					}
 				}
 			}
-			Expect(helper.Spec.Template.Spec.Volumes).To(Equal([]corev1.Volume{jobVolume}))
-			Expect(helper.Spec.Template.Spec.Containers).To(HaveLen(1))
-			Expect(helper.Spec.Template.Spec.Containers[0].VolumeMounts).To(Equal([]corev1.VolumeMount{
-				{Name: forge.PersistentVolumeName, MountPath: forge.PersistentDefaultMountPath},
-			}))
-			Expect(helper.Spec.Template.Spec.InitContainers).To(BeEmpty())
-		})
-
-		It("Should follow the log of the app container through go-runner, writing it into the run folder", func() {
-			c := helper.Spec.Template.Spec.Containers[0]
-			Expect(c.Name).To(Equal("save-log"))
-			Expect(c.Image).To(Equal("registry.k8s.io/kubectl:v1.34.1"))
-			Expect(c.ImagePullPolicy).To(Equal(corev1.PullIfNotPresent))
-			Expect(c.Command).To(Equal([]string{
-				"/go-runner", "-log-file=" + forge.PersistentDefaultMountPath + "/runs/train-1/log.txt", "-redirect-stderr=false",
-				"/bin/kubectl", "logs", "-f", "-n", namespace, podName, "-c", envName,
-			}))
-			Expect(c.Args).To(BeEmpty())
-		})
-
-		It("Should request 10m/100m CPU and 32Mi/64Mi memory", func() {
-			r := helper.Spec.Template.Spec.Containers[0].Resources
-			Expect(r.Requests.Cpu().String()).To(Equal("10m"))
-			Expect(r.Limits.Cpu().String()).To(Equal("100m"))
-			Expect(r.Requests.Memory().String()).To(Equal("32Mi"))
-			Expect(r.Limits.Memory().String()).To(Equal("64Mi"))
-		})
-
-		It("Should carry a pod-level deadline of maxRunTime + 600 s, so that the instances quota does not count it", func() {
-			Expect(helper.Spec.Template.Spec.ActiveDeadlineSeconds).To(PointTo(BeNumerically("==", 3600+600)))
-			Expect(helper.Spec.ActiveDeadlineSeconds).To(BeNil())
-		})
-
-		It("Should run on the node of the job pod, selected by name, when the disk is not ReadWriteMany", func() {
-			Expect(helper.Spec.Template.Spec.Affinity).To(Equal(&corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
-				RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
-					MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{nodeName}}},
-				}}},
-			}}))
-		})
-
-		When("the disk is ReadWriteMany", func() {
-			BeforeEach(func() { opts.ReadWriteMany = true })
-			It("Should have no affinity", func() {
-				Expect(helper.Spec.Template.Spec.Affinity).To(BeNil())
-			})
-		})
-
-		When("the pod replaces the first one", func() {
-			BeforeEach(func() { index = 3 })
-			It("Should write log-3.txt, with its own name", func() {
-				Expect(helper.Annotations[forge.AnnotationCrownJobLogFileKey]).To(Equal("runs/train-1/log-3.txt"))
-				Expect(helper.Spec.Template.Spec.Containers[0].Command[1]).To(HaveSuffix("/runs/train-1/log-3.txt"))
-				Expect(helper.Name).To(Equal(forge.CrownJobLogHelperName(&crownJob, 3)))
-				Expect(helper.Name).ToNot(Equal(forge.CrownJobLogHelperName(&crownJob, 1)))
-			})
-		})
-
-		When("the job has no persistent disk", func() {
-			BeforeEach(func() { job.Spec.Template.Spec.Volumes = nil })
-			It("Should fail", func() {
-				Expect(err).To(MatchError("the job train-1 has no persistent disk"))
-			})
-		})
+		}
+		Expect(mountedIn).To(Equal([]string{"save-log"}))
 	})
 
-	Describe("The forge.CrownJobLogHelperName function", func() {
-		It("Should append the index and a hash of the UID, and be a valid label value", func() {
-			name := forge.CrownJobLogHelperName(&crownJob, 1)
-			Expect(name).To(MatchRegexp(`^train-1-log1-[0-9a-f]{5}$`))
-			Expect(validation.IsValidLabelValue(name)).To(BeEmpty())
-			Expect(validation.IsDNS1123Subdomain(name)).To(BeEmpty())
-		})
-
-		It("Should differ for two CrownJobs with the same name and different UIDs", func() {
-			other := crownJob.DeepCopy()
-			other.UID = "other-uid"
-			Expect(forge.CrownJobLogHelperName(other, 1)).ToNot(Equal(forge.CrownJobLogHelperName(&crownJob, 1)))
-		})
-
-		It("Should never equal the name of a CrownJob called <name>-log", func() {
-			Expect(forge.CrownJobLogHelperName(&crownJob, 1)).ToNot(Equal("train-1-log"))
-		})
-
-		It("Should cut a 63-character name to fit, without ending a DNS label with a dot or a dash", func() {
-			for _, name := range []string{strings.Repeat("a", 63), strings.Repeat("b", 54) + "." + strings.Repeat("c", 8), strings.Repeat("d", 54) + "-x"} {
-				long := crownJob.DeepCopy()
-				long.Name = name
-				helperName := forge.CrownJobLogHelperName(long, 12)
-				Expect(len(helperName)).To(BeNumerically("<=", 63), helperName)
-				Expect(validation.IsValidLabelValue(helperName)).To(BeEmpty(), helperName)
-				Expect(validation.IsDNS1123Subdomain(helperName)).To(BeEmpty(), helperName)
+	It("Should project the token of the ServiceAccount, the CA of the API server and the namespace", func() {
+		var volume *corev1.Volume
+		for i := range job.Spec.Template.Spec.Volumes {
+			if job.Spec.Template.Spec.Volumes[i].Name == forge.CrownJobLogTokenVolumeName {
+				volume = &job.Spec.Template.Spec.Volumes[i]
 			}
-		})
+		}
+		Expect(volume).ToNot(BeNil())
+		Expect(volume.Projected).ToNot(BeNil())
+		Expect(volume.Projected.Sources).To(Equal([]corev1.VolumeProjection{
+			{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token", ExpirationSeconds: ptr.To[int64](3607)}},
+			{ConfigMap: &corev1.ConfigMapProjection{
+				LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"},
+				Items:                []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
+			}},
+			{DownwardAPI: &corev1.DownwardAPIProjection{Items: []corev1.DownwardAPIVolumeFile{{
+				Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"},
+			}}}},
+		}))
+		Expect(job.Spec.Template.Spec.Volumes).To(HaveLen(len(podTemplate.Spec.Volumes) + 1))
+	})
+
+	It("Should add the requests of the log helper to the effective requests of the pod", func() {
+		app := job.Spec.Template.Spec.Containers[0]
+		requests := forge.PodEffectiveRequests(&job.Spec.Template.Spec)
+		Expect(app.Resources.Requests.Cpu().String()).To(Equal("500m"))
+		Expect(app.Resources.Requests.Memory().String()).To(Equal("1Gi"))
+		Expect(requests.Cpu().String()).To(Equal("550m"))
+		Expect(requests.Memory().String()).To(Equal("1088Mi"))
+	})
+
+	It("Should leave the log helper out of the bound of one job: a Template at exactly the bound runs", func() {
+		opts.Resources = map[string]resource.Quantity{"cpu": resource.MustParse("2"), "memory": resource.MustParse("4Gi")}
+		job, err = forge.CrownJobBatchJob(&crownJob, &opts)
+		Expect(err).ToNot(HaveOccurred())
+		jobLimits := apicommon.JobLimits{Resources: map[string]resource.Quantity{
+			"cpu": resource.MustParse("2"), "memory": resource.MustParse("4Gi"),
+		}}
+		Expect(forge.CrownJobCheckJobResources("ws", &jobLimits, &job.Spec.Template.Spec)).To(Succeed())
+		requests := forge.PodEffectiveRequests(&job.Spec.Template.Spec)
+		Expect(requests.Cpu().String()).To(Equal("2050m"), "the whole pod is above the bound, by the log helper")
 	})
 
 	Describe("The forge.CrownJobLogFile function", func() {
-		It("Should return log.txt for the first pod, and log-N.txt for the others", func() {
-			Expect(forge.CrownJobLogFile("train-1", 1)).To(Equal("runs/train-1/log.txt"))
-			Expect(forge.CrownJobLogFile("train-1", 2)).To(Equal("runs/train-1/log-2.txt"))
+		It("Should return runs/<name>/log.txt", func() {
+			Expect(forge.CrownJobLogFile("train-1")).To(Equal("runs/train-1/log.txt"))
 		})
 	})
 
@@ -292,12 +267,5 @@ var _ = Describe("CrownJob log helpers forging", func() {
 			Expect(forge.IsReadWriteMany(nil)).To(BeFalse())
 			Expect(forge.IsReadWriteMany([]corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce, corev1.ReadWriteMany})).To(BeTrue())
 		})
-	})
-
-	It("Should keep the job pod deadline as the base of the helper deadline", func() {
-		job.Spec.Template.Spec.ActiveDeadlineSeconds = ptr.To[int64](60)
-		helper, err = forge.CrownJobLogHelperJob(&crownJob, job, &pod, 1, &opts)
-		Expect(err).ToNot(HaveOccurred())
-		Expect(helper.Spec.Template.Spec.ActiveDeadlineSeconds).To(PointTo(BeNumerically("==", 660)))
 	})
 })

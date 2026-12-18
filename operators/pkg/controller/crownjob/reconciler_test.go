@@ -270,7 +270,8 @@ var _ = Describe("The CrownJob controller", func() {
 				message: "The job queue of workspace ws does not allow amd.com/gpu."}),
 			Entry("7. a request above limits", cannotStartCase{
 				instance: "inst-bigcpu", args: []string{"true"},
-				message: "The job asks for 8 of cpu, but the job queue of workspace ws allows at most 4 at once: it could never start."}),
+				// The whole pod counts, the log helper included (50m): as Kueue counts it.
+				message: "The job asks for 8050m of cpu, but the job queue of workspace ws allows at most 4 at once: it could never start."}),
 			Entry("7. resources mapped to two different runtime classes", cannotStartCase{
 				instance: "inst-conflict", args: []string{"true"},
 				message: "The job asks for resources that need different runtimes (fpga, nvidia): it cannot run."}),
@@ -441,8 +442,11 @@ var _ = Describe("The CrownJob controller", func() {
 			Expect(pod.Spec.Containers[0].Command).To(BeNil())
 			Expect(pod.Spec.Containers[0].WorkingDir).To(BeEmpty())
 			Expect(pod.Spec.Containers[0].ReadinessProbe).To(BeNil())
-			Expect(pod.Spec.InitContainers).To(HaveLen(1))
+			Expect(pod.Spec.InitContainers).To(HaveLen(2))
 			Expect(pod.Spec.InitContainers[0].Command).To(Equal([]string{"mkdir", "-p", "/media/data/runs/" + cj.Name}))
+			Expect(pod.Spec.InitContainers[1].Name).To(Equal(forge.CrownJobLogHelperContainerName))
+			Expect(pod.Spec.InitContainers[1].RestartPolicy).To(Equal(ptr.To(corev1.ContainerRestartPolicyAlways)))
+			Expect(pod.Spec.ServiceAccountName).To(Equal(forge.CrownJobLogReaderName))
 			Expect(pod.Spec.RuntimeClassName).To(BeNil())
 
 			localQueue := &unstructured.Unstructured{}
@@ -665,11 +669,12 @@ var _ = Describe("The CrownJob controller", func() {
 
 			startTime := metav1.NewTime(time.Now().Add(-time.Minute).Truncate(time.Second))
 			pod.Status = corev1.PodStatus{
-				Phase:                 corev1.PodRunning,
-				StartTime:             &startTime,
-				Conditions:            []corev1.PodCondition{{Type: corev1.PodReadyToStartContainers, Status: corev1.ConditionTrue}},
-				InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0)},
-				ContainerStatuses:     []corev1.ContainerStatus{running(envName)},
+				Phase:      corev1.PodRunning,
+				StartTime:  &startTime,
+				Conditions: []corev1.PodCondition{{Type: corev1.PodReadyToStartContainers, Status: corev1.ConditionTrue}},
+				InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0),
+					running(forge.CrownJobLogHelperContainerName)},
+				ContainerStatuses: []corev1.ContainerStatus{running(envName)},
 			}
 			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 			// Still starting, until the Job counts the pod as ready.
@@ -693,6 +698,12 @@ var _ = Describe("The CrownJob controller", func() {
 			updateJobStatus(job, func(status *batchv1.JobStatus) { status.Ready = ptr.To[int32](1) })
 			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
 
+			// The app ends, then the log helper, then the pod: the kubelet makes a pod terminal once all its containers stopped.
+			pod.Status.Phase = corev1.PodSucceeded
+			pod.Status.InitContainerStatuses = []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0),
+				terminated(forge.CrownJobLogHelperContainerName, 0)}
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{terminated(envName, 0)}
+			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 			updateJobStatus(job, func(status *batchv1.JobStatus) {
 				status.Active = 0
 				status.Ready = ptr.To[int32](0)
@@ -704,19 +715,20 @@ var _ = Describe("The CrownJob controller", func() {
 				}
 			})
 			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
-			expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted, "Your job finished successfully.")
+			finished := "Your job finished successfully. The output is saved in runs/" + cj.Name + "/log.txt."
+			expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted, finished)
 
 			Expect(drainEvents()).To(Equal([]string{
 				"Normal InQueue Your job is waiting in the queue of workspace ws.",
 				"Normal Admitted Your job is starting.",
 				"Normal Running Your job is running.",
-				"Normal Completed Your job finished successfully.",
+				"Normal Completed " + finished,
 			}))
 
 			// A terminal phase never changes: not even when the Job disappears.
 			Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
-			expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted, "Your job finished successfully.")
+			expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted, finished)
 			Expect(drainEvents()).To(BeEmpty())
 		})
 
@@ -790,33 +802,35 @@ var _ = Describe("The CrownJob controller", func() {
 			Entry("the pod reached its activeDeadlineSeconds (its container killed with 137)", failureCase{
 				jobReason: batchv1.JobReasonPodFailurePolicy, jobMessage: "Container app for pod x failed with exit code 137 matching FailJob rule at index 1",
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed, Reason: "DeadlineExceeded", Message: "Pod was active on the node longer than the specified deadline",
-					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0)},
+					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0), terminated(forge.CrownJobLogHelperContainerName, 0)},
 					ContainerStatuses:     []corev1.ContainerStatus{terminated(envName, 137)}},
-				reason: crownjob.ReasonTimeLimit, message: "Your job was stopped because it reached its time limit (1h, set-up included)."}),
+				reason: crownjob.ReasonTimeLimit, message: "Your job was stopped because it reached its time limit (1h, set-up included). The output is saved in runs/<name>/log.txt."}),
 			Entry("the pod was evicted (its container killed with 137): not an exit code of the job (P2-5)", failureCase{
 				jobReason: batchv1.JobReasonPodFailurePolicy, jobMessage: "Container app for pod x failed with exit code 137 matching FailJob rule at index 1",
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed, Reason: "Evicted", Message: "The node was low on resource: memory.",
-					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0)},
+					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0), terminated(forge.CrownJobLogHelperContainerName, 137)},
 					ContainerStatuses:     []corev1.ContainerStatus{terminated(envName, 137)}},
-				reason: crownjob.ReasonCannotStart, message: "The job could not start: Evicted: The node was low on resource: memory."}),
+				reason: crownjob.ReasonCannotStart, message: "The job could not start: Evicted: The node was low on resource: memory. The output could not be saved."}),
 			Entry("the pod was rejected by the kubelet", failureCase{
 				jobReason: batchv1.JobReasonBackoffLimitExceeded, jobMessage: "Job has reached the specified backoff limit",
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed, Reason: "UnexpectedAdmissionError",
 					Message: "Allocate failed due to requested number of devices unavailable for nvidia.com/gpu"},
+				// No container ran: the log helper has no status, and the output could not be saved.
 				reason:  crownjob.ReasonCannotStart,
-				message: "The job could not start: UnexpectedAdmissionError: Allocate failed due to requested number of devices unavailable for nvidia.com/gpu."}),
+				message: "The job could not start: UnexpectedAdmissionError: Allocate failed due to requested number of devices unavailable for nvidia.com/gpu. The output could not be saved."}),
 			Entry("the app container ended with a non-zero exit code", failureCase{
 				jobReason: batchv1.JobReasonPodFailurePolicy, jobMessage: "Container app for pod x failed with exit code 3 matching FailJob rule at index 1",
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed,
-					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0)},
+					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0), terminated(forge.CrownJobLogHelperContainerName, 0)},
 					ContainerStatuses:     []corev1.ContainerStatus{terminated(envName, 3)}},
-				reason: crownjob.ReasonExitCode, message: "Your job ended with exit code 3."}),
+				reason: crownjob.ReasonExitCode, message: "Your job ended with exit code 3. The output is saved in runs/<name>/log.txt."}),
 			Entry("the run folder could not be created", failureCase{
 				jobReason: batchv1.JobReasonBackoffLimitExceeded, jobMessage: "Job has reached the specified backoff limit",
+				// The log helper starts after the run folder: it never ran.
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed,
-					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 1)},
+					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 1), waiting(forge.CrownJobLogHelperContainerName, "PodInitializing")},
 					ContainerStatuses:     []corev1.ContainerStatus{waiting(envName, "PodInitializing")}},
-				reason: crownjob.ReasonCannotStart, message: "The folder runs/<name> could not be created on the disk of the instance (exit code 1)."}),
+				reason: crownjob.ReasonCannotStart, message: "The folder runs/<name> could not be created on the disk of the instance (exit code 1). The output could not be saved."}),
 			Entry("anything else (no pod left)", failureCase{
 				jobReason: batchv1.JobReasonBackoffLimitExceeded, jobMessage: "Job has reached the specified backoff limit",
 				reason: crownjob.ReasonError, message: "The job failed: Job has reached the specified backoff limit."}),
