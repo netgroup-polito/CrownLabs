@@ -574,7 +574,7 @@ A Workspace runs jobs only if it has `jobOptions`:
   - `perUser`: the limits of each member.
 - `overrideWindows`: each window changes some limits during given hours of given days. Every field set in `overrides` (`limits`, `requests`, `jobLimits`, `perUser`) replaces the default of `queueLimits` as a whole, without merging the content, and the omitted fields keep the default. `limits` is required only in `queueLimits`, not in `overrides`.
 
-The days and times of a window are in UTC, so a window does not follow daylight saving time (e.g., 20:00 in Rome is 19:00 UTC in winter and 18:00 UTC in summer). A window covers `[start, end)` within one day: `start` is included, `end` is excluded, and `end` may be `"24:00"`. A window cannot cross midnight (UTC), so a night needs two windows (`"20:00"`-`"24:00"` and `"00:00"`-`"06:00"`); quote the times in YAML. Durations are a positive number of at most four digits followed by `m`, `h` or `d` (e.g., `30m`, `6h`, `2d`), the format read by `ParseDurationWithDays`; `never` is not allowed.
+The days and times of a window are in UTC, so a window does not follow daylight saving time (e.g., 20:00 in Rome is 19:00 UTC in winter and 18:00 UTC in summer). A window covers `[start, end)` within one day: `start` is included, `end` is excluded, and `end` may be `"24:00"`. A window cannot cross midnight (UTC), so a night needs two windows (`"20:00"`-`"24:00"` and `"00:00"`-`"06:00"`); quote the times in YAML. Durations are a positive number of at most four digits followed by `m`, `h` or `d` (e.g., `30m`, `6h`, `2d`), the format read by `utils.ParseDurationWithDays` (shared with instance-automation); `never` is not allowed.
 
 ```yaml
 apiVersion: crownlabs.polito.it/v1alpha1
@@ -916,7 +916,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3
 | `--crownjob-max-concurrent-reconciles` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
-With `features.crownJob: false` the chart passes none of the operator flags. Durations are a number followed by `m`, `h` or `d`.
+With `features.crownJob: false` the chart passes none of the operator flags. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less.
 
 ### Changes in other components
 

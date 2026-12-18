@@ -15,6 +15,7 @@
 package forge
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"path"
@@ -288,7 +289,7 @@ func CrownJobArgs(templateJob *clv1alpha2.TemplateJob, crownJobArgs []string) ([
 // absent, and then, like an empty maxRunTime, no limit of the Workspace).
 // The limit is the smallest of the Template and Workspace values, or defaultMaxRunTime if neither is set.
 // The CrownJob value can only lower that limit: a larger value is refused.
-func CrownJobMaxRunTime(crownJobValue, templateValue string, workspaceLimits *apicommon.JobLimits,
+func CrownJobMaxRunTime(ctx context.Context, crownJobValue, templateValue string, workspaceLimits *apicommon.JobLimits,
 	defaultMaxRunTime time.Duration) (time.Duration, error) {
 	workspaceValue := ""
 	if workspaceLimits != nil {
@@ -299,7 +300,7 @@ func CrownJobMaxRunTime(crownJobValue, templateValue string, workspaceLimits *ap
 		if value == "" {
 			continue
 		}
-		parsed, err := utils.ParseDurationWithDays(value)
+		parsed, err := utils.ParseDurationWithDays(ctx, value)
 		if err != nil {
 			return 0, NewCannotStartError("The time limit %s set for this job's template or workspace is not valid.", value)
 		}
@@ -314,7 +315,7 @@ func CrownJobMaxRunTime(crownJobValue, templateValue string, workspaceLimits *ap
 	if crownJobValue == "" {
 		return limit, nil
 	}
-	requested, err := utils.ParseDurationWithDays(crownJobValue)
+	requested, err := utils.ParseDurationWithDays(ctx, crownJobValue)
 	if err != nil {
 		return 0, NewCannotStartError("The time limit %s of the job is not valid.", crownJobValue)
 	}

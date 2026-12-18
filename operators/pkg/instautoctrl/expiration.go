@@ -232,7 +232,7 @@ func (r *InstanceExpirationReconciler) CheckInstanceExpiration(ctx context.Conte
 		return 0, fmt.Errorf("instance not found in context")
 	}
 
-	expirationDuration, err := ParseDurationWithDays(ctx, deleteAfterCreation)
+	expirationDuration, err := utils.ParseDurationWithDays(ctx, deleteAfterCreation)
 	if err != nil {
 		log.Error(err, "failed to parse deleteAfterCreation duration")
 		return 0, err
