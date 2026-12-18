@@ -1,0 +1,46 @@
+#!/bin/bash -e
+
+# save-log is the log sidecar of the pods of the CrownJobs: a native sidecar (an init container with
+# restartPolicy Always), started before the app container. It follows the log of the app container through
+# the API server, from its start, and writes it into a file on the persistent disk. It ignores the stop
+# signal of the kubelet: its stream ends by itself when the app container ends, so the last lines are saved.
+
+if [ -z "$POD_NAME" ]; then
+  echo "Missing env variable POD_NAME"
+  exit 1
+fi
+
+if [ -z "$POD_NAMESPACE" ]; then
+  echo "Missing env variable POD_NAMESPACE"
+  exit 1
+fi
+
+if [ -z "$CONTAINER_NAME" ]; then
+  echo "Missing env variable CONTAINER_NAME"
+  exit 1
+fi
+
+if [ -z "$LOG_FILE" ]; then
+  echo "Missing env variable LOG_FILE"
+  exit 1
+fi
+
+trap '' TERM
+
+TOKEN_DIR=/var/run/secrets/kubernetes.io/serviceaccount
+LOG_URL="https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${POD_NAMESPACE}/pods/${POD_NAME}/log?container=${CONTAINER_NAME}&follow=true"
+
+# A log left by an earlier pod of the job (or by an earlier run of this sidecar) is kept as log-<n>.txt.
+if [ -e "$LOG_FILE" ]; then
+  n=1
+  while [ -e "$(dirname "$LOG_FILE")/log-$n.txt" ]; do
+    n=$((n + 1))
+  done
+  mv "$LOG_FILE" "$(dirname "$LOG_FILE")/log-$n.txt"
+fi
+
+# Until the app container starts, the API server answers 400 and the loop waits.
+# A retry reads the whole log again, from the start of the container, and rewrites the file.
+until curl -sS --fail -N --cacert "$TOKEN_DIR/ca.crt" -H "Authorization: Bearer $(cat "$TOKEN_DIR/token")" -o "$LOG_FILE" "$LOG_URL"; do
+  sleep 1
+done

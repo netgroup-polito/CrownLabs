@@ -30,9 +30,9 @@ import (
 var (
 	crownJobRuntimeClasses          string
 	crownJobDefaultMaxRunTime       string
-	crownJobLogHelperImage          string
 	crownJobFinishedJobTTL          string
 	maxConcurrentCrownJobReconciles int
+	crownJobContainerEnvOpts        forge.ContainerEnvOpts
 )
 
 const (
@@ -44,8 +44,10 @@ func init() {
 		"The RuntimeClass of the jobs that request a given resource, as a comma-separated list of resource=runtimeClass (e.g., nvidia.com/gpu=nvidia)")
 	flag.StringVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", "2h",
 		"The maximum run time of a job when neither its Template nor its Workspace set one, as a number followed by m, h or d")
-	flag.StringVar(&crownJobLogHelperImage, "crownjob-log-helper-image", "curlimages/curl:8.24.0",
-		"The image of the log helper, the sidecar of each job pod that saves its log into the run folder (it must contain sh and curl)")
+	flag.StringVar(&crownJobContainerEnvOpts.ImagesTag, "container-env-sidecars-tag", "latest",
+		"The tag of the content-tools image, which runs the log helper of the jobs")
+	flag.StringVar(&crownJobContainerEnvOpts.ContentToolsImg, "container-env-content-tools-img", "crownlabs/content-tools",
+		"The content-tools image (without its tag), which runs the log helper of the jobs: the sidecar of each job pod that saves its log into the run folder")
 	flag.StringVar(&crownJobFinishedJobTTL, "crownjob-finished-job-ttl", "10m",
 		"How long the Job of a CrownJob is kept after it ends, with its pods, as a number followed by m, h or d (the CrownJob is kept)")
 	flag.IntVar(&maxConcurrentCrownJobReconciles, "crownjob-max-concurrent-reconciles", 1,
@@ -78,7 +80,7 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 		EventsRecorder:    mgr.GetEventRecorderFor(crownJobCtrl),
 		RuntimeClasses:    runtimeClasses,
 		DefaultMaxRunTime: defaultMaxRunTime,
-		LogHelperImage:    crownJobLogHelperImage,
+		ContainerEnvOpts:  crownJobContainerEnvOpts,
 		FinishedJobTTL:    finishedJobTTL,
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles); err != nil {
 		return err

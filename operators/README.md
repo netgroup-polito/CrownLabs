@@ -911,7 +911,8 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3
 | `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
 | `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
-| `--crownjob-log-helper-image` | `curlimages/curl:8.24.0` | `operator.configurations.crownJob.logHelperImage` |
+| `--container-env-content-tools-img` | `crownlabs/content-tools` | `operator.configurations.containerEnvironmentOptions.contentToolsImg` |
+| `--container-env-sidecars-tag` | `latest` | `operator.configurations.containerEnvironmentOptions.tag` (empty: the version of the operator) |
 | `--crownjob-max-concurrent-reconciles` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
@@ -927,7 +928,7 @@ With `features.crownJob: false` the chart passes none of the operator flags. Dur
 
 The log of each job pod is saved in its run folder by the log helper `save-log`, a native sidecar of the pod (an init container with `restartPolicy: Always`, after the one that creates the run folder), so that Kueue and the scheduler count it with the job, and it never waits for a node of its own:
 
-- It is a short shell loop in the image of `--crownjob-log-helper-image` (`curlimages/curl`, the image of the curl project: it must contain `sh` and `curl`). It follows the log of the app container from its start through the API server (`follow=true`) into `runs/<name>/log.txt`, so nothing is lost when the kubelet rotates the log files. Until the app container starts, the API server answers 400 and the loop retries every second; the kubelet starts the app container once the helper runs. A retry rewrites the whole file. A `log.txt` left by an earlier pod (a replacement pod, or a restart of the helper) is kept as `log-1.txt`, `log-2.txt`, ...: `log.txt` is always the output of the newest pod.
+- It runs the script `save-log` of the content-tools image ([provisioning/containers/utils/content-tools](../provisioning/containers/utils/content-tools/scripts/save-log), next to `download` and `upload`), set by `--container-env-content-tools-img` and `--container-env-sidecars-tag` as in the instance operator: its args are `save-log`, and its environment gives the pod (`POD_NAME` and `POD_NAMESPACE`, from the Downward API), the app container (`CONTAINER_NAME`) and the log file (`LOG_FILE`). It is a short shell loop around `curl`. It follows the log of the app container from its start through the API server (`follow=true`) into `runs/<name>/log.txt`, so nothing is lost when the kubelet rotates the log files. Until the app container starts, the API server answers 400 and the loop retries every second; the kubelet starts the app container once the helper runs. A retry rewrites the whole file. A `log.txt` left by an earlier pod (a replacement pod, or a restart of the helper) is kept as `log-1.txt`, `log-2.txt`, ...: `log.txt` is always the output of the newest pod.
 - It ignores the stop signal of the kubelet: its stream ends by itself when the app container ends, and the pod ends after it, within the `terminationGracePeriodSeconds` of the pod (copied from the instance).
 - The pod runs with the ServiceAccount `crownjob-log-reader` of the namespace, which can only read pods and their logs, and `automountServiceAccountToken: false`: its token, the CA and the namespace are mounted only in the helper, at `/var/run/secrets/kubernetes.io/serviceaccount`. The app container gets no token. The controller applies the ServiceAccount, its Role and its RoleBinding before it creates the Job.
 - It mounts the disk of the job at the path of the app container, and runs with the user and group of the pod.
@@ -946,7 +947,7 @@ Finished Jobs are deleted after `--crownjob-finished-job-ttl`, with their pods a
 
 - Before disabling the controllers, delete the CrownJobs that are not final, or their Instances keep the finalizer, which no other component removes.
 - A job and its instance can run at the same time on a ReadWriteMany disk: two nodes appending to the same file on NFS lost lines in our tests, so they should write different files.
-- The log helper image must contain `sh` and `curl`, as `curlimages/curl` does.
+- The log helper needs a content-tools image with the script `save-log`, added with the CrownJob controllers: the tag defaults to the version of the operator, as for the instance operator.
 - If the operator is stopped for longer than the TTL across the end of a Job, the Job is gone when it restarts, and the CrownJob reads "The job was deleted before it ended.".
 
 ## CrownLabs Image List Updater

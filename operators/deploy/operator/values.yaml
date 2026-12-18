@@ -101,9 +101,12 @@ configurations:
     # How long a finished Job is kept with its pods, which keep the disk of the instance in use.
     # The CrownJob itself is kept.
     finishedJobTTL: "10m"
-    # The image of the log helper, the sidecar that saves the log of each job pod: it must contain sh and curl.
-    logHelperImage: "curlimages/curl:8.24.0"
     maxConcurrentReconciles: 1
+  # Used only when features.crownJob is true: the content-tools image runs the log helper, the sidecar that saves the
+  # log of each job pod (its save-log script). The tag defaults to the version of the operator.
+  containerEnvironmentOptions:
+    tag: ""
+    contentToolsImg: crownlabs/content-tools
 
   pvcMirrorProvisioner:
     provisionerName: pmp.crownlabs.polito.it

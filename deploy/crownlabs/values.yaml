@@ -124,9 +124,11 @@ operator:
       defaultMaxRunTime: "2h"
       # How long a finished Job is kept with its pods (the CrownJob is kept).
       finishedJobTTL: "10m"
-      # The image of the log helper, the sidecar that saves the log of each job pod: it must contain sh and curl.
-      logHelperImage: "curlimages/curl:8.24.0"
       maxConcurrentReconciles: 1
+    # Used only when features.crownJob is true: the content-tools image runs the log helper of the jobs.
+    containerEnvironmentOptions:
+      tag: ""
+      contentToolsImg: crownlabs/content-tools
     keycloak:
       url: "https://auth.crownlabs.example.com/"
       realm: crownlabs

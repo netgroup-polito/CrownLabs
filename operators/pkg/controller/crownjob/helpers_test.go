@@ -151,7 +151,8 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 			Expect(err).ToNot(HaveOccurred())
 			Expect(job.Spec.Template.Spec.ServiceAccountName).To(Equal(forge.CrownJobLogReaderName))
 			Expect(job.Spec.Template.Spec.InitContainers[1].Name).To(Equal(forge.CrownJobLogHelperContainerName))
-			Expect(job.Spec.Template.Spec.InitContainers[1].Image).To(Equal(logHelperImage))
+			Expect(job.Spec.Template.Spec.InitContainers[1].Image).To(Equal(contentToolsImg + ":" + sidecarsTag))
+			Expect(job.Spec.Template.Spec.InitContainers[1].Args).To(Equal([]string{"save-log"}))
 		})
 
 		It("Should create no Job while the ServiceAccount cannot be applied, and create it once it can", func() {

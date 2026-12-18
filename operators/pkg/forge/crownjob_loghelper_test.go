@@ -34,10 +34,11 @@ import (
 
 var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 	const (
-		namespace   = "tenant-student"
-		envName     = "app"
-		helperImage = "curlimages/curl:8.24.0"
-		tokenPath   = "/var/run/secrets/kubernetes.io/serviceaccount"
+		namespace  = "tenant-student"
+		envName    = "app"
+		toolsImage = "crownlabs/content-tools"
+		imagesTag  = "v0.1.2"
+		tokenPath  = "/var/run/secrets/kubernetes.io/serviceaccount"
 	)
 
 	var (
@@ -80,7 +81,8 @@ var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 			&forge.ContainerEnvOpts{ImagesTag: "v1", ContentToolsImg: "tools"}).Template
 		opts = forge.CrownJobJobOpts{
 			Workspace: "ws", EnvironmentName: envName, PodTemplate: &podTemplate,
-			Args: []string{"python", "train.py"}, MaxRunTime: time.Hour, LogHelperImage: helperImage,
+			Args: []string{"python", "train.py"}, MaxRunTime: time.Hour,
+			ContainerEnvOpts: forge.ContainerEnvOpts{ImagesTag: imagesTag, ContentToolsImg: toolsImage},
 		}
 	})
 
@@ -99,34 +101,30 @@ var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 		Expect(job.Spec.Template.Spec.Containers).To(HaveLen(1), "the log helper is not an app container")
 	})
 
-	It("Should run the script with sh -c, in the image of the flag, pulled if not present", func() {
+	It("Should run the save-log script of the content-tools image, with the tag of the sidecars, as its args", func() {
 		helper := initContainer("save-log")
-		Expect(helper.Image).To(Equal(helperImage))
-		Expect(helper.ImagePullPolicy).To(Equal(corev1.PullIfNotPresent))
-		Expect(helper.Command).To(Equal([]string{"sh", "-c", forge.CrownJobLogHelperScript}))
-		Expect(helper.Args).To(BeEmpty())
+		Expect(helper.Image).To(Equal("crownlabs/content-tools:v0.1.2"))
+		Expect(helper.Args).To(Equal([]string{"save-log"}))
+		Expect(helper.Command).To(BeNil(), "the entrypoint of the image runs the script")
+		Expect(helper.ImagePullPolicy).To(BeEmpty(), "the pull policy is the default, as for the other content-tools containers")
 	})
 
-	It("Should run the decided script: ignore TERM, keep an earlier log.txt, and stream the log of the app until it ends", func() {
-		Expect(forge.CrownJobLogHelperScript).To(Equal(
-			"trap '' TERM            # survive the kubelet's stop signal: the stream ends by itself when the app ends\n" +
-				"T=/var/run/secrets/kubernetes.io/serviceaccount\n" +
-				"D=\"$(dirname \"$LOG\")\"; n=1\n" +
-				"if [ -e \"$LOG\" ]; then while [ -e \"$D/log-$n.txt\" ]; do n=$((n+1)); done; mv \"$LOG\" \"$D/log-$n.txt\"; fi\n" +
-				"until curl -sS --fail -N --cacert \"$T/ca.crt\" -H \"Authorization: Bearer $(cat \"$T/token\")\" \\\n" +
-				"      \"https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/$NS/pods/$POD/log?container=$APP&follow=true\" \\\n" +
-				"      -o \"$LOG\"; do sleep 1; done\n"))
-		Expect(forge.CrownJobLogHelperScript).To(ContainSubstring("T="+forge.CrownJobLogTokenMountPath+"\n"),
-			"the script reads the token where the helper mounts it")
+	It("Should be built as the uploader of the content-tools image: the same image, and the script as args", func() {
+		uploader := forge.ContentUploaderJobContainer("https://example.com/upload", "file", &opts.ContainerEnvOpts)
+		helper := initContainer("save-log")
+		Expect(helper.Image).To(Equal(uploader.Image))
+		Expect(uploader.Args).To(Equal([]string{"upload"}))
+		Expect(helper.SecurityContext).To(Equal(uploader.SecurityContext))
 	})
 
-	It("Should set POD and NS from the Downward API, APP to the app container and LOG to the absolute path of log.txt", func() {
+	It("Should set POD_NAME and POD_NAMESPACE from the Downward API, CONTAINER_NAME to the app container and LOG_FILE to the absolute path of log.txt", func() {
 		Expect(initContainer("save-log").Env).To(Equal([]corev1.EnvVar{
-			{Name: "POD", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}},
-			{Name: "NS", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
-			{Name: "APP", Value: envName},
-			{Name: "LOG", Value: forge.PersistentDefaultMountPath + "/runs/train-1/log.txt"},
+			{Name: forge.PodNameEnvName, ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}},
+			{Name: "POD_NAMESPACE", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"}}},
+			{Name: "CONTAINER_NAME", Value: envName},
+			{Name: "LOG_FILE", Value: forge.PersistentDefaultMountPath + "/runs/train-1/log.txt"},
 		}))
+		Expect(forge.PodNameEnvName).To(Equal("POD_NAME"))
 	})
 
 	It("Should request 50m CPU and 64Mi memory, equal to its limits", func() {
@@ -139,6 +137,12 @@ var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 			Expect(request.Cmp(quantity)).To(BeZero(), "request of %s", name)
 			Expect(limit.Cmp(quantity)).To(BeZero(), "limit of %s", name)
 		}
+		cpu, memory := resources.Requests[corev1.ResourceCPU], resources.Requests[corev1.ResourceMemory]
+		Expect(cpu.String()).To(Equal("50m"))
+		Expect(memory.String()).To(Equal("64Mi"))
+		cpuLimit, memoryLimit := resources.Limits[corev1.ResourceCPU], resources.Limits[corev1.ResourceMemory]
+		Expect(cpuLimit.String()).To(Equal("50m"))
+		Expect(memoryLimit.String()).To(Equal("64Mi"))
 	})
 
 	It("Should mount the persistent disk at the path of the app container, and the token read-only", func() {

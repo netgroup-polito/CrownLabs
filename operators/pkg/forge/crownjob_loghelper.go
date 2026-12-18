@@ -15,11 +15,11 @@
 package forge
 
 import (
+	"fmt"
 	"path"
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 )
@@ -42,19 +42,15 @@ const (
 	//nolint:gosec // The constant is the path where a token is mounted, and it is not a credential itself.
 	CrownJobLogTokenMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
 
-	// CrownJobLogHelperCPU -> the CPU request, equal to the limit, of the log helper. Kueue and the scheduler add it to
-	// the request of the app container.
-	CrownJobLogHelperCPU = "50m"
-	// CrownJobLogHelperMemory -> the memory request, equal to the limit, of the log helper. Kueue and the scheduler add
-	// it to the request of the app container.
-	CrownJobLogHelperMemory = "64Mi"
+	// CrownJobLogHelperScriptName -> the script of the content-tools image that the log helper runs: save-log follows the
+	// log of the app container through the API server and writes it into the log file.
+	CrownJobLogHelperScriptName = "save-log"
 
-	// The environment variables of the log helper: the name and namespace of its pod, the name of the app container, and
-	// the absolute path of the log file.
-	crownJobLogHelperEnvPod       = "POD"
-	crownJobLogHelperEnvNamespace = "NS"
-	crownJobLogHelperEnvApp       = "APP"
-	crownJobLogHelperEnvLog       = "LOG"
+	// The environment variables of the log helper, read by save-log: the name and namespace of its pod (PodNameEnvName and
+	// crownJobLogHelperEnvNamespace), the name of the app container, and the absolute path of the log file.
+	crownJobLogHelperEnvNamespace = "POD_NAMESPACE"
+	crownJobLogHelperEnvContainer = "CONTAINER_NAME"
+	crownJobLogHelperEnvLogFile   = "LOG_FILE"
 
 	crownJobLogFileName         = "log.txt"
 	crownJobLogTokenExpiration  = 3607
@@ -65,48 +61,29 @@ const (
 	crownJobLogTokenDefaultMode = 0o644
 )
 
-// CrownJobLogHelperScript is the script (sh -c) of the log helper. It runs before the app container starts, and the
-// kubelet starts the app container only once the helper runs: until the app container starts, the API server answers
-// 400 and the loop waits. Then the log is streamed from the start of the container (follow=true) into the log file, and
-// the stream ends by itself when the app container ends; the helper ignores the stop signal of the kubelet meanwhile.
-// A retry rewrites the whole file, since the stream starts from the beginning. A log.txt left by an earlier pod (a
-// replacement pod, or a restart of the helper) is kept as log-<n>.txt: log.txt is always the output of the newest pod.
-const CrownJobLogHelperScript = `trap '' TERM            # survive the kubelet's stop signal: the stream ends by itself when the app ends
-T=/var/run/secrets/kubernetes.io/serviceaccount
-D="$(dirname "$LOG")"; n=1
-if [ -e "$LOG" ]; then while [ -e "$D/log-$n.txt" ]; do n=$((n+1)); done; mv "$LOG" "$D/log-$n.txt"; fi
-until curl -sS --fail -N --cacert "$T/ca.crt" -H "Authorization: Bearer $(cat "$T/token")" \
-      "https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/$NS/pods/$POD/log?container=$APP&follow=true" \
-      -o "$LOG"; do sleep 1; done
-`
-
 // CrownJobLogFile returns the file, relative to the persistent disk of the instance, where the log of the newest pod of
 // a job is saved: runs/<name>/log.txt. The logs of the earlier pods, if any, are kept as log-1.txt, log-2.txt, ...
 func CrownJobLogFile(crownJob string) string {
 	return path.Join(CrownJobRunFolder(crownJob), crownJobLogFileName)
 }
 
-// crownJobLogHelper forges the log helper of a job pod: a native sidecar that follows the log of the app container
-// through the API server, with the token of the log reader, and writes it into the log file of the job on the
-// persistent disk, mounted at the same path as in the app container. It has the restrictive security context of
+// crownJobLogHelper forges the log helper of a job pod: a native sidecar, run with the content-tools image, whose
+// save-log script follows the log of the app container through the API server, with the token of the log reader, and
+// writes it into the log file of the job on the persistent disk, mounted at the same path as in the app container. It
+// requests 50m of CPU and 64Mi of memory, equal to its limits, and it has the restrictive security context of
 // GenericContainer, and the user, group and fsGroup of the pod.
-func crownJobLogHelper(image, appName, mountPath, crownJob string) corev1.Container {
-	container := GenericContainer(CrownJobLogHelperContainerName, image)
-	container.ImagePullPolicy = corev1.PullIfNotPresent
-	container.RestartPolicy = ptr.To(corev1.ContainerRestartPolicyAlways)
-	container.Command = []string{"sh", "-c", CrownJobLogHelperScript}
-	AddEnvVariableFromFieldToContainer(&container, crownJobLogHelperEnvPod, "metadata.name")
-	AddEnvVariableFromFieldToContainer(&container, crownJobLogHelperEnvNamespace, "metadata.namespace")
-	AddEnvVariableToContainer(&container, crownJobLogHelperEnvApp, appName)
-	AddEnvVariableToContainer(&container, crownJobLogHelperEnvLog, path.Join(mountPath, CrownJobLogFile(crownJob)))
-	AddContainerVolumeMount(&container, PersistentVolumeName, mountPath, false)
-	AddContainerVolumeMount(&container, CrownJobLogTokenVolumeName, CrownJobLogTokenMountPath, true)
-	resources := corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse(CrownJobLogHelperCPU),
-		corev1.ResourceMemory: resource.MustParse(CrownJobLogHelperMemory),
-	}
-	container.Resources = corev1.ResourceRequirements{Requests: resources, Limits: resources.DeepCopy()}
-	return container
+func crownJobLogHelper(ceOpts *ContainerEnvOpts, appName, mountPath, crownJob string) corev1.Container {
+	logHelper := GenericContainer(CrownJobLogHelperContainerName, fmt.Sprintf("%s:%s", ceOpts.ContentToolsImg, ceOpts.ImagesTag))
+	logHelper.RestartPolicy = ptr.To(corev1.ContainerRestartPolicyAlways)
+	SetContainerArgs(&logHelper, CrownJobLogHelperScriptName)
+	SetContainerResources(&logHelper, 0.05, 0.05, 64, 64)
+	AddContainerVolumeMount(&logHelper, PersistentVolumeName, mountPath, false)
+	AddContainerVolumeMount(&logHelper, CrownJobLogTokenVolumeName, CrownJobLogTokenMountPath, true)
+	AddEnvVariableFromFieldToContainer(&logHelper, PodNameEnvName, "metadata.name")
+	AddEnvVariableFromFieldToContainer(&logHelper, crownJobLogHelperEnvNamespace, "metadata.namespace")
+	AddEnvVariableToContainer(&logHelper, crownJobLogHelperEnvContainer, appName)
+	AddEnvVariableToContainer(&logHelper, crownJobLogHelperEnvLogFile, path.Join(mountPath, CrownJobLogFile(crownJob)))
+	return logHelper
 }
 
 // crownJobLogTokenVolume forges the projected volume of the log helper, as the one Kubernetes mounts in every container
