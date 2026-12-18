@@ -190,6 +190,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 		return ctrl.Result{}, nil
 	}
 
+	// The run folder is set whenever the Job exists, so that a lost status write is repaired: its value depends only on
+	// the name, and the deferred patch writes nothing when it is already set.
+	crownJob.Status.RunFolder = forge.CrownJobRunFolder(crownJob.Name)
+
 	return r.observeJob(ctx, &crownJob, &job)
 }
 
