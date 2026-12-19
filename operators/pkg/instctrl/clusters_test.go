@@ -41,30 +41,27 @@ import (
 
 func TestClusterFlavorNamespaceResolution(t *testing.T) {
 	for _, tt := range []struct {
-		name       string
-		configured string
-		image      string
-		want       string
-		missing    bool
-		invalid    string
+		name    string
+		image   string
+		want    string
+		missing bool
+		invalid string
 	}{
-		{name: "default", image: forge.DefaultClusterFlavorNamespace + "/basic", want: forge.DefaultClusterFlavorNamespace},
-		{name: "custom", configured: "shared-blueprints", image: "shared-blueprints/basic", want: "shared-blueprints"},
-		{name: "no workspace fallback", image: forge.DefaultClusterFlavorNamespace + "/basic", want: forge.DefaultClusterFlavorNamespace, missing: true},
+		{name: "default catalog", image: "crownlabs-clusterflavors/basic", want: "crownlabs-clusterflavors"},
+		{name: "another catalog", image: "shared-blueprints/basic", want: "shared-blueprints"},
+		{name: "workspace catalog", image: "workspace/basic", want: "workspace"},
+		{name: "no workspace fallback", image: "missing-catalog/basic", want: "missing-catalog", missing: true},
 		{name: "bare name rejected", image: "basic", invalid: "expected namespace/clusterflavor-name"},
-		{name: "non-central namespace rejected", image: "workspace/basic", invalid: "must be in namespace"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			if err := clv1alpha2.AddToScheme(scheme); err != nil {
 				t.Fatal(err)
 			}
-			objects := []client.Object{&clv1alpha2.ClusterFlavor{
-				ObjectMeta: metav1.ObjectMeta{Name: "basic", Namespace: "workspace"},
-			}}
-			if !tt.missing {
+			var objects []client.Object
+			for _, namespace := range []string{"crownlabs-clusterflavors", "shared-blueprints", "workspace"} {
 				objects = append(objects, &clv1alpha2.ClusterFlavor{
-					ObjectMeta: metav1.ObjectMeta{Name: "basic", Namespace: tt.want},
+					ObjectMeta: metav1.ObjectMeta{Name: "basic", Namespace: namespace},
 				})
 			}
 			stop := errors.New("stop before provisioning cluster resources")
@@ -88,7 +85,7 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 			ctx = clctx.EnvironmentIndexInto(ctx, 0)
 			recorder := events.NewFakeRecorder(1)
 			r := &InstanceReconciler{
-				Client: c, Scheme: scheme, EventsRecorder: recorder, ClusterFlavorNamespace: tt.configured,
+				Client: c, Scheme: scheme, EventsRecorder: recorder,
 			}
 			err := r.EnforceClusterEnvironment(ctx)
 			if tt.invalid != "" {
@@ -102,18 +99,18 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 			}
 			if tt.missing {
 				if !kerrors.IsNotFound(err) {
-					t.Fatalf("expected missing central flavor, got %v", err)
+					t.Fatalf("expected missing flavor, got %v", err)
 				}
 				select {
 				case event := <-recorder.Events:
 					if !strings.Contains(event, tt.want+"/basic") {
-						t.Fatalf("event does not identify the central flavor: %s", event)
+						t.Fatalf("event does not identify the requested flavor: %s", event)
 					}
 				default:
 					t.Fatal("expected a missing flavor event")
 				}
 			} else if !errors.Is(err, stop) {
-				t.Fatalf("expected central flavor lookup to succeed before provisioning, got %v", err)
+				t.Fatalf("expected flavor lookup to succeed before provisioning, got %v", err)
 			}
 			want := []client.ObjectKey{{Namespace: tt.want, Name: "basic"}}
 			if !reflect.DeepEqual(lookups, want) {
