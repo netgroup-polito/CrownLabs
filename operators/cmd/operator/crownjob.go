@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueclientset "sigs.k8s.io/kueue/client-go/clientset/versioned"
 
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/crownjob"
@@ -80,6 +81,13 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 		return err
 	}
 
+	// The visibility API of Kueue (the waiting Workloads of a ClusterQueue, for the queue positions) is an aggregated API,
+	// read with the typed clientset of Kueue, built from the configuration of the manager.
+	kueueClient, err := kueueclientset.NewForConfig(mgr.GetConfig())
+	if err != nil {
+		return fmt.Errorf("failed creating the kueue client: %w", err)
+	}
+
 	if err := (&crownjob.Reconciler{
 		Client:            mgr.GetClient(),
 		APIReader:         mgr.GetAPIReader(),
@@ -89,6 +97,7 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 		DefaultMaxRunTime: crownJobDefaultMaxRunTime,
 		ContainerEnvOpts:  crownJobContainerEnvOpts,
 		FinishedJobTTL:    crownJobFinishedJobTTL,
+		Visibility:        kueueClient.VisibilityV1beta2(),
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles); err != nil {
 		return err
 	}

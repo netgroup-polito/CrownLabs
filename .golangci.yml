@@ -125,6 +125,10 @@ linters:
         alias: kueueac
       - pkg: sigs.k8s.io/kueue/pkg/controller/constants
         alias: kueueconstants
+      - pkg: sigs.k8s.io/kueue/client-go/clientset/versioned
+        alias: kueueclientset
+      - pkg: sigs.k8s.io/kueue/client-go/clientset/versioned/typed/visibility/v1beta2
+        alias: kueuevisibility
       
       # KubeVirt
       - pkg: kubevirt.io/api/core/v1

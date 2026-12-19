@@ -25,6 +25,13 @@ const (
 	// ReasonWaitingForWindow -> the limits of the job queue in force do not allow the job, but those of an override window
 	// do: its Job is created when the next such window starts.
 	ReasonWaitingForWindow = "WaitingForWindow"
+	// ReasonGuaranteeInUse -> the job fits in the requests of its Workspace, which other Workspaces are using (they
+	// borrowed them while the Workspace was idle): it starts when one of their jobs ends. No job is stopped.
+	ReasonGuaranteeInUse = "GuaranteeInUse"
+	// ReasonCapacityReached -> nothing is free in the shared job capacity.
+	ReasonCapacityReached = "CapacityReached"
+	// ReasonLargerThanFree -> something is free in the shared job capacity, but less than the job needs.
+	ReasonLargerThanFree = "LargerThanFree"
 	// ReasonUserLimitReached -> the jobs of the member in the queue of the Workspace, plus this one, exceed the per-user
 	// limits in force, or an older job of the member is held: the job is held, without a Job, until one of the member's
 	// jobs ends.
@@ -112,6 +119,10 @@ const (
 	msgUserJobsReached = "In workspace %s you already have as many jobs in the queue or running as your own limit allows (%d): your job will join the queue when one of them ends."
 	// The older held job, the Workspace.
 	msgUserLimitOlder   = "Your job %s, sent before this one, is waiting for your own limit in workspace %s: this job will join the queue after it."
+	msgGuaranteeInUse   = "Other workspaces are using the share reserved for workspace %s: your job will start as soon as one of their jobs ends. No job is stopped."
+	msgCapacityReached  = "All the resources for jobs are in use: your job will start when another job ends."
+	msgLargerThanFree   = "Your job needs %s of %s at the same time, and only %s is free now: smaller jobs may start before it."
+	msgWindowResources  = "Your job needs %s of %s at the same time, which workspace %s allows only during a job window: it can start from the next one (%s)."
 	msgWaitingForWindow = "Workspace %s allows a job like this only during a job window: it will join the queue when the next one starts (%s)."
 	// The CannotStart message of the limits in force, and the Workspace.
 	msgNoWindowAllows = "%s No job window of workspace %s allows it either."

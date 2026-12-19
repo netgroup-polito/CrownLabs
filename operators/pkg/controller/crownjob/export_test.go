@@ -32,3 +32,9 @@ var HeldCrownJobs = (*Reconciler).heldCrownJobs
 
 // MemberJobChanged exposes the predicate of the watch on the Jobs of the job queues to the tests.
 var MemberJobChanged = memberJobChanged
+
+// WaitingStatus exposes waitingStatus to the tests, which give it a Job that is not created.
+var WaitingStatus = (*Reconciler).waitingStatus
+
+// WaitingCrownJobs exposes the map function of the watch on the ClusterQueues to the tests.
+var WaitingCrownJobs = (*Reconciler).waitingCrownJobs

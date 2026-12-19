@@ -128,6 +128,11 @@ rules:
 - apiGroups: ["kueue.x-k8s.io"]
   resources: ["cohorts"]
   verbs: ["get", "list", "watch", "create", "patch", "delete"]
+# The visibility API of Kueue: the waiting Workloads of the ClusterQueue of a job, for its queue position. Without this
+# rule the positions stay empty, and the operator logs the refusal once per ClusterQueue.
+- apiGroups: ["visibility.kueue.x-k8s.io"]
+  resources: ["clusterqueues/pendingworkloads"]
+  verbs: ["get"]
 - apiGroups: ["kueue.x-k8s.io"]
   resources: ["localqueues"]
   verbs: ["create", "patch"]

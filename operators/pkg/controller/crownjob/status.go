@@ -60,11 +60,9 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 	}
 
 	if ptr.Deref(job.Spec.Suspend, false) {
-		reason, message := ReasonInQueue, fmt.Sprintf(msgInQueue, workspace)
-		if r.quotaReached(ctx, job) {
-			reason, message = ReasonQuotaReached, msgQuotaReached
-		}
+		reason, message := r.waitingStatus(ctx, job, workspace)
 		setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, reason, message)
+		crownJob.Status.QueuePosition = r.queuePosition(ctx, job, workspace)
 		return ctrl.Result{RequeueAfter: requeueWaiting}, nil
 	}
 

@@ -40,6 +40,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueuevisibility "sigs.k8s.io/kueue/client-go/clientset/versioned/typed/visibility/v1beta2"
 	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
@@ -69,6 +71,9 @@ type Reconciler struct {
 	FinishedJobTTL time.Duration
 	// Clock tells the time, to find the override window of the Workspace in force (nil: the real clock).
 	Clock clock.PassiveClock
+	// Visibility reads the waiting Workloads of the ClusterQueues from the visibility API of Kueue, for the queue
+	// positions (nil: no position is shown).
+	Visibility kueuevisibility.VisibilityV1beta2Interface
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
 	// Specifically, it is meant to be set to GinkgoRecover during the tests,
@@ -90,6 +95,10 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
 				return found
 			}))).
 		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(r.heldCrownJobs), builder.WithPredicates(memberJobChanged)).
+		Watches(&kueuev1beta2.ClusterQueue{}, handler.EnqueueRequestsFromMapFunc(r.waitingCrownJobs),
+			builder.WithPredicates(predicate.NewPredicateFuncs(func(obj client.Object) bool {
+				return obj.GetLabels()[forge.LabelManagedByKey] == forge.CrownJobManagedByLabels()[forge.LabelManagedByKey]
+			}))).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 		}).
@@ -417,11 +426,13 @@ func (r *Reconciler) now() time.Time {
 	return r.Clock.Now()
 }
 
-// setStatus sets the phase, reason and message of the status of the given CrownJob.
+// setStatus sets the phase, reason and message of the status of the given CrownJob, and clears its queue position:
+// only a job waiting in the queue of its Workspace has one, set after this call.
 func setStatus(crownJob *clv1alpha2.CrownJob, phase clv1alpha2.CrownJobPhase, reason, message string) {
 	crownJob.Status.Phase = phase
 	crownJob.Status.Reason = reason
 	crownJob.Status.Message = message
+	crownJob.Status.QueuePosition = nil
 }
 
 // shorten returns the given message, cut to maxMessageLength characters.

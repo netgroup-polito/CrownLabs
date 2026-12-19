@@ -866,6 +866,7 @@ Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota o
 | `phase` | `reason` | meaning |
 | --- | --- | --- |
 | `Waiting` | `InQueue`, `QuotaReached` | In the queue; the queue uses all its resources. |
+| `Waiting` | `GuaranteeInUse`, `CapacityReached`, `LargerThanFree` | With a job capacity: other Workspaces use the `requests` of this one (they borrowed them while it was idle; no job is stopped); nothing is free in the shared capacity; something is free, but less than the job needs (the message gives both). |
 | `Waiting` | `InstanceNotReady`, `QueueNotReady`, `NameInUse` | The Job does not exist yet (step 2). |
 | `Waiting` | `UserLimitReached` | The jobs of the member in the queue of the Workspace (waiting or running), plus this one, exceed the per-user limits in force (`perUser.resources`, `perUser.maxActiveJobs`), or an older job of the member is held: the job is held, without a Job, and joins the queue at the back when one of the member's jobs ends (the held jobs of a member go oldest first). A job above `perUser.resources` on its own is `CannotStart`. |
 | `Waiting` | `WaitingForWindow` | The limits in force do not allow the job, but those of an override window do: the Job is created when the next such window starts (the message names it, in UTC), with the limits in force then. A job that no set of limits allows is `CannotStart`. |
