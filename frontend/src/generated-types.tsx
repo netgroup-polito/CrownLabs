@@ -1650,6 +1650,12 @@ export type ItPolitoCrownlabsV1alpha2CrownJobList = {
   metadata?: Maybe<IoK8sApimachineryPkgApisMetaV1ListMeta>;
 };
 
+export type ItPolitoCrownlabsV1alpha2CrownJobUpdate = {
+  __typename?: 'ItPolitoCrownlabsV1alpha2CrownJobUpdate';
+  payload?: Maybe<ItPolitoCrownlabsV1alpha2CrownJob>;
+  updateType?: Maybe<UpdateType>;
+};
+
 /** Instance describes the instance of a CrownLabs environment Template. */
 export type ItPolitoCrownlabsV1alpha2Instance = {
   __typename?: 'ItPolitoCrownlabsV1alpha2Instance';
@@ -4757,6 +4763,8 @@ export type Subscription = {
   __typename?: 'Subscription';
   itPolitoCrownlabsV1alpha1ImageListUpdate?: Maybe<ItPolitoCrownlabsV1alpha1ImageListUpdate>;
   itPolitoCrownlabsV1alpha1WorkspaceUpdate?: Maybe<ItPolitoCrownlabsV1alpha1WorkspaceUpdate>;
+  itPolitoCrownlabsV1alpha2CrownJobLabelsUpdate?: Maybe<ItPolitoCrownlabsV1alpha2CrownJobUpdate>;
+  itPolitoCrownlabsV1alpha2CrownJobUpdate?: Maybe<ItPolitoCrownlabsV1alpha2CrownJobUpdate>;
   itPolitoCrownlabsV1alpha2InstanceLabelsUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceUpdate>;
   itPolitoCrownlabsV1alpha2InstanceSnapshotUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate>;
   itPolitoCrownlabsV1alpha2InstanceUpdate?: Maybe<ItPolitoCrownlabsV1alpha2InstanceUpdate>;
@@ -4775,6 +4783,17 @@ export type SubscriptionItPolitoCrownlabsV1alpha1ImageListUpdateArgs = {
 
 
 export type SubscriptionItPolitoCrownlabsV1alpha1WorkspaceUpdateArgs = {
+  name?: InputMaybe<Scalars['String']['input']>;
+  namespace: Scalars['String']['input'];
+};
+
+
+export type SubscriptionItPolitoCrownlabsV1alpha2CrownJobLabelsUpdateArgs = {
+  labelSelector?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type SubscriptionItPolitoCrownlabsV1alpha2CrownJobUpdateArgs = {
   name?: InputMaybe<Scalars['String']['input']>;
   namespace: Scalars['String']['input'];
 };
@@ -5771,6 +5790,13 @@ export type WorkspacesQueryVariables = Exact<{
 
 
 export type WorkspacesQuery = { __typename?: 'Query', workspaces?: { __typename?: 'ItPolitoCrownlabsV1alpha1WorkspaceList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, deletionTimestamp?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', prettyName: string, autoEnroll?: AutoEnroll | null, quota: { __typename?: 'WorkspaceSpecQuota', cpu: any, memory: any, instances: any, disk?: any | null, otherResources?: any | null } } | null } | null> } | null };
+
+export type UpdatedCrownJobsSubscriptionVariables = Exact<{
+  tenantNamespace: Scalars['String']['input'];
+}>;
+
+
+export type UpdatedCrownJobsSubscription = { __typename?: 'Subscription', updatedCrownJob?: { __typename?: 'ItPolitoCrownlabsV1alpha2CrownJobUpdate', updateType?: UpdateType | null, crownJob?: { __typename?: 'ItPolitoCrownlabsV1alpha2CrownJob', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, deletionTimestamp?: string | null } | null, spec: { __typename?: 'CrownJobSpec', instance: string, prettyName?: string | null, args?: Array<string | null> | null, maxRunTime?: string | null }, status?: { __typename?: 'CrownJobStatus', phase?: CrownJobStatusPhase | null, reason?: string | null, message?: string | null, queuePosition?: number | null, deadline?: string | null, runFolder?: string | null } | null } | null } | null };
 
 export type UpdatedOwnedInstancesSubscriptionVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
@@ -8162,6 +8188,60 @@ export type WorkspacesQueryHookResult = ReturnType<typeof useWorkspacesQuery>;
 export type WorkspacesLazyQueryHookResult = ReturnType<typeof useWorkspacesLazyQuery>;
 export type WorkspacesSuspenseQueryHookResult = ReturnType<typeof useWorkspacesSuspenseQuery>;
 export type WorkspacesQueryResult = Apollo.QueryResult<WorkspacesQuery, WorkspacesQueryVariables>;
+export const UpdatedCrownJobsDocument = gql`
+    subscription updatedCrownJobs($tenantNamespace: String!) {
+  updatedCrownJob: itPolitoCrownlabsV1alpha2CrownJobUpdate(
+    namespace: $tenantNamespace
+  ) {
+    updateType
+    crownJob: payload {
+      metadata {
+        name
+        namespace
+        creationTimestamp
+        deletionTimestamp
+      }
+      spec {
+        instance
+        prettyName
+        args
+        maxRunTime
+      }
+      status {
+        phase
+        reason
+        message
+        queuePosition
+        deadline
+        runFolder
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useUpdatedCrownJobsSubscription__
+ *
+ * To run a query within a React component, call `useUpdatedCrownJobsSubscription` and pass it any options that fit your needs.
+ * When your component renders, `useUpdatedCrownJobsSubscription` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the subscription, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useUpdatedCrownJobsSubscription({
+ *   variables: {
+ *      tenantNamespace: // value for 'tenantNamespace'
+ *   },
+ * });
+ */
+export function useUpdatedCrownJobsSubscription(baseOptions: Apollo.SubscriptionHookOptions<UpdatedCrownJobsSubscription, UpdatedCrownJobsSubscriptionVariables> & ({ variables: UpdatedCrownJobsSubscriptionVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useSubscription<UpdatedCrownJobsSubscription, UpdatedCrownJobsSubscriptionVariables>(UpdatedCrownJobsDocument, options);
+      }
+export type UpdatedCrownJobsSubscriptionHookResult = ReturnType<typeof useUpdatedCrownJobsSubscription>;
+export type UpdatedCrownJobsSubscriptionResult = Apollo.SubscriptionResult<UpdatedCrownJobsSubscription>;
 export const UpdatedOwnedInstancesDocument = gql`
     subscription updatedOwnedInstances($tenantNamespace: String!, $instanceId: String) {
   updateInstance: itPolitoCrownlabsV1alpha2InstanceUpdate(

@@ -94,7 +94,7 @@ The Helm chart can replace it entirely, through the `qlkube.configuration` value
 
 Subscriptions and wrappers come in two sets, selected by `USE_FULL_CLUSTER`:
 
-- the minimal set (`subscriptionsRemote`, `wrappersRemote`), used by default;
+- the minimal set (`subscriptionsRemote`, `wrappersRemote`), used by default: instances, instance snapshots, templates and CrownJobs, which a normal user (e.g. a student) watches in their own namespaces;
 - the full set (`subscriptionsFull`, `wrappersFull`), used with `USE_FULL_CLUSTER=true`: it adds tenants, workspaces, shared volumes, and image lists.
 
 If you get GraphQL errors like `Cannot query field "workspaceWrapperTenantV1alpha2"`, or `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"`, during local development, qlkube is most likely running with the minimal set: restart it with `USE_FULL_CLUSTER=true`.

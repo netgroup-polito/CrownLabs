@@ -85,10 +85,10 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
   const [showJobsModal, setShowJobsModal] = useState(false);
 
   const jobsAvailable = canRunJobs(instance, viewMode);
-  const { jobs, activeCount, refetch } = useInstanceJobs(instance, {
-    skip: !jobsAvailable,
-    open: showJobsModal,
-  });
+  const { jobs, activeCount, refetch } = useInstanceJobs(
+    instance,
+    !jobsAvailable,
+  );
   const onOpenJobs = useCallback(() => setShowJobsModal(true), []);
   const closeJobsModal = useCallback(() => setShowJobsModal(false), []);
   const jobsProps = jobsAvailable
