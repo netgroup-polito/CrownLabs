@@ -114,7 +114,7 @@ Before deploying CrownLabs, manually create the shared namespaces used by MyDriv
 | Purpose | Default namespace | Chart value |
 | --- | --- | --- |
 | MyDrive: stores tenants' personal-drive PVCs | `mydrive-pvcs` | `operator.configurations.mydrivePVCsNamespace` |
-| ClusterFlavors: groups the shared `ClusterFlavor` resources used by cluster instances | `crownlabs-clusterflavors` | `global.clusterFlavorNamespace` |
+| ClusterFlavors: source namespace for `local-clusterflavors` in the standard configuration | `crownlabs-clusterflavors` | `namespace` on the `clusterflavors` entry in `operator.configurations.imageList.registries` |
 | Instance snapshots: stores public snapshot resources and their DataVolumes/PVCs | `crownlabs-public-snapshots` | `operator.configurations.snapshotPublicNamespace` |
 
 Create the namespaces if they do not already exist, and label the public snapshot namespace so it is covered by the validating webhooks:
@@ -137,9 +137,11 @@ operator:
     targetLabel: crownlabs.polito.it/operator-selector=production
 ```
 
-These names already have defaults in the [operator chart](../../operators/deploy/operator/values.yaml); override them in your deployment values when using different namespaces. No source-code changes are required. For the standalone operator chart, omit the `operator` prefix; when running the binary directly, use `--mydrive-pvcs-namespace` and `--snapshot-public-namespace`. Configuring a name does not create the corresponding namespace.
+The MyDrive and public snapshot namespaces have defaults in the [operator chart](../../operators/deploy/operator/values.yaml); override them in your deployment values when using different namespaces. No source-code changes are required. For the standalone operator chart, omit the `operator` prefix; when running the binary directly, use `--mydrive-pvcs-namespace` and `--snapshot-public-namespace`. Configuring a name does not create the corresponding namespace.
 
-The ClusterFlavor namespace defaults to `crownlabs-clusterflavors` through `global.clusterFlavorNamespace`. Create all shared `ClusterFlavor` resources in that namespace; if you change the value, update the namespace creation command and the `global.clusterFlavorNamespace` setting accordingly.
+For `Cluster` environments, set the Template's `image` to `<namespace>/<clusterflavor-name>`. The instance operator looks up the `ClusterFlavor` in the named namespace without a fallback. Every `clusterflavors` ImageList source must also declare its `namespace` explicitly. The standard configuration sets `namespace: crownlabs-clusterflavors` on the `local-clusterflavors` source. To publish catalogs from multiple namespaces, configure each source with its own `namespace` and a distinct `imageListName`.
+
+When upgrading an instance operator launched outside Helm, remove the obsolete `--cluster-flavor-namespace` argument.
 
 ### Instance snapshots
 

@@ -3,8 +3,6 @@
 # Declare variables to be passed into your templates.
 
 global:
-  # Namespace for both ClusterFlavor resolution and the default ImageList source.
-  clusterFlavorNamespace: crownlabs-clusterflavors
   version: "" # default set while packaging
   gateway:
     name: "crownlabs-main"
@@ -128,6 +126,7 @@ operator:
           namespace: crownlabs-public-snapshots
         - name: clusterflavors
           type: clusterflavors
+          namespace: crownlabs-clusterflavors
           imageListName: local-clusterflavors
     activityTracking:
       debounceInterval: "15m"

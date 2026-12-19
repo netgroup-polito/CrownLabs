@@ -5,7 +5,7 @@
 {{- $_ := set $source "namespace" (required "configurations.snapshotPublicNamespace is required when a public-snapshots source omits namespace" $.Values.configurations.snapshotPublicNamespace) }}
 {{- end }}
 {{- if and (eq $source.type "clusterflavors") (not $source.namespace) }}
-{{- $_ := set $source "namespace" (required "global.clusterFlavorNamespace is required when a clusterflavors source omits namespace" $.Values.global.clusterFlavorNamespace) }}
+{{- fail "namespace is required for each clusterflavors ImageList source" }}
 {{- end }}
 {{- end }}
 apiVersion: v1

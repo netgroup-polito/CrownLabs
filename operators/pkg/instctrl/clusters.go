@@ -46,16 +46,9 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 		return fmt.Errorf("environment %q of type Cluster is missing the cluster specification", environment.Name)
 	}
 
-	namespace := r.ClusterFlavorNamespace
-	if namespace == "" {
-		namespace = forge.DefaultClusterFlavorNamespace
-	}
 	flavorName, err := forge.ParseClusterFlavorImage(environment.Image)
 	if err != nil {
 		return err
-	}
-	if flavorName.Namespace != namespace {
-		return fmt.Errorf("invalid Cluster image %q: ClusterFlavors must be in namespace %q", environment.Image, namespace)
 	}
 	var flavor clv1alpha2.ClusterFlavor
 	if err := r.Get(ctx, flavorName, &flavor); err != nil {
