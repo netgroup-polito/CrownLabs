@@ -12,6 +12,7 @@ import RowInstanceActionsExtended from './RowInstanceActionsExtended';
 import SSHModalContent from '../SSHModalContent/SSHModalContent';
 import RowInstanceActionsDefault from './RowInstanceActionsDefault';
 import { PublicExposureModal } from '../PublicExposureModal/PublicExposureModal';
+import JobsModal, { canRunJobs, useInstanceJobs } from '../Jobs';
 import {
   OwnedInstancesContext,
   type IQuota,
@@ -81,6 +82,18 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
 
   const [sshModal, setSshModal] = useState(false);
   const [showExposureModal, setShowExposureModal] = useState(false);
+  const [showJobsModal, setShowJobsModal] = useState(false);
+
+  const jobsAvailable = canRunJobs(instance, viewMode);
+  const { jobs, activeCount, refetch } = useInstanceJobs(instance, {
+    skip: !jobsAvailable,
+    open: showJobsModal,
+  });
+  const onOpenJobs = useCallback(() => setShowJobsModal(true), []);
+  const closeJobsModal = useCallback(() => setShowJobsModal(false), []);
+  const jobsProps = jobsAvailable
+    ? { onOpenJobs, activeJobs: activeCount }
+    : {};
 
   const onEnablePublicExposure = useCallback(
     () => setShowExposureModal(true),
@@ -105,8 +118,18 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
       fileManager,
       extended,
       ...(allowPublic ? { onEnablePublicExposure } : {}),
+      ...(jobsAvailable ? { onOpenJobs, activeJobs: activeCount } : {}),
     }),
-    [instance, fileManager, extended, allowPublic, onEnablePublicExposure],
+    [
+      instance,
+      fileManager,
+      extended,
+      allowPublic,
+      onEnablePublicExposure,
+      jobsAvailable,
+      onOpenJobs,
+      activeCount,
+    ],
   );
 
   return (
@@ -162,6 +185,7 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
             extended={extended}
             instance={instance}
             viewMode={viewMode}
+            {...jobsProps}
           />
         </div>
       </div>
@@ -194,6 +218,16 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
           instanceId={instance.name}
           instancePrettyName={instance.prettyName || instance.name}
           tenantNamespace={instance.tenantNamespace}
+        />
+      )}
+      {jobsAvailable && instance.job && (
+        <JobsModal
+          instance={instance}
+          job={instance.job}
+          open={showJobsModal}
+          onClose={closeJobsModal}
+          jobs={jobs}
+          refetch={refetch}
         />
       )}
     </>

@@ -18,6 +18,7 @@ import {
   CaretRightOutlined,
   ExclamationCircleOutlined,
   CameraOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { Instance } from '../../../../utils';
 import {
@@ -53,6 +54,8 @@ export interface IRowInstanceActionsDropdownProps {
   extended: boolean;
   setSshModal: React.Dispatch<SetStateAction<boolean>>;
   onEnablePublicExposure?: () => void;
+  onOpenJobs?: () => void;
+  activeJobs?: number;
 }
 
 const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
@@ -64,6 +67,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     extended,
     setSshModal,
     onEnablePublicExposure,
+    onOpenJobs,
+    activeJobs,
   } = props;
 
   const {
@@ -415,6 +420,28 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
                   : 'pointer-events-none'
               }`,
             },
+            ...(onOpenJobs
+              ? [
+                  {
+                    key: 'jobs',
+                    label: (
+                      <Space align="center">
+                        Jobs
+                        <Badge
+                          count={activeJobs ?? 0}
+                          showZero={false}
+                          size="small"
+                        />
+                      </Space>
+                    ),
+                    icon: <ThunderboltOutlined style={font20px} />,
+                    onClick: onOpenJobs,
+                    className: `flex items-center ${
+                      extended ? 'sm:hidden' : 'xs:hidden'
+                    }`,
+                  },
+                ]
+              : []),
             persistent
               ? {
                   key: 'persistent',
