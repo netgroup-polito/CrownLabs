@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/record"
 	"k8s.io/klog/v2"
+	"k8s.io/utils/clock"
 	"k8s.io/utils/trace"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -41,6 +42,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
+	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
@@ -65,6 +67,8 @@ type Reconciler struct {
 	// FinishedJobTTL is how long the Job of a CrownJob is kept after it ends, with its pods. The CrownJob is kept, with
 	// its terminal status.
 	FinishedJobTTL time.Duration
+	// Clock tells the time, to find the override window of the Workspace in force (nil: the real clock).
+	Clock clock.PassiveClock
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
 	// Specifically, it is meant to be set to GinkgoRecover during the tests,
@@ -253,12 +257,28 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 
 	job, err := forge.CrownJobBatchJob(crownJob, &inputs.opts)
 	if err == nil {
-		// 7. The resources of the student's containers, without the log helper, must be within what one job of the
-		// Workspace may ask for (jobLimits); then every resource the whole pod requests, the log helper included, must be
-		// covered by the queue, within limits.
-		queueLimits := &inputs.workspace.Spec.JobOptions.QueueLimits
-		if err = forge.CrownJobCheckJobResources(inputs.workspace.Name, queueLimits.JobLimits, &job.Spec.Template.Spec); err == nil {
-			err = forge.CrownJobCheckQueueLimits(inputs.workspace.Name, queueLimits, forge.PodEffectiveRequests(&job.Spec.Template.Spec))
+		// 7. The resources of the job, against the limits in force now (see checkJobLimits).
+		err = inputs.limitErr
+		if err == nil {
+			err = checkJobLimits(inputs.workspace.Name, &inputs.limits, &job.Spec.Template.Spec)
+		}
+		// A job that the limits in force do not allow, but those of an override window do, waits for the window: its
+		// Job is created when the window starts, with the limits in force then (its time limit included).
+		if errors.As(err, &cannotStart) && len(inputs.workspace.Spec.JobOptions.OverrideWindows) > 0 {
+			now := r.now()
+			allows := func(limits *clv1alpha1.QueueLimits) bool {
+				if _, err := forge.CrownJobMaxRunTime(ctx, crownJob.Spec.MaxRunTime, inputs.templateMaxRunTime, limits.JobLimits,
+					r.DefaultMaxRunTime); err != nil {
+					return false
+				}
+				return checkJobLimits(inputs.workspace.Name, limits, &job.Spec.Template.Spec) == nil
+			}
+			if next, found := forge.JobNextTimeAllowing(inputs.workspace.Spec.JobOptions, now, allows); found {
+				setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonWaitingForWindow,
+					fmt.Sprintf(msgWaitingForWindow, inputs.workspace.Name, forge.FormatJobWindowTime(next)))
+				return ctrl.Result{RequeueAfter: next.Sub(now) + requeueWindowMargin}, nil
+			}
+			err = forge.NewCannotStartError(msgNoWindowAllows, cannotStart.Error(), inputs.workspace.Name)
 		}
 	}
 	if errors.As(err, &cannotStart) {
@@ -374,6 +394,14 @@ func (r *Reconciler) reconcileTerminal(ctx context.Context, crownJob *clv1alpha2
 // isTerminal returns whether the given phase is terminal.
 func isTerminal(phase clv1alpha2.CrownJobPhase) bool {
 	return phase == clv1alpha2.CrownJobPhaseSucceeded || phase == clv1alpha2.CrownJobPhaseFailed
+}
+
+// now returns the time of the clock of the controller.
+func (r *Reconciler) now() time.Time {
+	if r.Clock == nil {
+		return time.Now()
+	}
+	return r.Clock.Now()
 }
 
 // setStatus sets the phase, reason and message of the status of the given CrownJob.

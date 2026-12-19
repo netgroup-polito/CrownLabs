@@ -867,6 +867,7 @@ Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota o
 | --- | --- | --- |
 | `Waiting` | `InQueue`, `QuotaReached` | In the queue; the queue uses all its resources. |
 | `Waiting` | `InstanceNotReady`, `QueueNotReady`, `NameInUse` | The Job does not exist yet (step 2). |
+| `Waiting` | `WaitingForWindow` | The limits in force do not allow the job, but those of an override window do: the Job is created when the next such window starts (the message names it, in UTC), with the limits in force then. A job that no set of limits allows is `CannotStart`. |
 | `Starting` | `Admitted` | Admitted, and the pod is not running yet; the message says when the image is being downloaded (a `Pulling` event of the kubelet with no later `Pulled`). |
 | `Running` | `Running` | The pod runs; `deadline` is the start of its pod plus `maxRunTime` (the set-up is included). |
 | `Succeeded` | `Completed` | The job succeeded. |
@@ -897,6 +898,7 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 | `False` | `ApplyFailed` | The priority class, the ClusterQueue or the root Cohort could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
 | `False` | `RequestsAboveLimits` | The `requests` of the job queue exceed its `limits` (a resource other than cpu and memory that `limits` does not list cannot be requested): the message names the resource and both values. The ClusterQueue keeps its quotas, or is not created. |
 | `False` | `RequestsDoNotFit` | With a job capacity, the `requests` of the job queue grow beyond what the other job queues leave free (the nominal quotas of their ClusterQueues, as they are): the message names the resource, the amount asked, the amount free and the capacity. The ClusterQueue keeps its quotas, or is not created; the Workspace is reconciled again when another job queue changes. |
+| `False` | `WindowDoesNotFit` | The override window in force grows the `requests` of the job queue beyond what the other job queues leave free: the message names the window and the resource. Windows are best effort: the ClusterQueue keeps its quotas until the window ends, and the defaults apply again then. |
 
 - The condition is removed with `jobOptions`.
 - `NameTooLong` takes precedence over `RequestsAboveLimits` and `RequestsDoNotFit`; `ApplyFailed` is reported as soon as an apply fails.

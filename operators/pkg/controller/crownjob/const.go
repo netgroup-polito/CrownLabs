@@ -22,6 +22,9 @@ const (
 	ReasonInQueue = "InQueue"
 	// ReasonQuotaReached -> the job is waiting because the queue of the Workspace is using all its resources.
 	ReasonQuotaReached = "QuotaReached"
+	// ReasonWaitingForWindow -> the limits of the job queue in force do not allow the job, but those of an override window
+	// do: its Job is created when the next such window starts.
+	ReasonWaitingForWindow = "WaitingForWindow"
 	// ReasonInstanceNotReady -> the job is waiting for the Deployment of the Instance to exist.
 	ReasonInstanceNotReady = "InstanceNotReady"
 	// ReasonQueueNotReady -> the job is waiting for the ClusterQueue of the Workspace, and for the priority class of its jobs, to exist.
@@ -66,6 +69,9 @@ const (
 	// QueueReasonRequestsDoNotFit -> False: the requests of the job queue grow beyond what the other job queues leave free
 	// in the job capacity; the ClusterQueue keeps its quotas, or is not created.
 	QueueReasonRequestsDoNotFit = "RequestsDoNotFit"
+	// QueueReasonWindowDoesNotFit -> False: the override window in force grows the requests of the job queue beyond what
+	// the other job queues leave free (windows are best effort); the ClusterQueue keeps its quotas until the window ends.
+	QueueReasonWindowDoesNotFit = "WindowDoesNotFit"
 )
 
 // The messages of the status of a CrownJob: plain sentences, for a student.
@@ -96,6 +102,9 @@ const (
 	msgJobDeleted       = "The job was deleted before it ended."
 	msgJobNameTaken     = "Another job named %s already exists in this namespace."
 	msgJobInvalid       = "The job could not be created: %s."
+	msgWaitingForWindow = "Workspace %s allows a job like this only during a job window: it will join the queue when the next one starts (%s)."
+	// The CannotStart message of the limits in force, and the Workspace.
+	msgNoWindowAllows = "%s No job window of workspace %s allows it either."
 )
 
 // The messages of the condition QueueReady of a Workspace, for its managers.
@@ -107,12 +116,18 @@ const (
 	// The requests of a job queue, the resource, what the other job queues leave free, the capacity, msgQueueKept or
 	// msgQueueNotCreated.
 	msgRequestsDoNotFit = "The job queue requests %s of %s, but only %s of the job capacity (%s) is not requested by the other job queues: %s"
+	// The requests of a job queue, the resource, the override window, what the other job queues leave free, the capacity,
+	// msgQueueKept or msgQueueNotCreated.
+	msgWindowDoesNotFit = "The job queue requests %s of %s during %s, but only %s of the job capacity (%s) is not requested by the other job queues: %s"
 	msgNotListed        = "not listed"
 	msgQueueKept        = "the job queue keeps its current quotas."
 	msgQueueNotCreated  = "the job queue was not created."
 )
 
 const (
+	// requeueWindowMargin -> how long after the start or end of an override window the job queues and the jobs waiting
+	// for it are reconciled again.
+	requeueWindowMargin = time.Second
 	// requeueWaiting -> how often a job that is Waiting or Starting is checked again.
 	requeueWaiting = 30 * time.Second
 	// requeueInstanceNotReady -> how often a job waiting for the Deployment of its Instance is checked again.

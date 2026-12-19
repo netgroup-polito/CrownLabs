@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
+	"k8s.io/utils/clock"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -55,6 +57,8 @@ type QueueReconciler struct {
 	// Capacity is the job capacity, shared by the job queues through the root Cohort (empty: nothing is shared, and the
 	// ClusterQueues have no Cohort).
 	Capacity corev1.ResourceList
+	// Clock tells the time, to find the override window in force (nil: the real clock).
+	Clock clock.PassiveClock
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
 	// Specifically, it is meant to be set to GinkgoRecover during the tests,
@@ -153,8 +157,21 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 	log.Info("priority class enforced", "workloadpriorityclass", klog.KRef("", priorityClassName), "value", *priorityClass.Value)
 
+	// The limits in force now: the defaults, changed by the first override window that covers now (in UTC). The
+	// Workspace is reconciled again right after the next start or end of a window.
+	now := r.now()
+	limits := forge.JobLimitsAt(workspace.Spec.JobOptions, now)
+	window := ""
+	if i := forge.JobWindowAt(workspace.Spec.JobOptions, now); i >= 0 {
+		window = forge.FormatJobWindow(i, &workspace.Spec.JobOptions.OverrideWindows[i])
+	}
+	result := ctrl.Result{}
+	if next, found := forge.JobNextBoundary(workspace.Spec.JobOptions, now); found {
+		result.RequeueAfter = next.Sub(now) + requeueWindowMargin
+	}
+
 	clusterQueueName := forge.CrownJobQueueName(workspace.Name)
-	refusal, kind, err := r.enforceQueue(ctx, &workspace, &workspace.Spec.JobOptions.QueueLimits)
+	refusal, kind, err := r.enforceQueue(ctx, &workspace, &limits, window)
 	if err != nil {
 		name := clusterQueueName
 		if kind == "Cohort" {
@@ -164,14 +181,22 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 
 	if nameErr != nil {
-		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, QueueReasonNameTooLong, nameErr.Error())
+		return result, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, QueueReasonNameTooLong, nameErr.Error())
 	}
 	if refusal != nil {
 		log.Info("job queue not changed", "clusterqueue", klog.KRef("", clusterQueueName), "reason", refusal.reason, "message", refusal.message)
-		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, refusal.reason, refusal.message)
+		return result, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, refusal.reason, refusal.message)
 	}
-	return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionTrue, QueueReasonQueueCreated,
+	return result, r.setQueueReady(ctx, &workspace, metav1.ConditionTrue, QueueReasonQueueCreated,
 		fmt.Sprintf(msgQueueCreated, clusterQueueName, priorityClassName))
+}
+
+// now returns the time of the clock of the controller.
+func (r *QueueReconciler) now() time.Time {
+	if r.Clock == nil {
+		return time.Now()
+	}
+	return r.Clock.Now()
 }
 
 // queueRefusal is why the ClusterQueue of a Workspace was left as it is (or not created): the reason and the message of
@@ -182,12 +207,13 @@ type queueRefusal struct {
 
 // enforceQueue applies the ClusterQueue of the given Workspace, with the given limits in force, unless their requests
 // exceed them or, with a job capacity, grow beyond what the other job queues leave free: then nothing is applied, and
-// the refusal says why. With a job capacity, the ClusterQueue is a member of the root Cohort, and the quotas of both
+// the refusal says why (WindowDoesNotFit when the limits in force come from the given override window, formatted; empty
+// for the defaults). The windows are best effort: a window that does not fit leaves the queue as it is. With a job capacity, the ClusterQueue is a member of the root Cohort, and the quotas of both
 // change in two phases, under poolLock: first every quota that goes down (the Cohort when the requests of the Workspace
 // grow, the ClusterQueue when they shrink), then every quota that goes up, so that the pool never holds more than the
 // capacity. On an error, it returns the kind of the object that could not be applied.
 func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha1.Workspace,
-	limits *clv1alpha1.QueueLimits) (*queueRefusal, string, error) {
+	limits *clv1alpha1.QueueLimits, window string) (*queueRefusal, string, error) {
 	if name, requested, limit, found := forge.KueueRequestsAboveLimits(limits); found {
 		queueExists, err := r.queueExists(ctx, workspace.Name)
 		if err != nil {
@@ -219,6 +245,10 @@ func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha
 	}
 	if name, requested, free, found := forge.KueueRequestsNotFitting(r.Capacity, pool.othersRequests, current, desired); found {
 		capacity := r.Capacity[name]
+		if window != "" {
+			return &queueRefusal{reason: QueueReasonWindowDoesNotFit, message: fmt.Sprintf(msgWindowDoesNotFit, requested.String(), name,
+				window, free.String(), capacity.String(), keptOrNotCreated(pool.queueFound))}, "", nil
+		}
 		return &queueRefusal{reason: QueueReasonRequestsDoNotFit, message: fmt.Sprintf(msgRequestsDoNotFit,
 			requested.String(), name, free.String(), capacity.String(), keptOrNotCreated(pool.queueFound))}, "", nil
 	}

@@ -45,6 +45,13 @@ type jobInputs struct {
 	instance  *clv1alpha2.Instance
 	workspace *clv1alpha1.Workspace
 	opts      forge.CrownJobJobOpts
+	// limits are the limits of the job queue of the Workspace in force now: the defaults, or those of an override window.
+	limits clv1alpha1.QueueLimits
+	// templateMaxRunTime is the maxRunTime of the job section of the Template.
+	templateMaxRunTime string
+	// limitErr is set when the limits in force do not allow the time limit of the job, and the Workspace has override
+	// windows: the caller checks the job again over the windows, once the Job is forged.
+	limitErr error
 }
 
 // gatherJobInputs reads the objects a CrownJob refers to, and checks the rules a job must respect before its Job
@@ -103,7 +110,9 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 	if workspace.Spec.JobOptions == nil {
 		return nil, cannotStart("The workspace %s has no job queue.", workspaceName)
 	}
-	queueLimits := &workspace.Spec.JobOptions.QueueLimits
+	// The limits in force now (in UTC): the defaults, or those of the first override window that covers now.
+	limits := forge.JobLimitsAt(workspace.Spec.JobOptions, r.now())
+	queueLimits := &limits
 
 	// 4. The Tenant must be a member (user or manager) of the Workspace.
 	if err := r.checkWorkspaceMembership(ctx, instance.Spec.Tenant.Name, workspaceName); err != nil {
@@ -117,10 +126,16 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 		return nil, err
 	}
 
-	// 6. The maximum run time.
+	// 6. The maximum run time, within the jobLimits in force now. With override windows, a time limit that they do not
+	// allow now is checked again over the windows by the caller, once the Job is forged (see createJob).
 	maxRunTime, err := forge.CrownJobMaxRunTime(ctx, crownJob.Spec.MaxRunTime, templateJob.MaxRunTime, queueLimits.JobLimits, r.DefaultMaxRunTime)
+	var limitErr error
 	if err != nil {
-		return nil, err
+		var notNow *forge.CannotStartError
+		if !errors.As(err, &notNow) || len(workspace.Spec.JobOptions.OverrideWindows) == 0 {
+			return nil, err
+		}
+		limitErr = err
 	}
 
 	// The Instance must not be being deleted: its finalizer would keep it, and its disk, for the whole run of the job.
@@ -168,8 +183,11 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 	}
 
 	return &jobInputs{
-		instance:  &instance,
-		workspace: &workspace,
+		instance:           &instance,
+		workspace:          &workspace,
+		limits:             limits,
+		templateMaxRunTime: templateJob.MaxRunTime,
+		limitErr:           limitErr,
 		opts: forge.CrownJobJobOpts{
 			Workspace:        workspaceName,
 			EnvironmentName:  environment.Name,
@@ -182,6 +200,16 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 			ContainerEnvOpts: r.ContainerEnvOpts,
 		},
 	}, nil
+}
+
+// checkJobLimits checks the forged pod of a job against one set of limits of the job queue of its Workspace: the
+// resources of the student's containers, without the log helper, must be within what one job may ask for (jobLimits);
+// then every resource the whole pod requests, the log helper included, must be covered by the queue, within limits.
+func checkJobLimits(workspace string, limits *clv1alpha1.QueueLimits, spec *corev1.PodSpec) error {
+	if err := forge.CrownJobCheckJobResources(workspace, limits.JobLimits, spec); err != nil {
+		return err
+	}
+	return forge.CrownJobCheckQueueLimits(workspace, limits, forge.PodEffectiveRequests(spec))
 }
 
 // checkWorkspaceMembership checks that the given Tenant is a member of the given Workspace, with the role user or
