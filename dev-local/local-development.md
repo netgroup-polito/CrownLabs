@@ -28,7 +28,7 @@ Follow those first. Come back here once the main operator is up and reconciling.
 qlkube can talk to the cluster in two ways:
 
 - **`kubectl proxy`** (`IN_CLUSTER=false USE_K_PROXY=true`, plain `npm run dev`): the simplest option. `kubectl proxy` always authenticates with its own kubeconfig credentials, and ignores whatever bearer token the client sends, so every request runs as cluster-admin, no matter who is logged into the frontend. This is fine for quick UI iteration, when you do not care about RBAC.
-- **Direct API server connection** (`IN_CLUSTER=false` without `USE_K_PROXY`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`keycloak/apiserver-oidc-integration.md`](keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
+- **Direct API server connection** (`IN_CLUSTER=false` without `USE_K_PROXY`, `npm run dev-local-cluster`): this bypasses `kubectl proxy`, and talks straight to the real API server, forwarding the caller's token as-is, so the API server's own OIDC authenticator enforces per-user RBAC. This requires the k3s OIDC integration from [`02.keycloak/apiserver-oidc-integration.md`](02.keycloak/apiserver-oidc-integration.md) to be set up first, plus a bootstrap token for the one-off startup schema discovery call (see the same document, step 4).
 
 Independently of the connection mode, `USE_FULL_CLUSTER=true` exposes the full set of subscriptions and wrappers (tenants, workspaces, shared volumes, ...) instead of the minimal one available to a normal user.
 `npm run dev-local-cluster` sets it already; with `kubectl proxy` use `USE_FULL_CLUSTER=true npm run dev`.
@@ -139,6 +139,9 @@ qlkube must be running with `USE_FULL_CLUSTER=true`, otherwise the queries using
 cd frontend
 GRAPHQL_URL=http://localhost:8085/graph npm run generate
 ```
+
+env.local <<--- provare a fare il comando npm
+
 
 ## 4. instance-operator
 
