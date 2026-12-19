@@ -22,3 +22,7 @@ var CrownJobToInstance = crownJobToInstance
 
 // InstanceDeploymentToCrownJobs exposes the map function of the watch on the Deployments of the instances to the tests.
 var InstanceDeploymentToCrownJobs = (*Reconciler).instanceDeploymentToCrownJobs
+
+// QuotaReached exposes quotaReached to the tests, which read the Workloads from a fake client: envtest has no Workload
+// CRD.
+var QuotaReached = (*Reconciler).quotaReached

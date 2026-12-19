@@ -15,22 +15,25 @@
 package crownjob_test
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -47,30 +50,26 @@ var _ = Describe("The CrownJob queue controller", func() {
 		ExpectWithOffset(1, result).To(Equal(ctrl.Result{}))
 	}
 
-	getKueueObject := func(obj *unstructured.Unstructured, name string) error {
+	getKueueObject := func(obj client.Object, name string) error {
 		return k8sClient.Get(ctx, types.NamespacedName{Name: name}, obj)
 	}
 
-	clusterQueue := func(name string) (*unstructured.Unstructured, error) {
-		queue := &unstructured.Unstructured{}
-		queue.SetGroupVersionKind(forge.KueueClusterQueueGVK)
+	clusterQueue := func(name string) (*kueuev1beta2.ClusterQueue, error) {
+		queue := &kueuev1beta2.ClusterQueue{}
 		return queue, getKueueObject(queue, name)
 	}
 
-	priorityClass := func(name string) (*unstructured.Unstructured, error) {
-		class := &unstructured.Unstructured{}
-		class.SetGroupVersionKind(forge.KueueWorkloadPriorityClassGVK)
+	priorityClass := func(name string) (*kueuev1beta2.WorkloadPriorityClass, error) {
+		class := &kueuev1beta2.WorkloadPriorityClass{}
 		return class, getKueueObject(class, name)
 	}
 
-	nominalQuotas := func(queue *unstructured.Unstructured) map[string]string {
-		groups, _, err := unstructured.NestedSlice(queue.Object, "spec", "resourceGroups")
-		ExpectWithOffset(1, err).ToNot(HaveOccurred())
-		flavors := groups[0].(map[string]interface{})["flavors"].([]interface{})
+	nominalQuotas := func(queue *kueuev1beta2.ClusterQueue) map[string]string {
+		ExpectWithOffset(1, queue.Spec.ResourceGroups).To(HaveLen(1))
+		ExpectWithOffset(1, queue.Spec.ResourceGroups[0].Flavors).To(HaveLen(1))
 		quotas := map[string]string{}
-		for _, r := range flavors[0].(map[string]interface{})["resources"].([]interface{}) {
-			res := r.(map[string]interface{})
-			quotas[res["name"].(string)] = res["nominalQuota"].(string)
+		for _, r := range queue.Spec.ResourceGroups[0].Flavors[0].Resources {
+			quotas[r.Name.String()] = r.NominalQuota.String()
 		}
 		return quotas
 	}
@@ -89,16 +88,12 @@ var _ = Describe("The CrownJob queue controller", func() {
 		Expect(queue.GetOwnerReferences()[0].Name).To(Equal("ws-queue"))
 		Expect(queue.GetManagedFields()).To(ContainElement(HaveField("Manager", forge.CrownJobFieldManager)))
 		Expect(nominalQuotas(queue)).To(Equal(map[string]string{"cpu": "2", "memory": "100Ti", gpu: "1"}))
-		covered, _, _ := unstructured.NestedSlice(queue.Object, "spec", "resourceGroups")
-		Expect(covered[0].(map[string]interface{})["coveredResources"]).To(Equal([]interface{}{"cpu", "memory", gpu}))
-		strategy, _, _ := unstructured.NestedString(queue.Object, "spec", "queueingStrategy")
-		Expect(strategy).To(Equal("BestEffortFIFO"))
+		Expect(queue.Spec.ResourceGroups[0].CoveredResources).To(Equal([]corev1.ResourceName{"cpu", "memory", gpu}))
+		Expect(queue.Spec.QueueingStrategy).To(Equal(kueuev1beta2.BestEffortFIFO))
 		// Fields defaulted by the CRD are kept: no preemption (Never) and no cohort.
-		cohort, found, _ := unstructured.NestedString(queue.Object, "spec", "cohortName")
-		Expect(found && cohort != "").To(BeFalse())
+		Expect(queue.Spec.CohortName).To(BeEmpty())
 
-		flavor := &unstructured.Unstructured{}
-		flavor.SetGroupVersionKind(forge.KueueResourceFlavorGVK)
+		flavor := &kueuev1beta2.ResourceFlavor{}
 		Expect(getKueueObject(flavor, "crownlabs-default")).To(Succeed())
 
 		By("Updating the ClusterQueue when limits changes")
@@ -142,10 +137,7 @@ var _ = Describe("The CrownJob queue controller", func() {
 		ws := workspace("ws-class", &clv1alpha1.QueueLimits{Limits: map[string]resource.Quantity{"cpu": resource.MustParse("2")}})
 		create(ws)
 		// A class of another name, which the controller must never touch.
-		other := &unstructured.Unstructured{}
-		other.SetGroupVersionKind(forge.KueueWorkloadPriorityClassGVK)
-		other.SetName("workspace-ws-class-other")
-		other.Object["value"] = int64(7)
+		other := &kueuev1beta2.WorkloadPriorityClass{ObjectMeta: metav1.ObjectMeta{Name: "workspace-ws-class-other"}, Value: 7}
 		create(other)
 		otherVersion := other.GetResourceVersion()
 
@@ -155,8 +147,8 @@ var _ = Describe("The CrownJob queue controller", func() {
 		Expect(err).ToNot(HaveOccurred())
 		class, err := priorityClass("workspace-ws-class")
 		Expect(err).ToNot(HaveOccurred())
-		Expect(class.Object["value"]).To(BeEquivalentTo(100))
-		Expect(class.Object["description"]).To(Equal("The priority of the jobs of the CrownLabs workspace ws-class."))
+		Expect(class.Value).To(BeEquivalentTo(100))
+		Expect(class.Description).To(Equal("The priority of the jobs of the CrownLabs workspace ws-class."))
 		Expect(class.GetLabels()).To(HaveKeyWithValue("crownlabs.polito.it/managed-by", "crownjob"))
 		Expect(class.GetOwnerReferences()).To(HaveLen(1))
 		Expect(class.GetOwnerReferences()[0].Kind).To(Equal("Workspace"))
@@ -174,19 +166,19 @@ var _ = Describe("The CrownJob queue controller", func() {
 			reconcileWorkspace("ws-class")
 			class, err = priorityClass("workspace-ws-class")
 			Expect(err).ToNot(HaveOccurred())
-			Expect(class.Object["value"]).To(BeEquivalentTo(priority))
+			Expect(class.Value).To(Equal(priority))
 			Expect(class.GetUID()).To(Equal(uid))
 		}
 
 		By("Undoing a change made by hand")
-		class.Object["value"] = int64(9999)
-		class.Object["description"] = "changed by hand"
+		class.Value = 9999
+		class.Description = "changed by hand"
 		Expect(k8sClient.Update(ctx, class)).To(Succeed())
 		reconcileWorkspace("ws-class")
 		class, err = priorityClass("workspace-ws-class")
 		Expect(err).ToNot(HaveOccurred())
-		Expect(class.Object["value"]).To(BeEquivalentTo(0))
-		Expect(class.Object["description"]).To(Equal("The priority of the jobs of the CrownLabs workspace ws-class."))
+		Expect(class.Value).To(BeEquivalentTo(0))
+		Expect(class.Description).To(Equal("The priority of the jobs of the CrownLabs workspace ws-class."))
 
 		By("Restoring it after a deletion by hand")
 		Expect(k8sClient.Delete(ctx, class)).To(Succeed())
@@ -195,7 +187,7 @@ var _ = Describe("The CrownJob queue controller", func() {
 		reconcileWorkspace("ws-class")
 		class, err = priorityClass("workspace-ws-class")
 		Expect(err).ToNot(HaveOccurred())
-		Expect(class.Object["value"]).To(BeEquivalentTo(0))
+		Expect(class.Value).To(BeEquivalentTo(0))
 		Expect(class.GetUID()).ToNot(Equal(uid))
 
 		By("Deleting it, with the ClusterQueue, when jobOptions is removed")
@@ -211,21 +203,18 @@ var _ = Describe("The CrownJob queue controller", func() {
 		By("Never touching the class of another name")
 		Expect(getKueueObject(other, "workspace-ws-class-other")).To(Succeed())
 		Expect(other.GetResourceVersion()).To(Equal(otherVersion))
-		Expect(other.Object["value"]).To(BeEquivalentTo(7))
+		Expect(other.Value).To(BeEquivalentTo(7))
 	})
 
 	It("Should not delete a WorkloadPriorityClass with the same name that the Workspace does not control", func() {
 		create(workspace("ws-class-foreign", nil))
-		foreign := &unstructured.Unstructured{}
-		foreign.SetGroupVersionKind(forge.KueueWorkloadPriorityClassGVK)
-		foreign.SetName("workspace-ws-class-foreign")
-		foreign.Object["value"] = int64(42)
+		foreign := &kueuev1beta2.WorkloadPriorityClass{ObjectMeta: metav1.ObjectMeta{Name: "workspace-ws-class-foreign"}, Value: 42}
 		create(foreign)
 
 		reconcileWorkspace("ws-class-foreign")
 		class, err := priorityClass("workspace-ws-class-foreign")
 		Expect(err).ToNot(HaveOccurred())
-		Expect(class.Object["value"]).To(BeEquivalentTo(42))
+		Expect(class.Value).To(BeEquivalentTo(42))
 	})
 
 	It("Should ignore a Workspace without the target label", func() {
@@ -239,10 +228,7 @@ var _ = Describe("The CrownJob queue controller", func() {
 
 	It("Should not delete a ClusterQueue with the same name that the Workspace does not control", func() {
 		create(workspace("ws-queue-foreign", nil))
-		foreign := &unstructured.Unstructured{}
-		foreign.SetGroupVersionKind(forge.KueueClusterQueueGVK)
-		foreign.SetName("crownlabs-ws-queue-foreign")
-		foreign.Object["spec"] = map[string]interface{}{}
+		foreign := &kueuev1beta2.ClusterQueue{ObjectMeta: metav1.ObjectMeta{Name: "crownlabs-ws-queue-foreign"}}
 		create(foreign)
 
 		reconcileWorkspace("ws-queue-foreign")
@@ -262,23 +248,46 @@ var _ = Describe("The CrownJob queue controller", func() {
 			return meta.FindStatusCondition(ws.Status.Conditions, clv1alpha1.WorkspaceConditionQueueReady), &ws
 		}
 
-		// statusFields returns the fields of the status subresource of the given Workspace owned by the field manager of
-		// the controller, with the operation of its entry ("" if it has none).
-		statusFields := func(ws *clv1alpha1.Workspace) (map[string]interface{}, metav1.ManagedFieldsOperationType) {
-			for _, entry := range ws.GetManagedFields() {
-				if entry.Manager == forge.CrownJobFieldManager && entry.Subresource == "status" {
-					fields := map[string]interface{}{}
-					ExpectWithOffset(1, json.Unmarshal(entry.FieldsV1.Raw, &fields)).To(Succeed())
-					return fields, entry.Operation
-				}
-			}
-			return nil, ""
+		// reconcileRecording reconciles the Workspace with a client that records, in order, every write of the controller:
+		// "apply <kind>" for each server-side apply, "patch status <type>" and "update status" for the status subresource,
+		// "patch <type>" and "update" for the main resource. The reads are not recorded.
+		reconcileRecording := func(name string) ([]string, error) {
+			var calls []string
+			recording := interceptor.NewClient(fakeWatchClient{k8sClient}, interceptor.Funcs{
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					calls = append(calls, "apply "+*obj.(interface{ GetKind() *string }).GetKind())
+					return c.Apply(ctx, obj, opts...)
+				},
+				SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					calls = append(calls, "patch "+sub+" "+string(patch.Type()))
+					return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
+				},
+				SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+					calls = append(calls, "update "+sub)
+					return c.SubResource(sub).Update(ctx, obj, opts...)
+				},
+				Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					calls = append(calls, "patch "+string(patch.Type()))
+					return c.Patch(ctx, obj, patch, opts...)
+				},
+				Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+					calls = append(calls, "update")
+					return c.Update(ctx, obj, opts...)
+				},
+			})
+			reconciler := queueReconciler
+			reconciler.Client = recording
+			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: name}})
+			return calls, err
 		}
-		const queueReadyKey = `k:{"type":"QueueReady"}`
 
-		It("Should set it to True (QueueCreated) with server-side apply on the status subresource, owning only the condition", func() {
+		It("Should set it to True (QueueCreated) with a merge patch of the status subresource, after applying the class and then the queue", func() {
 			create(workspace("ws-ready", cpuLimits("2")))
-			reconcileWorkspace("ws-ready")
+			calls, err := reconcileRecording("ws-ready")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(calls).To(Equal([]string{
+				"apply WorkloadPriorityClass", "apply ClusterQueue", "patch status application/merge-patch+json",
+			}))
 
 			condition, ws := queueReady("ws-ready")
 			Expect(condition).ToNot(BeNil())
@@ -288,14 +297,7 @@ var _ = Describe("The CrownJob queue controller", func() {
 				"(WorkloadPriorityClass workspace-ws-ready) of the workspace were applied."))
 			Expect(condition.ObservedGeneration).To(Equal(ws.Generation))
 			Expect(condition.LastTransitionTime.IsZero()).To(BeFalse())
-
-			fields, operation := statusFields(ws)
-			Expect(operation).To(Equal(metav1.ManagedFieldsOperationApply))
-			Expect(fields).To(HaveLen(1))
-			Expect(fields).To(HaveKey("f:status"))
-			status := fields["f:status"].(map[string]interface{})
-			Expect(status).To(HaveLen(1))
-			Expect(status["f:conditions"]).To(HaveKey(queueReadyKey))
+			Expect(ws.Status.Conditions).To(HaveLen(1))
 		})
 
 		It("Should keep it, and leave the rest of the status alone, when the workspace controller updates the status", func() {
@@ -333,9 +335,82 @@ var _ = Describe("The CrownJob queue controller", func() {
 			By("Leaving status.namespace and status.ready as the other client wrote them")
 			Expect(ws.Status.Namespace).To(Equal(clv1alpha2.NameCreated{Name: "workspace-ws-ready-update", Created: true}))
 			Expect(ws.Status.Ready).To(BeTrue())
-			fields, operation := statusFields(ws)
-			Expect(operation).To(Equal(metav1.ManagedFieldsOperationApply))
-			Expect(fields["f:status"]).To(HaveLen(1))
+		})
+
+		It("Should keep it, and the fields of another client, when that client writes status.ready between the read and the patch", func() {
+			create(workspace("ws-ready-race", cpuLimits("2")))
+			raced := 0
+			// race writes the rest of the status as another client, on a fresh read, right before the write of the controller.
+			race := func(c client.Client, obj client.Object) {
+				defer GinkgoRecover()
+				var other clv1alpha1.Workspace
+				Expect(c.Get(ctx, client.ObjectKeyFromObject(obj), &other)).To(Succeed())
+				other.Status.Namespace = clv1alpha2.NameCreated{Name: "workspace-ws-ready-race", Created: true}
+				other.Status.Ready = true
+				Expect(c.Status().Update(ctx, &other, client.FieldOwner("workspace-controller-test"))).To(Succeed())
+				raced++
+			}
+			racing := interceptor.NewClient(fakeWatchClient{k8sClient}, interceptor.Funcs{
+				SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					race(c, obj)
+					return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
+				},
+				SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+					race(c, obj)
+					return c.SubResource(sub).Update(ctx, obj, opts...)
+				},
+			})
+			reconciler := queueReconciler
+			reconciler.Client = racing
+			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Name: "ws-ready-race"}})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(raced).To(Equal(1), "the other client wrote the status between the read and the write of the controller")
+
+			condition, ws := queueReady("ws-ready-race")
+			Expect(condition).ToNot(BeNil())
+			Expect(condition.Status).To(Equal(metav1.ConditionTrue))
+			Expect(condition.Reason).To(Equal(crownjob.QueueReasonQueueCreated))
+			Expect(ws.Status.Ready).To(BeTrue())
+			Expect(ws.Status.Namespace).To(Equal(clv1alpha2.NameCreated{Name: "workspace-ws-ready-race", Created: true}))
+		})
+
+		It("Should write nothing when a reconcile has nothing to change: the ClusterQueue, the class and the status keep their resourceVersion", func() {
+			create(workspace("ws-noop", cpuLimits("2")))
+			reconcileWorkspace("ws-noop")
+			queue, err := clusterQueue("crownlabs-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			class, err := priorityClass("workspace-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			_, ws := queueReady("ws-noop")
+
+			By("Reconciling again, more than a second later, with nothing changed")
+			time.Sleep(1100 * time.Millisecond)
+			calls, err := reconcileRecording("ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(calls).To(Equal([]string{"apply WorkloadPriorityClass", "apply ClusterQueue"}), "no status write")
+			queueAgain, err := clusterQueue("crownlabs-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(queueAgain.ResourceVersion).To(Equal(queue.ResourceVersion))
+			classAgain, err := priorityClass("workspace-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(classAgain.ResourceVersion).To(Equal(class.ResourceVersion))
+			_, wsAgain := queueReady("ws-noop")
+			Expect(wsAgain.ResourceVersion).To(Equal(ws.ResourceVersion))
+
+			By("The control: a change of the priority is written to the class, and the new generation to the condition")
+			wsAgain.Spec.JobOptions.Priority = ptr.To[int32](700)
+			Expect(k8sClient.Update(ctx, wsAgain)).To(Succeed())
+			reconcileWorkspace("ws-noop")
+			classChanged, err := priorityClass("workspace-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(classChanged.ResourceVersion).ToNot(Equal(class.ResourceVersion))
+			Expect(classChanged.Value).To(BeEquivalentTo(700))
+			queueSame, err := clusterQueue("crownlabs-ws-noop")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(queueSame.ResourceVersion).To(Equal(queue.ResourceVersion), "the queue did not change")
+			condition, _ := queueReady("ws-noop")
+			Expect(condition.ObservedGeneration).To(Equal(wsAgain.Generation), "the generation returned by the update")
+			Expect(condition.ObservedGeneration).To(BeNumerically(">", ws.Generation))
 		})
 
 		It("Should set it to False (NameTooLong) for a name too long for the label values of the jobs, and apply the queue anyway", func() {
@@ -398,11 +473,6 @@ var _ = Describe("The CrownJob queue controller", func() {
 			condition, ws = queueReady("ws-ready-removed")
 			Expect(condition).To(BeNil())
 			Expect(ws.Status.Conditions).To(BeEmpty())
-			// The field manager owns no condition: its entry is gone, or holds no QueueReady.
-			fields, _ := statusFields(ws)
-			raw, err := json.Marshal(fields)
-			Expect(err).ToNot(HaveOccurred())
-			Expect(string(raw)).ToNot(ContainSubstring("QueueReady"))
 
 			reconcileWorkspace("ws-ready-removed")
 			_, again := queueReady("ws-ready-removed")
@@ -429,11 +499,12 @@ var _ = Describe("The CrownJob queue controller", func() {
 
 		It("Should never set it on a Workspace without jobOptions", func() {
 			create(workspace("ws-ready-none", nil))
-			reconcileWorkspace("ws-ready-none")
+			calls, err := reconcileRecording("ws-ready-none")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(calls).To(BeEmpty())
 			condition, ws := queueReady("ws-ready-none")
 			Expect(condition).To(BeNil())
-			fields, _ := statusFields(ws)
-			Expect(fields).To(BeNil())
+			Expect(ws.Status.Conditions).To(BeEmpty())
 		})
 	})
 })

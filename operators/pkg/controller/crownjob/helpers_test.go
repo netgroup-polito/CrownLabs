@@ -27,6 +27,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/utils/ptr"
@@ -96,7 +97,7 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 
 	Describe("Applying the log reader before the Job", func() {
 		// reconcileRecording reconciles the CrownJob with a client that records, in order, the kind of every object it
-		// creates or patches; failKind, if set, makes the patch of that kind fail.
+		// creates, patches or applies; failKind, if set, makes the apply or the patch of that kind fail.
 		reconcileRecording := func(cj *clv1alpha2.CrownJob, failKind string) ([]string, error) {
 			var calls []string
 			kindOf := func(c client.WithWatch, obj client.Object) string {
@@ -117,6 +118,14 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 					}
 					return c.Patch(ctx, obj, patch, opts...)
 				},
+				Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+					kind := *obj.(interface{ GetKind() *string }).GetKind()
+					calls = append(calls, "apply "+kind)
+					if kind == failKind {
+						return errors.New("refused by the test")
+					}
+					return c.Apply(ctx, obj, opts...)
+				},
 			})
 			reconciler := crownJobReconciler
 			reconciler.Client = recording
@@ -128,24 +137,28 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 			cj := newCrownJob("inst", sh, "")
 			calls, err := reconcileRecording(cj, "")
 			Expect(err).ToNot(HaveOccurred())
-			Expect(calls).To(ContainElements("patch ServiceAccount", "patch Role", "patch RoleBinding", "create Job"))
+			Expect(calls).To(ContainElements("apply ServiceAccount", "apply Role", "apply RoleBinding", "create Job"))
 			index := map[string]int{}
 			for i, call := range calls {
 				index[call] = i
 			}
-			Expect(index["patch ServiceAccount"]).To(BeNumerically("<", index["create Job"]))
-			Expect(index["patch Role"]).To(BeNumerically("<", index["create Job"]))
-			Expect(index["patch RoleBinding"]).To(BeNumerically("<", index["create Job"]))
+			Expect(index["apply ServiceAccount"]).To(BeNumerically("<", index["create Job"]))
+			Expect(index["apply Role"]).To(BeNumerically("<", index["create Job"]))
+			Expect(index["apply RoleBinding"]).To(BeNumerically("<", index["create Job"]))
 
 			var sa corev1.ServiceAccount
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: forge.CrownJobLogReaderName}, &sa)).To(Succeed())
 			Expect(sa.Labels).To(HaveKeyWithValue("crownlabs.polito.it/managed-by", "crownjob"))
 			var role rbacv1.Role
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: forge.CrownJobLogReaderName}, &role)).To(Succeed())
-			Expect(role.Rules).To(Equal(forge.CrownJobLogReaderRole(tenantNamespace).Rules))
+			Expect(role.Rules).To(Equal([]rbacv1.PolicyRule{
+				{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list"}},
+				{APIGroups: []string{""}, Resources: []string{"pods/log"}, Verbs: []string{"get"}},
+			}))
 			var rb rbacv1.RoleBinding
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: forge.CrownJobLogReaderName}, &rb)).To(Succeed())
-			Expect(rb.Subjects).To(Equal(forge.CrownJobLogReaderRoleBinding(tenantNamespace).Subjects))
+			Expect(rb.RoleRef).To(Equal(rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: forge.CrownJobLogReaderName}))
+			Expect(rb.Subjects).To(Equal([]rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: forge.CrownJobLogReaderName, Namespace: tenantNamespace}}))
 
 			job, err := getJob(cj.Name)
 			Expect(err).ToNot(HaveOccurred())

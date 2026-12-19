@@ -37,6 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	apicommon "github.com/netgroup-polito/CrownLabs/operators/api/common"
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
@@ -106,6 +107,7 @@ var _ = BeforeSuite(func() {
 
 	Expect(clv1alpha2.AddToScheme(scheme.Scheme)).NotTo(HaveOccurred())
 	Expect(clv1alpha1.AddToScheme(scheme.Scheme)).NotTo(HaveOccurred())
+	Expect(kueuev1beta2.AddToScheme(scheme.Scheme)).NotTo(HaveOccurred())
 
 	ctrl.SetLogger(textlogger.NewLogger(textlogger.NewConfig()))
 	ctx = ctrl.LoggerInto(context.Background(), ctrl.Log)
@@ -128,6 +130,7 @@ var _ = BeforeSuite(func() {
 	}
 	queueReconciler = crownjob.QueueReconciler{
 		Client:             k8sClient,
+		APIReader:          k8sClient,
 		TargetLabel:        targetLabel,
 		ReconcileDeferHook: GinkgoRecover,
 	}

@@ -28,7 +28,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	resourcehelper "k8s.io/component-helpers/resource"
 	"k8s.io/utils/ptr"
+	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	apicommon "github.com/netgroup-polito/CrownLabs/operators/api/common"
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
@@ -189,9 +191,9 @@ func CrownJobBatchJob(crownJob *clv1alpha2.CrownJob, opts *CrownJobJobOpts) (*ba
 			Name:      crownJob.Name,
 			Namespace: crownJob.Namespace,
 			Labels: map[string]string{
-				KueueQueueNameLabel:     CrownJobQueueName(opts.Workspace),
-				KueuePriorityClassLabel: CrownJobPriorityClassName(opts.Workspace),
-				LabelCrownJobKey:        crownJob.Name,
+				kueueconstants.QueueLabel:                 CrownJobQueueName(opts.Workspace),
+				kueueconstants.WorkloadPriorityClassLabel: CrownJobPriorityClassName(opts.Workspace),
+				LabelCrownJobKey:                          crownJob.Name,
 			},
 			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(crownJob, clv1alpha2.GroupVersion.WithKind("CrownJob"))},
 		},
@@ -329,26 +331,11 @@ func CrownJobMaxRunTime(ctx context.Context, crownJobValue, templateValue string
 // PodEffectiveRequests returns the resource requests of a pod as the scheduler and Kueue count them, following the rule
 // of Kubernetes for sidecars (init containers with restartPolicy Always), which keep running beside the containers:
 // for each resource, the largest between the sum of the requests of the containers and of all the sidecars, and the
-// request of each other init container plus those of the sidecars started before it.
+// request of each other init container plus those of the sidecars started before it. It is computed by
+// k8s.io/component-helpers/resource.PodRequests, without the pod overhead and the pod-level resources, which the pod
+// template of a job does not set.
 func PodEffectiveRequests(spec *corev1.PodSpec) corev1.ResourceList {
-	requests := corev1.ResourceList{}
-	for i := range spec.Containers {
-		requests = addResourceList(requests, spec.Containers[i].Resources.Requests)
-	}
-	initRequests, sidecarRequests := corev1.ResourceList{}, corev1.ResourceList{}
-	for i := range spec.InitContainers {
-		container := &spec.InitContainers[i]
-		var containerRequests corev1.ResourceList
-		if isSidecar(container) {
-			requests = addResourceList(requests, container.Resources.Requests)
-			sidecarRequests = addResourceList(sidecarRequests, container.Resources.Requests)
-			containerRequests = sidecarRequests
-		} else {
-			containerRequests = addResourceList(container.Resources.Requests, sidecarRequests)
-		}
-		initRequests = maxResourceList(initRequests, containerRequests)
-	}
-	return maxResourceList(requests, initRequests)
+	return resourcehelper.PodRequests(&corev1.Pod{Spec: *spec}, resourcehelper.PodResourcesOptions{ExcludeOverhead: true, SkipPodLevelResources: true})
 }
 
 // podRequestsWithoutSidecars returns the requests of a pod as PodEffectiveRequests counts them, without its sidecars:
@@ -549,20 +536,6 @@ func addResourceList(list, other corev1.ResourceList) corev1.ResourceList {
 		sum := result[name]
 		sum.Add(quantity)
 		result[name] = sum
-	}
-	return result
-}
-
-// maxResourceList returns a copy of the given resource list where each quantity is the larger of the two lists.
-func maxResourceList(list, other corev1.ResourceList) corev1.ResourceList {
-	result := make(corev1.ResourceList, len(list)+len(other))
-	for name, quantity := range list {
-		result[name] = quantity.DeepCopy()
-	}
-	for name, quantity := range other {
-		if current, found := result[name]; !found || quantity.Cmp(current) > 0 {
-			result[name] = quantity.DeepCopy()
-		}
 	}
 	return result
 }

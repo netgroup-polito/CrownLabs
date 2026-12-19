@@ -839,7 +839,7 @@ The CrownJob controllers run each `CrownJob` (see the [Job API](#job-api)) as a 
 - `crownjob-queue` ([queue.go](pkg/controller/crownjob/queue.go)) turns the `jobOptions` of each Workspace into the Kueue ClusterQueue `crownlabs-<workspace>` and the Kueue WorkloadPriorityClass `workspace-<workspace>`, and reports them in the condition `QueueReady` of the Workspace;
 - `crownjob-instance` ([instance.go](pkg/controller/crownjob/instance.go)) keeps an Instance while its jobs run.
 
-The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objects in [kueue.go](pkg/forge/kueue.go) as unstructured objects: the operator has no Go dependency on Kueue.
+The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objects in [kueue.go](pkg/forge/kueue.go) with the Go types of Kueue (`sigs.k8s.io/kueue`, `apis/kueue/v1beta2`) and their apply configurations, so that a change of the Kueue API is checked by the compiler. The ClusterQueue, the WorkloadPriorityClass, the LocalQueues and the ServiceAccount, Role and RoleBinding of the log helpers are written with server-side apply, with the field manager `crownlabs-crownjob`; the ResourceFlavor is created if missing.
 
 ### How a job runs
 
@@ -898,12 +898,12 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 
 - The condition is removed with `jobOptions`.
 - It is written only when it changes: `lastTransitionTime` changes only with `status`, and `observedGeneration` is the generation of the Workspace.
-- It is written with server-side apply on the status subresource, with the field manager `crownlabs-crownjob`, and the object applied holds only this condition. The workspace controller writes the rest of the status with an update, which keeps the condition.
+- It is written through the status subresource with a merge patch from the Workspace as read, as the instance and shared volume controllers write their statuses: the patch holds only the conditions, so the fields written by another client meanwhile are kept. The workspace controller writes the rest of the status with an update.
 - The check that the `requests` of all the job queues fit in the job capacity, with its reasons, is left to the follow-up pull request on queue policies.
 
 ### Requirements and configuration
 
-The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (tested with v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default). With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass and Workload kinds.
+The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is built with the Go module `sigs.k8s.io/kueue` v0.16.9; tested on a cluster with Kueue v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default). With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass and Workload kinds.
 
 | CLI flag | Default | Helm value (umbrella chart) |
 | --- | --- | --- |
