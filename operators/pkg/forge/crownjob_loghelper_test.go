@@ -15,6 +15,7 @@
 package forge_test
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -22,7 +23,6 @@ import (
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
@@ -237,31 +237,43 @@ var _ = Describe("CrownJob log helper forging (the save-log sidecar)", func() {
 	})
 
 	Describe("The permissions of the log helpers", func() {
+		// sent returns what an apply of the given apply configuration sends to the API server, as a map.
+		sent := func(applyConfiguration interface{}) map[string]interface{} {
+			raw, err := json.Marshal(applyConfiguration)
+			ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			obj := map[string]interface{}{}
+			ExpectWithOffset(1, json.Unmarshal(raw, &obj)).To(Succeed())
+			return obj
+		}
+		metadata := map[string]interface{}{
+			"name": "crownjob-log-reader", "namespace": namespace,
+			"labels": map[string]interface{}{"crownlabs.polito.it/managed-by": "crownjob"},
+		}
+
 		It("Should forge a ServiceAccount with the managed-by label", func() {
-			sa := forge.CrownJobLogReaderServiceAccount(namespace)
-			Expect(sa.Name).To(Equal("crownjob-log-reader"))
-			Expect(sa.Namespace).To(Equal(namespace))
-			Expect(sa.Labels).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
-			Expect(sa.APIVersion).To(Equal("v1"))
-			Expect(sa.Kind).To(Equal("ServiceAccount"))
+			Expect(sent(forge.CrownJobLogReaderServiceAccount(namespace))).To(Equal(map[string]interface{}{
+				"apiVersion": "v1", "kind": "ServiceAccount", "metadata": metadata,
+			}))
 		})
 
 		It("Should forge a Role that can only get and list pods, and get their logs", func() {
-			role := forge.CrownJobLogReaderRole(namespace)
-			Expect(role.Name).To(Equal("crownjob-log-reader"))
-			Expect(role.Labels).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
-			Expect(role.Rules).To(Equal([]rbacv1.PolicyRule{
-				{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list"}},
-				{APIGroups: []string{""}, Resources: []string{"pods/log"}, Verbs: []string{"get"}},
+			Expect(sent(forge.CrownJobLogReaderRole(namespace))).To(Equal(map[string]interface{}{
+				"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "metadata": metadata,
+				"rules": []interface{}{
+					map[string]interface{}{"apiGroups": []interface{}{""}, "resources": []interface{}{"pods"}, "verbs": []interface{}{"get", "list"}},
+					map[string]interface{}{"apiGroups": []interface{}{""}, "resources": []interface{}{"pods/log"}, "verbs": []interface{}{"get"}},
+				},
 			}))
 		})
 
 		It("Should forge a RoleBinding of that Role to that ServiceAccount", func() {
-			rb := forge.CrownJobLogReaderRoleBinding(namespace)
-			Expect(rb.Name).To(Equal("crownjob-log-reader"))
-			Expect(rb.Labels).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
-			Expect(rb.RoleRef).To(Equal(rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "crownjob-log-reader"}))
-			Expect(rb.Subjects).To(Equal([]rbacv1.Subject{{Kind: "ServiceAccount", Name: "crownjob-log-reader", Namespace: namespace}}))
+			Expect(sent(forge.CrownJobLogReaderRoleBinding(namespace))).To(Equal(map[string]interface{}{
+				"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "metadata": metadata,
+				"roleRef": map[string]interface{}{"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "crownjob-log-reader"},
+				"subjects": []interface{}{
+					map[string]interface{}{"kind": "ServiceAccount", "name": "crownjob-log-reader", "namespace": namespace},
+				},
+			}))
 		})
 	})
 })

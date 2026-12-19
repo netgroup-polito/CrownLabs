@@ -19,8 +19,10 @@ import (
 	"fmt"
 	"time"
 
-	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/crownjob"
@@ -95,16 +97,22 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 
 	return (&crownjob.QueueReconciler{
 		Client:      mgr.GetClient(),
+		APIReader:   mgr.GetAPIReader(),
 		TargetLabel: targetLabel,
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles)
 }
 
-// checkKueueKinds returns an error if the cluster does not serve the Kueue kinds used by the CrownJob controllers.
+// checkKueueKinds returns an error if the cluster does not serve the Kueue kinds used by the CrownJob controllers, in
+// the version of the Go types of Kueue (kueuev1beta2.GroupVersion).
 func checkKueueKinds(mgr manager.Manager) error {
-	for _, gvk := range []schema.GroupVersionKind{
-		forge.KueueClusterQueueGVK, forge.KueueLocalQueueGVK, forge.KueueResourceFlavorGVK,
-		forge.KueueWorkloadPriorityClassGVK, forge.KueueWorkloadGVK,
+	for _, obj := range []runtime.Object{
+		&kueuev1beta2.ClusterQueue{}, &kueuev1beta2.LocalQueue{}, &kueuev1beta2.ResourceFlavor{},
+		&kueuev1beta2.WorkloadPriorityClass{}, &kueuev1beta2.Workload{},
 	} {
+		gvk, err := apiutil.GVKForObject(obj, mgr.GetScheme())
+		if err != nil {
+			return fmt.Errorf("the CrownJob controller needs the Kueue types in the scheme of the operator: %w", err)
+		}
 		if _, err := mgr.GetRESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version); err != nil {
 			return fmt.Errorf("the CrownJob controller needs Kueue, but the cluster does not serve %s %s (%w): install Kueue, or set --enable-crownjob=false",
 				gvk.Kind, gvk.GroupVersion(), err)

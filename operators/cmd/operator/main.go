@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -56,6 +57,7 @@ func init() {
 	utilruntime.Must(virtv1.AddToScheme(rscheme))
 	utilruntime.Must(cdiv1beta1.AddToScheme(rscheme))
 	utilruntime.Must(gatewayv1.Install(rscheme))
+	utilruntime.Must(kueuev1beta2.AddToScheme(rscheme))
 }
 
 func main() {

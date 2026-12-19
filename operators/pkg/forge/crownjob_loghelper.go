@@ -20,7 +20,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	rbacv1ac "k8s.io/client-go/applyconfigurations/rbac/v1"
 	"k8s.io/utils/ptr"
 )
 
@@ -111,40 +112,21 @@ func crownJobLogTokenVolume() corev1.Volume {
 
 // CrownJobLogReaderServiceAccount forges the ServiceAccount of the job pods of a namespace, whose token only their log
 // helpers mount.
-func CrownJobLogReaderServiceAccount(namespace string) *corev1.ServiceAccount {
-	return &corev1.ServiceAccount{
-		TypeMeta:   metav1.TypeMeta{APIVersion: corev1.SchemeGroupVersion.String(), Kind: "ServiceAccount"},
-		ObjectMeta: crownJobLogReaderMeta(namespace),
-	}
+func CrownJobLogReaderServiceAccount(namespace string) *corev1ac.ServiceAccountApplyConfiguration {
+	return corev1ac.ServiceAccount(CrownJobLogReaderName, namespace).WithLabels(crownJobManagedByLabels())
 }
 
 // CrownJobLogReaderRole forges the Role of the log helpers of a namespace: it can only read the pods and their logs.
-func CrownJobLogReaderRole(namespace string) *rbacv1.Role {
-	return &rbacv1.Role{
-		TypeMeta:   metav1.TypeMeta{APIVersion: rbacv1.SchemeGroupVersion.String(), Kind: "Role"},
-		ObjectMeta: crownJobLogReaderMeta(namespace),
-		Rules: []rbacv1.PolicyRule{
-			{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"get", "list"}},
-			{APIGroups: []string{""}, Resources: []string{"pods/log"}, Verbs: []string{"get"}},
-		},
-	}
+func CrownJobLogReaderRole(namespace string) *rbacv1ac.RoleApplyConfiguration {
+	return rbacv1ac.Role(CrownJobLogReaderName, namespace).WithLabels(crownJobManagedByLabels()).WithRules(
+		rbacv1ac.PolicyRule().WithAPIGroups("").WithResources("pods").WithVerbs("get", "list"),
+		rbacv1ac.PolicyRule().WithAPIGroups("").WithResources("pods/log").WithVerbs("get"),
+	)
 }
 
 // CrownJobLogReaderRoleBinding forges the RoleBinding granting the Role of the log helpers to their ServiceAccount.
-func CrownJobLogReaderRoleBinding(namespace string) *rbacv1.RoleBinding {
-	return &rbacv1.RoleBinding{
-		TypeMeta:   metav1.TypeMeta{APIVersion: rbacv1.SchemeGroupVersion.String(), Kind: "RoleBinding"},
-		ObjectMeta: crownJobLogReaderMeta(namespace),
-		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: CrownJobLogReaderName},
-		Subjects:   []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: CrownJobLogReaderName, Namespace: namespace}},
-	}
-}
-
-// crownJobLogReaderMeta returns the metadata of the objects of the log helpers of a namespace.
-func crownJobLogReaderMeta(namespace string) metav1.ObjectMeta {
-	return metav1.ObjectMeta{
-		Name:      CrownJobLogReaderName,
-		Namespace: namespace,
-		Labels:    map[string]string{LabelManagedByKey: labelManagedByCrownJobValue},
-	}
+func CrownJobLogReaderRoleBinding(namespace string) *rbacv1ac.RoleBindingApplyConfiguration {
+	return rbacv1ac.RoleBinding(CrownJobLogReaderName, namespace).WithLabels(crownJobManagedByLabels()).
+		WithRoleRef(rbacv1ac.RoleRef().WithAPIGroup(rbacv1.GroupName).WithKind("Role").WithName(CrownJobLogReaderName)).
+		WithSubjects(rbacv1ac.Subject().WithKind(rbacv1.ServiceAccountKind).WithName(CrownJobLogReaderName).WithNamespace(namespace))
 }

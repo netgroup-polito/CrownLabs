@@ -18,14 +18,13 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
@@ -48,59 +47,62 @@ var _ = Describe("Kueue objects forging", func() {
 		}
 	})
 
-	workspaceOwner := metav1.OwnerReference{
-		APIVersion: "crownlabs.polito.it/v1alpha1", Kind: "Workspace", Name: "ws", UID: "ws-uid",
-		Controller: ptr.To(true), BlockOwnerDeletion: ptr.To(true),
+	// sent returns the object that an apply sends to the API server: the apply configuration marshaled to JSON, read
+	// back as a map, so that every field it holds is compared, and no other.
+	sent := func(applyConfiguration interface{}) map[string]interface{} {
+		raw, err := json.Marshal(applyConfiguration)
+		ExpectWithOffset(1, err).ToNot(HaveOccurred())
+		obj := map[string]interface{}{}
+		ExpectWithOffset(1, json.Unmarshal(raw, &obj)).To(Succeed())
+		return obj
 	}
 
-	resourceGroup := func(queue *unstructured.Unstructured) map[string]interface{} {
-		groups, found, err := unstructured.NestedSlice(queue.Object, "spec", "resourceGroups")
-		Expect(err).ToNot(HaveOccurred())
-		Expect(found).To(BeTrue())
-		Expect(groups).To(HaveLen(1))
-		return groups[0].(map[string]interface{})
+	workspaceOwner := map[string]interface{}{
+		"apiVersion": "crownlabs.polito.it/v1alpha1", "kind": "Workspace", "name": "ws", "uid": "ws-uid",
+		"controller": true, "blockOwnerDeletion": true,
 	}
+	managedBy := map[string]interface{}{"crownlabs.polito.it/managed-by": "crownjob"}
 
-	flavorResources := func(group map[string]interface{}) []interface{} {
-		flavors := group["flavors"].([]interface{})
-		Expect(flavors).To(HaveLen(1))
-		flavor := flavors[0].(map[string]interface{})
-		Expect(flavor["name"]).To(Equal("crownlabs-default"))
-		return flavor["resources"].([]interface{})
+	// clusterQueue returns what the apply of the ClusterQueue of the workspace sends, with the given covered resources
+	// and nominal quotas (pairs of name and quota).
+	clusterQueue := func(quotas ...string) map[string]interface{} {
+		covered := []interface{}{}
+		resources := []interface{}{}
+		for i := 0; i < len(quotas); i += 2 {
+			covered = append(covered, quotas[i])
+			resources = append(resources, map[string]interface{}{"name": quotas[i], "nominalQuota": quotas[i+1]})
+		}
+		return map[string]interface{}{
+			"apiVersion": "kueue.x-k8s.io/v1beta2",
+			"kind":       "ClusterQueue",
+			"metadata": map[string]interface{}{
+				"name": "crownlabs-ws", "labels": managedBy, "ownerReferences": []interface{}{workspaceOwner},
+			},
+			"spec": map[string]interface{}{
+				"namespaceSelector": map[string]interface{}{"matchLabels": map[string]interface{}{"crownlabs.polito.it/type": "tenant"}},
+				"queueingStrategy":  "BestEffortFIFO",
+				"resourceGroups": []interface{}{map[string]interface{}{
+					"coveredResources": covered,
+					"flavors":          []interface{}{map[string]interface{}{"name": "crownlabs-default", "resources": resources}},
+				}},
+			},
+		}
 	}
 
 	Describe("The forge.KueueClusterQueue function", func() {
 		When("limits does not list memory", func() {
 			It("Should cover cpu, memory, then the other keys sorted, with memory at the no-limit value", func() {
-				queue := forge.KueueClusterQueue(&workspace)
-				Expect(queue.GroupVersionKind()).To(Equal(forge.KueueClusterQueueGVK))
-				Expect(queue.GetAPIVersion()).To(Equal("kueue.x-k8s.io/v1beta2"))
-				Expect(queue.GetName()).To(Equal("crownlabs-ws"))
-				Expect(queue.GetNamespace()).To(BeEmpty())
-				Expect(queue.GetOwnerReferences()).To(ConsistOf(workspaceOwner))
-				Expect(queue.GetLabels()).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
-
-				group := resourceGroup(queue)
-				Expect(group["coveredResources"]).To(Equal([]interface{}{"cpu", "memory", "amd.com/gpu", "example.com/fpga", "nvidia.com/gpu"}))
-				Expect(flavorResources(group)).To(Equal([]interface{}{
-					map[string]interface{}{"name": "cpu", "nominalQuota": "8"},
-					map[string]interface{}{"name": "memory", "nominalQuota": "100Ti"},
-					map[string]interface{}{"name": "amd.com/gpu", "nominalQuota": "1"},
-					map[string]interface{}{"name": "example.com/fpga", "nominalQuota": "2"},
-					map[string]interface{}{"name": "nvidia.com/gpu", "nominalQuota": "4"},
-				}))
+				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue(
+					"cpu", "8", "memory", "100Ti", "amd.com/gpu", "1", "example.com/fpga", "2", "nvidia.com/gpu", "4")))
 			})
 
 			It("Should select the tenant namespaces, use BestEffortFIFO, and set no cohort and no preemption", func() {
-				spec, _, err := unstructured.NestedMap(forge.KueueClusterQueue(&workspace).Object, "spec")
-				Expect(err).ToNot(HaveOccurred())
-				Expect(spec).To(HaveKeyWithValue("namespaceSelector", map[string]interface{}{
-					"matchLabels": map[string]interface{}{"crownlabs.polito.it/type": "tenant"},
-				}))
-				Expect(spec).To(HaveKeyWithValue("queueingStrategy", "BestEffortFIFO"))
-				Expect(spec).ToNot(HaveKey("cohortName"))
-				Expect(spec).ToNot(HaveKey("preemption"))
-				Expect(spec).To(HaveLen(3))
+				queue := forge.KueueClusterQueue(&workspace)
+				Expect(*queue.Spec.QueueingStrategy).To(Equal(kueuev1beta2.BestEffortFIFO))
+				Expect(queue.Spec.NamespaceSelector.MatchLabels).To(Equal(map[string]string{"crownlabs.polito.it/type": "tenant"}))
+				Expect(queue.Spec.CohortName).To(BeNil())
+				Expect(queue.Spec.Preemption).To(BeNil())
+				Expect(sent(queue)["spec"]).To(HaveLen(3))
 			})
 		})
 
@@ -110,13 +112,8 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 
 			It("Should still cover cpu and memory, at the no-limit values", func() {
-				group := resourceGroup(forge.KueueClusterQueue(&workspace))
-				Expect(group["coveredResources"]).To(Equal([]interface{}{"cpu", "memory", "nvidia.com/gpu"}))
-				Expect(flavorResources(group)).To(Equal([]interface{}{
-					map[string]interface{}{"name": "cpu", "nominalQuota": "10k"},
-					map[string]interface{}{"name": "memory", "nominalQuota": "100Ti"},
-					map[string]interface{}{"name": "nvidia.com/gpu", "nominalQuota": "2"},
-				}))
+				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue(
+					"cpu", "10k", "memory", "100Ti", "nvidia.com/gpu", "2")))
 			})
 		})
 
@@ -128,12 +125,7 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 
 			It("Should cover only cpu and memory, with the limits values", func() {
-				group := resourceGroup(forge.KueueClusterQueue(&workspace))
-				Expect(group["coveredResources"]).To(Equal([]interface{}{"cpu", "memory"}))
-				Expect(flavorResources(group)).To(Equal([]interface{}{
-					map[string]interface{}{"name": "cpu", "nominalQuota": "1"},
-					map[string]interface{}{"name": "memory", "nominalQuota": "6Gi"},
-				}))
+				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue("cpu", "1", "memory", "6Gi")))
 			})
 		})
 
@@ -141,8 +133,7 @@ var _ = Describe("Kueue objects forging", func() {
 			BeforeEach(func() { workspace.Spec.JobOptions.QueueLimits.Limits = nil })
 
 			It("Should cover cpu and memory at the no-limit values", func() {
-				group := resourceGroup(forge.KueueClusterQueue(&workspace))
-				Expect(group["coveredResources"]).To(Equal([]interface{}{"cpu", "memory"}))
+				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue("cpu", "10k", "memory", "100Ti")))
 			})
 		})
 	})
@@ -179,26 +170,27 @@ var _ = Describe("Kueue objects forging", func() {
 
 	Describe("The forge.KueueWorkloadPriorityClass function", func() {
 		It("Should forge the class workspace-<name>, owned by the workspace, with the managed-by label and a description", func() {
-			class := forge.KueueWorkloadPriorityClass(&workspace)
-			Expect(class.GroupVersionKind()).To(Equal(forge.KueueWorkloadPriorityClassGVK))
-			Expect(class.GetName()).To(Equal("workspace-ws"))
-			Expect(class.GetNamespace()).To(BeEmpty())
-			Expect(class.GetLabels()).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
-			Expect(class.GetOwnerReferences()).To(ConsistOf(workspaceOwner))
-			Expect(class.Object["description"]).To(Equal("The priority of the jobs of the CrownLabs workspace ws."))
-			// The class has no spec: only these fields, and the value.
-			Expect(class.Object).To(HaveLen(5))
+			Expect(sent(forge.KueueWorkloadPriorityClass(&workspace))).To(Equal(map[string]interface{}{
+				"apiVersion": "kueue.x-k8s.io/v1beta2",
+				"kind":       "WorkloadPriorityClass",
+				"metadata": map[string]interface{}{
+					"name": "workspace-ws", "labels": managedBy, "ownerReferences": []interface{}{workspaceOwner},
+				},
+				// The class has no spec: only these fields.
+				"value":       float64(100),
+				"description": "The priority of the jobs of the CrownLabs workspace ws.",
+			}))
 		})
 
 		It("Should use 100, the default of the CRD, when the jobOptions set no priority", func() {
 			Expect(workspace.Spec.JobOptions.Priority).To(BeNil())
-			Expect(forge.KueueWorkloadPriorityClass(&workspace).Object["value"]).To(Equal(int64(100)))
+			Expect(forge.KueueWorkloadPriorityClass(&workspace).Value).To(Equal(ptr.To[int32](100)))
 		})
 
 		DescribeTable("Using the priority of the jobOptions as the value",
 			func(priority int32) {
 				workspace.Spec.JobOptions.Priority = ptr.To(priority)
-				Expect(forge.KueueWorkloadPriorityClass(&workspace).Object["value"]).To(Equal(int64(priority)))
+				Expect(forge.KueueWorkloadPriorityClass(&workspace).Value).To(Equal(ptr.To(priority)))
 			},
 			Entry("0, which is not the same as no priority", int32(0)),
 			Entry("500", int32(500)),
@@ -208,55 +200,25 @@ var _ = Describe("Kueue objects forging", func() {
 
 	Describe("The forge.KueueLocalQueue function", func() {
 		It("Should forge the LocalQueue in the given namespace, pointing to the ClusterQueue of the workspace", func() {
-			queue := forge.KueueLocalQueue(&workspace, "tenant-student")
-			Expect(queue.GroupVersionKind()).To(Equal(forge.KueueLocalQueueGVK))
-			Expect(queue.GetName()).To(Equal("crownlabs-ws"))
-			Expect(queue.GetNamespace()).To(Equal("tenant-student"))
-			Expect(queue.GetOwnerReferences()).To(ConsistOf(workspaceOwner))
-			Expect(queue.Object["spec"]).To(Equal(map[string]interface{}{"clusterQueue": "crownlabs-ws"}))
+			Expect(sent(forge.KueueLocalQueue(&workspace, "tenant-student"))).To(Equal(map[string]interface{}{
+				"apiVersion": "kueue.x-k8s.io/v1beta2",
+				"kind":       "LocalQueue",
+				"metadata": map[string]interface{}{
+					"name": "crownlabs-ws", "namespace": "tenant-student", "labels": managedBy,
+					"ownerReferences": []interface{}{workspaceOwner},
+				},
+				"spec": map[string]interface{}{"clusterQueue": "crownlabs-ws"},
+			}))
 		})
 	})
 
 	Describe("The forge.KueueResourceFlavor function", func() {
 		It("Should forge the crownlabs-default ResourceFlavor with an empty spec and no owner", func() {
 			flavor := forge.KueueResourceFlavor()
-			Expect(flavor.GroupVersionKind()).To(Equal(forge.KueueResourceFlavorGVK))
-			Expect(flavor.GetName()).To(Equal("crownlabs-default"))
-			Expect(flavor.GetOwnerReferences()).To(BeEmpty())
-			Expect(flavor.Object["spec"]).To(Equal(map[string]interface{}{}))
-		})
-	})
-
-	Describe("The forge.WorkspaceQueueReadyStatus function", func() {
-		It("Should forge only apiVersion, kind, metadata.name and status.conditions, with the given condition", func() {
-			transition := metav1.NewTime(time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC))
-			obj, err := forge.WorkspaceQueueReadyStatus("ws", &metav1.Condition{
-				Type: clv1alpha1.WorkspaceConditionQueueReady, Status: metav1.ConditionFalse, Reason: "NameTooLong",
-				Message: "too long", ObservedGeneration: 3, LastTransitionTime: transition,
-			})
-			Expect(err).ToNot(HaveOccurred())
-			Expect(obj.Object).To(Equal(map[string]interface{}{
-				"apiVersion": "crownlabs.polito.it/v1alpha1",
-				"kind":       "Workspace",
-				"metadata":   map[string]interface{}{"name": "ws"},
-				"status": map[string]interface{}{"conditions": []interface{}{map[string]interface{}{
-					"type": "QueueReady", "status": "False", "reason": "NameTooLong", "message": "too long",
-					"observedGeneration": int64(3), "lastTransitionTime": "2026-11-30T10:00:00Z",
-				}}},
-			}))
-			raw, err := json.Marshal(obj)
-			Expect(err).ToNot(HaveOccurred())
-			for _, field := range []string{`"spec"`, `"namespace"`, `"ready"`, `"subscription"`} {
-				Expect(string(raw)).ToNot(ContainSubstring(field))
-			}
-		})
-
-		It("Should forge an empty list of conditions when the condition is nil, so that an apply removes it", func() {
-			obj, err := forge.WorkspaceQueueReadyStatus("ws", nil)
-			Expect(err).ToNot(HaveOccurred())
-			Expect(obj.GetName()).To(Equal("ws"))
-			Expect(obj.Object["status"]).To(Equal(map[string]interface{}{"conditions": []interface{}{}}))
-			Expect(obj.Object).To(HaveLen(4))
+			Expect(flavor.Name).To(Equal("crownlabs-default"))
+			Expect(flavor.Labels).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
+			Expect(flavor.OwnerReferences).To(BeEmpty())
+			Expect(flavor.Spec).To(Equal(kueuev1beta2.ResourceFlavorSpec{}))
 		})
 	})
 })

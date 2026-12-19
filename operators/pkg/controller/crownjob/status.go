@@ -24,10 +24,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
@@ -37,7 +38,7 @@ import (
 // observeJob sets the status of the CrownJob from the state of its Job, reading the pod of the Job and its Kueue
 // Workload only when needed. When the Job ends, the terminal message ends with the sentence about the log of its pod.
 func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJob, job *batchv1.Job) (ctrl.Result, error) {
-	workspace := strings.TrimPrefix(job.Labels[forge.KueueQueueNameLabel], forge.CrownJobQueuePrefix)
+	workspace := strings.TrimPrefix(job.Labels[kueueconstants.QueueLabel], forge.CrownJobQueuePrefix)
 
 	if jobConditionTrue(job, batchv1.JobComplete) != nil {
 		pod, err := r.jobPod(ctx, job)
@@ -272,10 +273,9 @@ func eventTime(event *corev1.Event) time.Time {
 // quotaReached returns whether the Kueue Workload of the given Job is waiting because its ClusterQueue does not
 // have enough unused quota. A missing Workload kind (e.g., in tests) or a read error count as "no".
 func (r *Reconciler) quotaReached(ctx context.Context, job *batchv1.Job) bool {
-	workloads := &unstructured.UnstructuredList{}
-	workloads.SetGroupVersionKind(forge.KueueWorkloadGVK.GroupVersion().WithKind(forge.KueueWorkloadGVK.Kind + "List"))
-	if err := r.APIReader.List(ctx, workloads, client.InNamespace(job.Namespace),
-		client.MatchingLabels{forge.KueueJobUIDLabel: string(job.UID)}); err != nil {
+	var workloads kueuev1beta2.WorkloadList
+	if err := r.APIReader.List(ctx, &workloads, client.InNamespace(job.Namespace),
+		client.MatchingLabels{kueueconstants.JobUIDLabel: string(job.UID)}); err != nil {
 		if !meta.IsNoMatchError(err) {
 			ctrl.LoggerFrom(ctx).Error(err, "failed retrieving the workload of the job")
 		}
@@ -286,15 +286,11 @@ func (r *Reconciler) quotaReached(ctx context.Context, job *batchv1.Job) bool {
 		if !metav1.IsControlledBy(&workloads.Items[i], job) {
 			continue
 		}
-		conditions, _, _ := unstructured.NestedSlice(workloads.Items[i].Object, "status", "conditions")
-		for _, c := range conditions {
-			condition, ok := c.(map[string]interface{})
-			if !ok || condition["type"] != forge.KueueConditionQuotaReserved || condition["status"] != string(metav1.ConditionFalse) {
-				continue
-			}
-			message, _ := condition["message"].(string)
-			return strings.Contains(strings.ToLower(message), kueueInsufficientQuota)
+		condition := meta.FindStatusCondition(workloads.Items[i].Status.Conditions, kueuev1beta2.WorkloadQuotaReserved)
+		if condition == nil || condition.Status != metav1.ConditionFalse {
+			continue
 		}
+		return strings.Contains(strings.ToLower(condition.Message), kueueInsufficientQuota)
 	}
 	return false
 }

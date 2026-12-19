@@ -19,6 +19,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -35,13 +36,16 @@ import (
 // applyLogReader applies the ServiceAccount, Role and RoleBinding of the log reader of the given namespace, shared by
 // its job pods. It must be done before a Job is created: a pod naming a missing ServiceAccount is refused.
 func (r *Reconciler) applyLogReader(ctx context.Context, namespace string) error {
-	for _, obj := range []client.Object{
-		forge.CrownJobLogReaderServiceAccount(namespace),
-		forge.CrownJobLogReaderRole(namespace),
-		forge.CrownJobLogReaderRoleBinding(namespace),
+	for _, obj := range []struct {
+		kind  string
+		apply runtime.ApplyConfiguration
+	}{
+		{"ServiceAccount", forge.CrownJobLogReaderServiceAccount(namespace)},
+		{"Role", forge.CrownJobLogReaderRole(namespace)},
+		{"RoleBinding", forge.CrownJobLogReaderRoleBinding(namespace)},
 	} {
-		if err := r.Patch(ctx, obj, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
-			ctrl.LoggerFrom(ctx).Error(err, "failed to apply the log reader", "kind", obj.GetObjectKind().GroupVersionKind().Kind)
+		if err := r.Apply(ctx, obj.apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
+			ctrl.LoggerFrom(ctx).Error(err, "failed to apply the log reader", "kind", obj.kind)
 			return err
 		}
 	}

@@ -26,12 +26,13 @@ import (
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -172,8 +173,7 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 				"The job queue of workspace ws-late is not ready yet: your job will start when it is.")
 			_, err := getJob(cj.Name)
 			Expect(kerrors.IsNotFound(err)).To(BeTrue())
-			localQueue := &unstructured.Unstructured{}
-			localQueue.SetGroupVersionKind(forge.KueueLocalQueueGVK)
+			localQueue := &kueuev1beta2.LocalQueue{}
 			Expect(kerrors.IsNotFound(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: "crownlabs-ws-late"}, localQueue))).To(BeTrue())
 			inst, err := getInstance("inst-qlate")
 			Expect(err).ToNot(HaveOccurred())
@@ -197,8 +197,7 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 			_, err := queueReconciler.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 			Expect(err).ToNot(HaveOccurred())
 
-			class := &unstructured.Unstructured{}
-			class.SetGroupVersionKind(forge.KueueWorkloadPriorityClassGVK)
+			class := &kueuev1beta2.WorkloadPriorityClass{}
 			classKey := types.NamespacedName{Name: "workspace-ws-noclass"}
 			Expect(k8sClient.Get(ctx, classKey, class)).To(Succeed())
 
@@ -209,8 +208,7 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 
 			By("Deleting the class by hand: the ClusterQueue still exists")
 			Expect(k8sClient.Delete(ctx, class)).To(Succeed())
-			queue := &unstructured.Unstructured{}
-			queue.SetGroupVersionKind(forge.KueueClusterQueueGVK)
+			queue := &kueuev1beta2.ClusterQueue{}
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "crownlabs-ws-noclass"}, queue)).To(Succeed())
 
 			cj := newCrownJob("inst-noclass", sh, "")
@@ -232,7 +230,7 @@ var _ = Describe("The CrownJob controller, before the Job exists (P10)", func() 
 			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws-noclass.")
 			job, err := getJob(cj.Name)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(job.Labels).To(HaveKeyWithValue(forge.KueuePriorityClassLabel, "workspace-ws-noclass"))
+			Expect(job.Labels).To(HaveKeyWithValue(kueueconstants.WorkloadPriorityClassLabel, "workspace-ws-noclass"))
 		})
 	})
 

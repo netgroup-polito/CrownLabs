@@ -39,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
@@ -256,8 +257,8 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 	}
 
 	localQueue := forge.KueueLocalQueue(inputs.workspace, crownJob.Namespace)
-	if err := r.Patch(ctx, localQueue, client.Apply, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
-		log.Error(err, "failed to apply the local queue", "localqueue", klog.KObj(localQueue))
+	if err := r.Apply(ctx, localQueue, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
+		log.Error(err, "failed to apply the local queue", "localqueue", klog.KRef(crownJob.Namespace, forge.CrownJobQueueName(inputs.workspace.Name)))
 		return ctrl.Result{}, err
 	}
 	// The ServiceAccount of the job pods, before the Job: a pod naming a missing ServiceAccount is refused.
@@ -278,7 +279,7 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 			return ctrl.Result{}, err
 		}
 	}
-	log.Info("job created", "job", klog.KObj(job), "queue", job.Labels[forge.KueueQueueNameLabel])
+	log.Info("job created", "job", klog.KObj(job), "queue", job.Labels[kueueconstants.QueueLabel])
 
 	crownJob.Status.RunFolder = forge.CrownJobRunFolder(crownJob.Name)
 	setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonInQueue, fmt.Sprintf(msgInQueue, inputs.workspace.Name))

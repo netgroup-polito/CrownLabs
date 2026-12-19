@@ -21,33 +21,18 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueac "sigs.k8s.io/kueue/client-go/applyconfiguration/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 )
 
-// The Kueue objects are handled as unstructured objects, to avoid a Go dependency on Kueue
-// (whose current versions require newer Go, Kubernetes and controller-runtime versions).
+// The Kueue objects are forged with the Go types of Kueue (sigs.k8s.io/kueue/apis/kueue/v1beta2) and their apply
+// configurations, so that a change of the Kueue API is checked by the compiler.
 
 const (
-	// KueueGroup -> the API group of Kueue.
-	KueueGroup = "kueue.x-k8s.io"
-	// KueueVersion -> the version of the Kueue API used by CrownLabs.
-	KueueVersion = "v1beta2"
-
-	// KueueQueueNameLabel -> the label of a Job naming the LocalQueue it is submitted to.
-	KueueQueueNameLabel = "kueue.x-k8s.io/queue-name"
-	// KueuePriorityClassLabel -> the label of a Job naming its WorkloadPriorityClass.
-	KueuePriorityClassLabel = "kueue.x-k8s.io/priority-class"
-	// KueueJobUIDLabel -> the label set by Kueue on a Workload, with the UID of its Job.
-	KueueJobUIDLabel = "kueue.x-k8s.io/job-uid"
-
-	// KueueConditionQuotaReserved -> the Workload condition telling whether quota is reserved in a ClusterQueue.
-	KueueConditionQuotaReserved = "QuotaReserved"
-
 	// CrownJobFieldManager -> the field manager used to apply the Kueue objects.
 	CrownJobFieldManager = "crownlabs-crownjob"
 	// CrownJobQueuePrefix -> the prefix of the name of the ClusterQueue and LocalQueue of a Workspace.
@@ -65,17 +50,6 @@ const (
 )
 
 var (
-	// KueueClusterQueueGVK -> the GroupVersionKind of a Kueue ClusterQueue.
-	KueueClusterQueueGVK = schema.GroupVersionKind{Group: KueueGroup, Version: KueueVersion, Kind: "ClusterQueue"}
-	// KueueLocalQueueGVK -> the GroupVersionKind of a Kueue LocalQueue.
-	KueueLocalQueueGVK = schema.GroupVersionKind{Group: KueueGroup, Version: KueueVersion, Kind: "LocalQueue"}
-	// KueueResourceFlavorGVK -> the GroupVersionKind of a Kueue ResourceFlavor.
-	KueueResourceFlavorGVK = schema.GroupVersionKind{Group: KueueGroup, Version: KueueVersion, Kind: "ResourceFlavor"}
-	// KueueWorkloadPriorityClassGVK -> the GroupVersionKind of a Kueue WorkloadPriorityClass.
-	KueueWorkloadPriorityClassGVK = schema.GroupVersionKind{Group: KueueGroup, Version: KueueVersion, Kind: "WorkloadPriorityClass"}
-	// KueueWorkloadGVK -> the GroupVersionKind of a Kueue Workload.
-	KueueWorkloadGVK = schema.GroupVersionKind{Group: KueueGroup, Version: KueueVersion, Kind: "Workload"}
-
 	// KueueNoLimitCPU -> the nominal quota of cpu in a job queue whose limits do not list it.
 	// Kueue holds for ever a workload that requests a resource its ClusterQueue does not cover,
 	// so cpu and memory are always covered, with a value that no job reaches.
@@ -147,109 +121,79 @@ func KueueQueueQuotas(limits *clv1alpha1.QueueLimits) []KueueQueueQuota {
 }
 
 // KueueResourceFlavor forges the ResourceFlavor used by every job queue (with an empty spec).
-func KueueResourceFlavor() *unstructured.Unstructured {
-	flavor := kueueObject(KueueResourceFlavorGVK, CrownJobResourceFlavor, "")
-	flavor.Object["spec"] = map[string]interface{}{}
-	return flavor
+func KueueResourceFlavor() *kueuev1beta2.ResourceFlavor {
+	return &kueuev1beta2.ResourceFlavor{
+		ObjectMeta: metav1.ObjectMeta{Name: CrownJobResourceFlavor, Labels: crownJobManagedByLabels()},
+	}
 }
 
 // KueueClusterQueue forges the ClusterQueue of the job queue of the given Workspace, from the queueLimits of its
 // jobOptions. It admits the jobs of the tenant namespaces, in BestEffortFIFO order, without cohort and without preemption.
-func KueueClusterQueue(workspace *clv1alpha1.Workspace) *unstructured.Unstructured {
+func KueueClusterQueue(workspace *clv1alpha1.Workspace) *kueueac.ClusterQueueApplyConfiguration {
 	var limits *clv1alpha1.QueueLimits
 	if workspace.Spec.JobOptions != nil {
 		limits = &workspace.Spec.JobOptions.QueueLimits
 	}
 	quotas := KueueQueueQuotas(limits)
 
-	covered := make([]interface{}, 0, len(quotas))
-	resources := make([]interface{}, 0, len(quotas))
+	covered := make([]corev1.ResourceName, 0, len(quotas))
+	resources := make([]*kueueac.ResourceQuotaApplyConfiguration, 0, len(quotas))
 	for i := range quotas {
-		covered = append(covered, quotas[i].Name.String())
-		resources = append(resources, map[string]interface{}{
-			"name":         quotas[i].Name.String(),
-			"nominalQuota": quotas[i].Quota.String(),
-		})
+		covered = append(covered, quotas[i].Name)
+		resources = append(resources, kueueac.ResourceQuota().WithName(quotas[i].Name).WithNominalQuota(quotas[i].Quota))
 	}
 
-	queue := kueueObject(KueueClusterQueueGVK, CrownJobQueueName(workspace.Name), "")
-	queue.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(workspace, clv1alpha1.GroupVersion.WithKind("Workspace"))})
-	queue.Object["spec"] = map[string]interface{}{
-		"namespaceSelector": map[string]interface{}{
-			"matchLabels": map[string]interface{}{
+	return kueueac.ClusterQueue(CrownJobQueueName(workspace.Name)).
+		WithLabels(crownJobManagedByLabels()).
+		WithOwnerReferences(workspaceOwnerReference(workspace)).
+		WithSpec(kueueac.ClusterQueueSpec().
+			WithNamespaceSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{
 				LabelTypeKey: CrownJobTenantNamespaceSelectorValue,
-			},
-		},
-		"queueingStrategy": "BestEffortFIFO",
-		"resourceGroups": []interface{}{
-			map[string]interface{}{
-				"coveredResources": covered,
-				"flavors": []interface{}{
-					map[string]interface{}{
-						"name":      CrownJobResourceFlavor,
-						"resources": resources,
-					},
-				},
-			},
-		},
-	}
-	return queue
+			})).
+			WithQueueingStrategy(kueuev1beta2.BestEffortFIFO).
+			WithResourceGroups(kueueac.ResourceGroup().
+				WithCoveredResources(covered...).
+				WithFlavors(kueueac.FlavorQuotas().
+					WithName(CrownJobResourceFlavor).
+					WithResources(resources...))))
 }
 
 // KueueWorkloadPriorityClass forges the WorkloadPriorityClass of the jobs of the given Workspace: its value is the
 // priority of the jobOptions of the Workspace, or CrownJobDefaultPriority if they set none. It orders the jobs in the
 // queues of Kueue only: the priority of their pods does not change.
-func KueueWorkloadPriorityClass(workspace *clv1alpha1.Workspace) *unstructured.Unstructured {
+func KueueWorkloadPriorityClass(workspace *clv1alpha1.Workspace) *kueueac.WorkloadPriorityClassApplyConfiguration {
 	priority := CrownJobDefaultPriority
 	if workspace.Spec.JobOptions != nil && workspace.Spec.JobOptions.Priority != nil {
 		priority = *workspace.Spec.JobOptions.Priority
 	}
 
-	class := kueueObject(KueueWorkloadPriorityClassGVK, CrownJobPriorityClassName(workspace.Name), "")
-	class.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(workspace, clv1alpha1.GroupVersion.WithKind("Workspace"))})
-	class.Object["value"] = int64(priority)
-	class.Object["description"] = fmt.Sprintf("The priority of the jobs of the CrownLabs workspace %s.", workspace.Name)
-	return class
+	return kueueac.WorkloadPriorityClass(CrownJobPriorityClassName(workspace.Name)).
+		WithLabels(crownJobManagedByLabels()).
+		WithOwnerReferences(workspaceOwnerReference(workspace)).
+		WithValue(priority).
+		WithDescription(fmt.Sprintf("The priority of the jobs of the CrownLabs workspace %s.", workspace.Name))
 }
 
 // KueueLocalQueue forges the LocalQueue of the job queue of the given Workspace, in the given (tenant) namespace.
-func KueueLocalQueue(workspace *clv1alpha1.Workspace, namespace string) *unstructured.Unstructured {
-	queue := kueueObject(KueueLocalQueueGVK, CrownJobQueueName(workspace.Name), namespace)
-	queue.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(workspace, clv1alpha1.GroupVersion.WithKind("Workspace"))})
-	queue.Object["spec"] = map[string]interface{}{
-		"clusterQueue": CrownJobQueueName(workspace.Name),
-	}
-	return queue
+func KueueLocalQueue(workspace *clv1alpha1.Workspace, namespace string) *kueueac.LocalQueueApplyConfiguration {
+	return kueueac.LocalQueue(CrownJobQueueName(workspace.Name), namespace).
+		WithLabels(crownJobManagedByLabels()).
+		WithOwnerReferences(workspaceOwnerReference(workspace)).
+		WithSpec(kueueac.LocalQueueSpec().WithClusterQueue(kueuev1beta2.ClusterQueueReference(CrownJobQueueName(workspace.Name))))
 }
 
-// WorkspaceQueueReadyStatus forges what the queue controller applies to the status subresource of the given Workspace
-// (server-side apply): an unstructured object with only apiVersion, kind, metadata.name and status.conditions, which
-// holds the given condition (QueueReady), or is empty if it is nil, so that the apply removes the condition that the
-// field manager set. The empty list is sent, not an empty status: when the condition is the only field of the status,
-// removing every field leaves status null, which the CRD refuses (status must be an object). The typed Workspace is
-// not used: its fields without omitempty (e.g., the struct status.namespace) would be applied too, and would fight the
-// workspace controller, which writes them.
-func WorkspaceQueueReadyStatus(workspace string, condition *metav1.Condition) (*unstructured.Unstructured, error) {
-	conditions := []interface{}{}
-	if condition != nil {
-		entry, err := runtime.DefaultUnstructuredConverter.ToUnstructured(condition)
-		if err != nil {
-			return nil, fmt.Errorf("failed converting the condition %s: %w", condition.Type, err)
-		}
-		conditions = append(conditions, entry)
-	}
-	obj := &unstructured.Unstructured{Object: map[string]interface{}{"status": map[string]interface{}{"conditions": conditions}}}
-	obj.SetGroupVersionKind(clv1alpha1.GroupVersion.WithKind("Workspace"))
-	obj.SetName(workspace)
-	return obj, nil
+// crownJobManagedByLabels returns the labels of the objects that the CrownJob controllers apply: the managed-by label.
+func crownJobManagedByLabels() map[string]string {
+	return map[string]string{LabelManagedByKey: labelManagedByCrownJobValue}
 }
 
-// kueueObject forges an unstructured Kueue object of the given kind, with the managed-by label.
-func kueueObject(gvk schema.GroupVersionKind, name, namespace string) *unstructured.Unstructured {
-	obj := &unstructured.Unstructured{}
-	obj.SetGroupVersionKind(gvk)
-	obj.SetName(name)
-	obj.SetNamespace(namespace)
-	obj.SetLabels(map[string]string{LabelManagedByKey: labelManagedByCrownJobValue})
-	return obj
+// workspaceOwnerReference returns the controller reference to the given Workspace, which owns its Kueue objects.
+func workspaceOwnerReference(workspace *clv1alpha1.Workspace) *metav1ac.OwnerReferenceApplyConfiguration {
+	return metav1ac.OwnerReference().
+		WithAPIVersion(clv1alpha1.GroupVersion.String()).
+		WithKind("Workspace").
+		WithName(workspace.Name).
+		WithUID(workspace.UID).
+		WithController(true).
+		WithBlockOwnerDeletion(true)
 }

@@ -28,11 +28,12 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueconstants "sigs.k8s.io/kueue/pkg/controller/constants"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/crownjob"
@@ -418,9 +419,9 @@ var _ = Describe("The CrownJob controller", func() {
 
 			job, err := getJob(cj.Name)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(job.Labels).To(HaveKeyWithValue(forge.KueueQueueNameLabel, "crownlabs-ws"))
+			Expect(job.Labels).To(HaveKeyWithValue(kueueconstants.QueueLabel, "crownlabs-ws"))
 			Expect(job.Labels).To(HaveKeyWithValue(forge.LabelCrownJobKey, cj.Name))
-			Expect(job.Labels).To(HaveKeyWithValue(forge.KueuePriorityClassLabel, "workspace-ws"))
+			Expect(job.Labels).To(HaveKeyWithValue(kueueconstants.WorkloadPriorityClassLabel, "workspace-ws"))
 			Expect(job.OwnerReferences).To(HaveLen(1))
 			Expect(job.OwnerReferences[0].UID).To(Equal(crownJobUID(cj)))
 			Expect(ptr.Deref(job.OwnerReferences[0].Controller, false)).To(BeTrue())
@@ -436,7 +437,7 @@ var _ = Describe("The CrownJob controller", func() {
 			Expect(pod.Labels).To(HaveKeyWithValue("job.crownlabs.polito.it/instance", "inst"))
 			Expect(pod.Labels).To(HaveKeyWithValue("job.crownlabs.polito.it/workspace", workspaceName))
 			Expect(pod.Labels).ToNot(HaveKey(forge.LabelInstanceKey))
-			Expect(pod.Labels).ToNot(HaveKey(forge.KueueQueueNameLabel))
+			Expect(pod.Labels).ToNot(HaveKey(kueueconstants.QueueLabel))
 			Expect(pod.Spec.Containers).To(HaveLen(1))
 			Expect(pod.Spec.Containers[0].Args).To(Equal(sh))
 			Expect(pod.Spec.Containers[0].Command).To(BeNil())
@@ -449,18 +450,16 @@ var _ = Describe("The CrownJob controller", func() {
 			Expect(pod.Spec.ServiceAccountName).To(Equal(forge.CrownJobLogReaderName))
 			Expect(pod.Spec.RuntimeClassName).To(BeNil())
 
-			localQueue := &unstructured.Unstructured{}
-			localQueue.SetGroupVersionKind(forge.KueueLocalQueueGVK)
+			localQueue := &kueuev1beta2.LocalQueue{}
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: tenantNamespace, Name: "crownlabs-ws"}, localQueue)).To(Succeed())
-			Expect(localQueue.Object["spec"]).To(HaveKeyWithValue("clusterQueue", "crownlabs-ws"))
+			Expect(localQueue.Spec.ClusterQueue).To(BeEquivalentTo("crownlabs-ws"))
 			Expect(localQueue.GetOwnerReferences()).To(HaveLen(1))
 			Expect(localQueue.GetOwnerReferences()[0].Kind).To(Equal("Workspace"))
 			Expect(localQueue.GetOwnerReferences()[0].Name).To(Equal(workspaceName))
 
 			// The Workload kind is not installed in envtest (the read fails with NoMatch): the job stays InQueue, without errors.
-			workloads := &unstructured.UnstructuredList{}
-			workloads.SetGroupVersionKind(forge.KueueWorkloadGVK.GroupVersion().WithKind("WorkloadList"))
-			Expect(meta.IsNoMatchError(k8sClient.List(ctx, workloads, client.InNamespace(tenantNamespace)))).To(BeTrue())
+			var workloads kueuev1beta2.WorkloadList
+			Expect(meta.IsNoMatchError(k8sClient.List(ctx, &workloads, client.InNamespace(tenantNamespace)))).To(BeTrue())
 			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
 			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
 		})
@@ -470,13 +469,12 @@ var _ = Describe("The CrownJob controller", func() {
 			reconcileCrownJob(cj)
 			job, err := getJob(cj.Name)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(job.Labels).To(HaveKeyWithValue(forge.KueuePriorityClassLabel, "workspace-ws-prio"))
-			Expect(job.Labels).To(HaveKeyWithValue(forge.KueueQueueNameLabel, "crownlabs-ws-prio"))
+			Expect(job.Labels).To(HaveKeyWithValue(kueueconstants.WorkloadPriorityClassLabel, "workspace-ws-prio"))
+			Expect(job.Labels).To(HaveKeyWithValue(kueueconstants.QueueLabel, "crownlabs-ws-prio"))
 
-			class := &unstructured.Unstructured{}
-			class.SetGroupVersionKind(forge.KueueWorkloadPriorityClassGVK)
-			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: job.Labels[forge.KueuePriorityClassLabel]}, class)).To(Succeed())
-			Expect(class.Object["value"]).To(BeEquivalentTo(500))
+			class := &kueuev1beta2.WorkloadPriorityClass{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: job.Labels[kueueconstants.WorkloadPriorityClassLabel]}, class)).To(Succeed())
+			Expect(class.Value).To(BeEquivalentTo(500))
 		})
 
 		It("Should set the resources of the template job, the GPU count and the runtime class", func() {

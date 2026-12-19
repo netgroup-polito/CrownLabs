@@ -23,10 +23,9 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -153,16 +152,15 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 	// The job queue of the Workspace, created by the queue controller: without its ClusterQueue, Kueue would keep the Job
 	// waiting with no explanation; and for a Job that names a missing WorkloadPriorityClass, Kueue creates no Workload
 	// and records no event, so the Job is never created before its class exists.
+	// They are read with the API reader: the CrownJob controller does not watch them.
 	for _, queueObject := range []struct {
-		gvk  schema.GroupVersionKind
+		obj  client.Object
 		name string
 	}{
-		{forge.KueueClusterQueueGVK, forge.CrownJobQueueName(workspaceName)},
-		{forge.KueueWorkloadPriorityClassGVK, forge.CrownJobPriorityClassName(workspaceName)},
+		{&kueuev1beta2.ClusterQueue{}, forge.CrownJobQueueName(workspaceName)},
+		{&kueuev1beta2.WorkloadPriorityClass{}, forge.CrownJobPriorityClassName(workspaceName)},
 	} {
-		obj := &unstructured.Unstructured{}
-		obj.SetGroupVersionKind(queueObject.gvk)
-		if found, err := r.read(ctx, types.NamespacedName{Name: queueObject.name}, obj); err != nil {
+		if found, err := r.read(ctx, types.NamespacedName{Name: queueObject.name}, queueObject.obj); err != nil {
 			return nil, err
 		} else if !found {
 			return &jobInputs{instance: &instance, workspace: &workspace}, errQueueNotReady

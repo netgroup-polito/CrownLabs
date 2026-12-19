@@ -28,7 +28,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/utils/ptr"
 
@@ -172,15 +171,15 @@ var _ = Describe("CrownJobs forging", func() {
 
 			It("Should set the Kueue queue and priority-class labels of the workspace, and the crownjob label", func() {
 				Expect(job.Labels).To(Equal(map[string]string{
-					forge.KueueQueueNameLabel:     "crownlabs-ws",
-					forge.KueuePriorityClassLabel: "workspace-ws",
-					forge.LabelCrownJobKey:        crownJobName,
+					"kueue.x-k8s.io/queue-name":     "crownlabs-ws",
+					"kueue.x-k8s.io/priority-class": "workspace-ws",
+					forge.LabelCrownJobKey:          crownJobName,
 				}))
 			})
 
 			It("Should not set the Kueue labels on the pods", func() {
-				Expect(job.Spec.Template.Labels).ToNot(HaveKey(forge.KueueQueueNameLabel))
-				Expect(job.Spec.Template.Labels).ToNot(HaveKey(forge.KueuePriorityClassLabel))
+				Expect(job.Spec.Template.Labels).ToNot(HaveKey("kueue.x-k8s.io/queue-name"))
+				Expect(job.Spec.Template.Labels).ToNot(HaveKey("kueue.x-k8s.io/priority-class"))
 			})
 
 			It("Should rewrite every crownlabs.polito.it/ pod label into job.crownlabs.polito.it/, and add crownjob and workspace", func() {
@@ -358,11 +357,17 @@ var _ = Describe("CrownJobs forging", func() {
 					Expect(err).ToNot(HaveOccurred())
 					raw, marshalErr := json.Marshal(job)
 					Expect(marshalErr).ToNot(HaveOccurred())
-					var decoded map[string]interface{}
+					var decoded struct {
+						Spec struct {
+							Template struct {
+								Spec struct {
+									Containers []map[string]interface{} `json:"containers"`
+								} `json:"spec"`
+							} `json:"template"`
+						} `json:"spec"`
+					}
 					Expect(json.Unmarshal(raw, &decoded)).To(Succeed())
-					containers, found, nestedErr := unstructured.NestedSlice(decoded, "spec", "template", "spec", "containers")
-					Expect(nestedErr).ToNot(HaveOccurred())
-					Expect(found).To(BeTrue())
+					containers := decoded.Spec.Template.Spec.Containers
 					Expect(containers).To(HaveLen(1))
 					Expect(containers[0]).ToNot(HaveKey("args"))
 					Expect(containers[0]).To(HaveKeyWithValue("command", []interface{}{"/entrypoint"}))
