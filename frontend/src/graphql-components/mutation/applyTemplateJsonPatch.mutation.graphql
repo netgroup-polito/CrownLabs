@@ -13,6 +13,13 @@ mutation applyTemplateJsonPatch(
     spec {
       prettyName
       description
+      job {
+        environmentName
+        editable
+        args
+        maxRunTime
+        resources
+      }
       environmentList {
         name
         guiEnabled

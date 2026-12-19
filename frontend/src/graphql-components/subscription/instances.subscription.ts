@@ -63,6 +63,13 @@ export default gql`
                   prettyName
                   description
                   allowPublicExposure
+                  job {
+                    environmentName
+                    editable
+                    args
+                    maxRunTime
+                    resources
+                  }
                   cleanup {
                     deleteAfterCreation
                     stopAfterInactivity

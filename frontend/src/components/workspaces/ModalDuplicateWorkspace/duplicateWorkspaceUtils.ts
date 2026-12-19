@@ -5,6 +5,7 @@ import {
   type WorkspaceTemplatesForCopyQuery,
 } from '../../../generated-types';
 import type { WorkspaceEditData } from '../ModalCreateWorkspace';
+import { getOriginalK8sKey } from '../../../utils';
 
 /** A template of the source workspace, with all the fields required to copy it. */
 export type SourceTemplate = NonNullable<
@@ -12,6 +13,8 @@ export type SourceTemplate = NonNullable<
     WorkspaceTemplatesForCopyQuery['templateList']
   >['templates'][number]
 >;
+
+type SourceTemplateSpec = NonNullable<SourceTemplate['spec']>;
 
 /** Label selecting the operator instance in charge of the workspace. */
 const OPERATOR_SELECTOR_LABEL = 'crownlabs.polito.it/operator-selector';
@@ -67,6 +70,25 @@ export const hasSharedVolumeMounts = (template: SourceTemplate): boolean =>
   !!template.spec?.environmentList.some(env => env?.sharedVolumeMounts?.length);
 
 /**
+ * The job section of a copied template, with its resources named as in
+ * Kubernetes: qlkube returns the keys of a JSON map camelCased (e.g.
+ * nvidia.com/gpu as nvidiaComGpu), and a copy would keep them so.
+ */
+const copiedJob = (job: SourceTemplateSpec['job']) =>
+  job?.resources
+    ? {
+        job: {
+          ...job,
+          resources: Object.fromEntries(
+            Object.entries(job.resources as Record<string, unknown>).map(
+              ([name, value]) => [getOriginalK8sKey(name), value],
+            ),
+          ),
+        },
+      }
+    : {};
+
+/**
  * Builds a copy of a template in the given workspace, keeping its name.
  * The GraphQL __typename fields and the null values are removed, since they
  * are not valid mutation input. Shared volume mounts are dropped too, since
@@ -82,10 +104,12 @@ export const buildTemplateCopy = (
   metadata: { name: template.metadata?.name, namespace: workspaceNamespace },
   spec: {
     ...JSON.parse(
-      JSON.stringify(template.spec, (key, value) =>
-        key === '__typename' || key === 'sharedVolumeMounts' || value === null
-          ? undefined
-          : value,
+      JSON.stringify(
+        { ...template.spec, ...copiedJob(template.spec?.job) },
+        (key, value) =>
+          key === '__typename' || key === 'sharedVolumeMounts' || value === null
+            ? undefined
+            : value,
       ),
     ),
     workspaceCrownlabsPolitoItWorkspaceRef: { name: workspaceName },

@@ -13,6 +13,13 @@ query workspaceTemplatesForCopy($workspaceNamespace: String!) {
         prettyName
         description
         allowPublicExposure
+        job {
+          environmentName
+          editable
+          args
+          maxRunTime
+          resources
+        }
         nodeSelector
         cleanup {
           deleteAfterCreation
