@@ -4,6 +4,8 @@
 Anything sent to its SMTP port shows up in a browser inbox, instead of actually being delivered.
 This is useful for testing any CrownLabs component that sends real email (for example, tenant notifications) against a local cluster, without needing a real mail provider.
 
+Differently from the other guides, depending on what you need to work on, this may not be required.
+
 ## 1. Deploy
 
 We need to create:
