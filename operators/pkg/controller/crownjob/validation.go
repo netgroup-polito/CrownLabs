@@ -204,12 +204,16 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 
 // checkJobLimits checks the forged pod of a job against one set of limits of the job queue of its Workspace: the
 // resources of the student's containers, without the log helper, must be within what one job may ask for (jobLimits);
-// then every resource the whole pod requests, the log helper included, must be covered by the queue, within limits.
+// then every resource the whole pod requests, the log helper included, must be covered by the queue, within limits;
+// last, the job alone must be within the per-user limits (perUser.resources).
 func checkJobLimits(workspace string, limits *clv1alpha1.QueueLimits, spec *corev1.PodSpec) error {
 	if err := forge.CrownJobCheckJobResources(workspace, limits.JobLimits, spec); err != nil {
 		return err
 	}
-	return forge.CrownJobCheckQueueLimits(workspace, limits, forge.PodEffectiveRequests(spec))
+	if err := forge.CrownJobCheckQueueLimits(workspace, limits, forge.PodEffectiveRequests(spec)); err != nil {
+		return err
+	}
+	return forge.CrownJobCheckPerUserAlone(workspace, limits, forge.CrownJobPerUserRequests(spec))
 }
 
 // checkWorkspaceMembership checks that the given Tenant is a member of the given Workspace, with the role user or

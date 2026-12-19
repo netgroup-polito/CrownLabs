@@ -89,6 +89,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
 				_, found := obj.GetLabels()[forge.LabelInstanceKey]
 				return found
 			}))).
+		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(r.heldCrownJobs), builder.WithPredicates(memberJobChanged)).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 		}).
@@ -287,6 +288,18 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 	} else if err != nil {
 		log.Error(err, "failed forging the job")
 		return ctrl.Result{}, err
+	}
+
+	// The per-user limits in force: the jobs of the member in the queue of the Workspace, waiting or running, plus this
+	// one, must fit, and the older held jobs of the member go first. The member's lock is held until the Job is created.
+	unlock := memberLocks.lock(memberKey(crownJob.Namespace, inputs.workspace.Name))
+	defer unlock()
+	if hold, err := r.checkPerUser(ctx, crownJob, inputs, job); err != nil {
+		log.Error(err, "failed checking the per-user limits")
+		return ctrl.Result{}, err
+	} else if hold != nil {
+		setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonUserLimitReached, hold.message)
+		return ctrl.Result{RequeueAfter: hold.requeue}, nil
 	}
 
 	// The Instance is kept while the job is not terminal (see InstanceReconciler), and read again after the finalizer

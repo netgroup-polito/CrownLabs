@@ -867,6 +867,7 @@ Of the `queueLimits` of a Workspace, the controllers apply `limits` (the quota o
 | --- | --- | --- |
 | `Waiting` | `InQueue`, `QuotaReached` | In the queue; the queue uses all its resources. |
 | `Waiting` | `InstanceNotReady`, `QueueNotReady`, `NameInUse` | The Job does not exist yet (step 2). |
+| `Waiting` | `UserLimitReached` | The jobs of the member in the queue of the Workspace (waiting or running), plus this one, exceed the per-user limits in force (`perUser.resources`, `perUser.maxActiveJobs`), or an older job of the member is held: the job is held, without a Job, and joins the queue at the back when one of the member's jobs ends (the held jobs of a member go oldest first). A job above `perUser.resources` on its own is `CannotStart`. |
 | `Waiting` | `WaitingForWindow` | The limits in force do not allow the job, but those of an override window do: the Job is created when the next such window starts (the message names it, in UTC), with the limits in force then. A job that no set of limits allows is `CannotStart`. |
 | `Starting` | `Admitted` | Admitted, and the pod is not running yet; the message says when the image is being downloaded (a `Pulling` event of the kubelet with no later `Pulled`). |
 | `Running` | `Running` | The pod runs; `deadline` is the start of its pod plus `maxRunTime` (the set-up is included). |

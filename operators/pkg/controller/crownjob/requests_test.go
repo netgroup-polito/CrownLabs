@@ -37,19 +37,24 @@ import (
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 )
 
-// barrierReader holds every List of ClusterQueues until two of them have arrived, or until the timeout: two reconciles
-// that are not serialized both read the pool before either applies, while serialized ones never meet (the second one
-// arrives after the first one ends, and waits for the timeout only).
+// barrierReader holds every List of ClusterQueues (or of the kind that held selects) until two of them have arrived, or
+// until the timeout: two reconciles that are not serialized both read before either writes, while serialized ones never
+// meet (the second one arrives after the first one ends, and waits for the timeout only).
 type barrierReader struct {
 	client.Reader
 	mu      sync.Mutex
 	arrived int
 	both    chan struct{}
 	timeout time.Duration
+	held    func(client.ObjectList) bool
 }
 
 func (b *barrierReader) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
-	if _, queues := list.(*kueuev1beta2.ClusterQueueList); queues {
+	_, queues := list.(*kueuev1beta2.ClusterQueueList)
+	if b.held != nil {
+		queues = b.held(list)
+	}
+	if queues {
 		b.mu.Lock()
 		b.arrived++
 		if b.arrived == 2 {

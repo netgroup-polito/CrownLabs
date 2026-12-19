@@ -25,6 +25,10 @@ const (
 	// ReasonWaitingForWindow -> the limits of the job queue in force do not allow the job, but those of an override window
 	// do: its Job is created when the next such window starts.
 	ReasonWaitingForWindow = "WaitingForWindow"
+	// ReasonUserLimitReached -> the jobs of the member in the queue of the Workspace, plus this one, exceed the per-user
+	// limits in force, or an older job of the member is held: the job is held, without a Job, until one of the member's
+	// jobs ends.
+	ReasonUserLimitReached = "UserLimitReached"
 	// ReasonInstanceNotReady -> the job is waiting for the Deployment of the Instance to exist.
 	ReasonInstanceNotReady = "InstanceNotReady"
 	// ReasonQueueNotReady -> the job is waiting for the ClusterQueue of the Workspace, and for the priority class of its jobs, to exist.
@@ -102,6 +106,12 @@ const (
 	msgJobDeleted       = "The job was deleted before it ended."
 	msgJobNameTaken     = "Another job named %s already exists in this namespace."
 	msgJobInvalid       = "The job could not be created: %s."
+	// The Workspace, what the member has in the queue, the resource, the per-user limit.
+	msgUserLimitReached = "In workspace %s you already have %s of %s in the queue or running, and your own limit is %s: your job will join the queue when one of your jobs ends."
+	// The Workspace, the limit of active jobs.
+	msgUserJobsReached = "In workspace %s you already have as many jobs in the queue or running as your own limit allows (%d): your job will join the queue when one of them ends."
+	// The older held job, the Workspace.
+	msgUserLimitOlder   = "Your job %s, sent before this one, is waiting for your own limit in workspace %s: this job will join the queue after it."
 	msgWaitingForWindow = "Workspace %s allows a job like this only during a job window: it will join the queue when the next one starts (%s)."
 	// The CannotStart message of the limits in force, and the Workspace.
 	msgNoWindowAllows = "%s No job window of workspace %s allows it either."
@@ -128,6 +138,8 @@ const (
 	// requeueWindowMargin -> how long after the start or end of an override window the job queues and the jobs waiting
 	// for it are reconciled again.
 	requeueWindowMargin = time.Second
+	// requeueHeld -> how often a job held by the per-user limits is checked again, besides when a Job of its member ends.
+	requeueHeld = 30 * time.Second
 	// requeueWaiting -> how often a job that is Waiting or Starting is checked again.
 	requeueWaiting = 30 * time.Second
 	// requeueInstanceNotReady -> how often a job waiting for the Deployment of its Instance is checked again.

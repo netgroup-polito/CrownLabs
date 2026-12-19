@@ -26,3 +26,9 @@ var InstanceDeploymentToCrownJobs = (*Reconciler).instanceDeploymentToCrownJobs
 // QuotaReached exposes quotaReached to the tests, which read the Workloads from a fake client: envtest has no Workload
 // CRD.
 var QuotaReached = (*Reconciler).quotaReached
+
+// HeldCrownJobs exposes the map function of the watch on the Jobs of the job queues to the tests, with its predicate.
+var HeldCrownJobs = (*Reconciler).heldCrownJobs
+
+// MemberJobChanged exposes the predicate of the watch on the Jobs of the job queues to the tests.
+var MemberJobChanged = memberJobChanged
