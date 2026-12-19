@@ -29,6 +29,7 @@ import {
   makeGuiTemplate,
   joinInstancesAndTemplates,
   makeSharedVolumeId,
+  makeTemplateJob,
   parseSharedVolumeId,
 } from '../../../../utilsLogic';
 import { TemplatesEmpty } from '../TemplatesEmpty';
@@ -43,6 +44,11 @@ import {
   isInImageList,
   useImageLists,
 } from '../../ModalCreateTemplate/utils';
+import {
+  templateFormJob,
+  templateJobFromForm,
+  templateJobPatch,
+} from '../../ModalCreateTemplate/templateJob';
 import { OwnedInstancesContext } from '../../../../contexts/OwnedInstancesContext';
 
 export interface ITemplateTableLogicProps {
@@ -328,6 +334,10 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
         });
       }
 
+      patches.push(
+        ...templateJobPatch(t.savedJob, templateJobFromForm(t.job, t.savedJob)),
+      );
+
       return await applyTemplateJsonPatchMutation({
         variables: {
           workspaceNamespace,
@@ -404,8 +414,13 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                       t => t?.metadata?.name === template.id,
                     );
 
+                  const savedJob =
+                    makeTemplateJob(rawTemplate?.spec?.job) ?? null;
+
                   const templateForm: TemplateForm = {
                     name: template.name,
+                    job: templateFormJob(savedJob),
+                    savedJob,
                     nodeSelector: template.nodeSelector,
                     description: template.description ?? template.name,
                     cleanup: template.cleanup,
@@ -516,6 +531,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                 submitHandler={submitPatchHandler}
                 loading={false}
                 isPersonal={isPersonal}
+                workspaceName={workspaceName}
               />
             </div>
           ) : (

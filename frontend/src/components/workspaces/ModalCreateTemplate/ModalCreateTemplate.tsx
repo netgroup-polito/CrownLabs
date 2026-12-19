@@ -32,6 +32,7 @@ import type { RuleObject } from 'antd/es/form';
 import { useNodesLabelsQuery } from '../../../generated-types';
 import {
   EnvironmentType,
+  useWorkspaceJobOptionsQuery,
   useWorkspaceTemplatesQuery,
   useWorkspaceSharedVolumesQuery,
 } from '../../../generated-types';
@@ -41,6 +42,7 @@ import { makeGuiSharedVolume } from '../../../utilsLogic';
 import { cleanupLabels, type SharedVolume } from '../../../utils';
 import { parseTimeoutString, TimeUnitOptions } from '../../../utils/timeouts';
 import { EnvironmentList } from './EnvironmentList';
+import { JobSection } from './JobSection';
 import type { Interval, TemplateForm } from './types';
 import {
   formItemLayout,
@@ -72,6 +74,8 @@ export interface IModalCreateTemplateProps {
   >;
   loading: boolean;
   isPersonal?: boolean;
+  /** the Workspace of the Template: its job options decide the job section */
+  workspaceName?: string;
 }
 
 const STATUS_ICON_COLORS = {
@@ -102,6 +106,7 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
     loading,
     workspaceNamespace,
     isPersonal,
+    workspaceName,
   } = props;
 
   const { apolloErrorCatcher } = useContext(ErrorContext);
@@ -127,7 +132,19 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
   } = usePublicSnapshotImageList(imageListOptions);
 
   const [form] = Form.useForm<TemplateForm>();
+  const [activePanel, setActivePanel] = useState<string[]>(['1']);
   const environments = Form.useWatch('environments', form);
+  const jobsEnabled: boolean = Form.useWatch(['job', 'enabled'], form) ?? false;
+
+  // Without job options the Workspace has no job queue, and the operator
+  // refuses its jobs: the job section is shown only when they are set.
+  const { data: jobOptionsData } = useWorkspaceJobOptionsQuery({
+    variables: { name: workspaceName ?? '' },
+    skip: !show || !!isPersonal || !workspaceName,
+    fetchPolicy: 'cache-and-network',
+    onError: apolloErrorCatcher,
+  });
+  const jobOptions = jobOptionsData?.workspace?.spec?.jobOptions;
   const isPersistent =
     (
       environments ??
@@ -293,6 +310,7 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
       ...(nodeSelectorObject !== undefined && {
         nodeSelector: nodeSelectorObject,
       }),
+      savedJob: props.template?.savedJob,
     };
     try {
       setShow(false);
@@ -1073,11 +1091,22 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
       title={template ? 'Modify template' : 'Create a new template'}
       open={show}
       onCancel={closehandler}
+      afterClose={() => setActivePanel(['1'])}
       width="620px"
     >
       <Form
         form={form}
         onFinish={handleFormFinish}
+        onFinishFailed={({ errorFields }) => {
+          // The reason of a refused save must be visible: the job section may
+          // be the only one with an error, and closed.
+          if (
+            errorFields.length > 0 &&
+            errorFields.every(({ name }) => name[0] === 'job')
+          ) {
+            setActivePanel(['4']);
+          }
+        }}
         onSubmitCapture={handleFormSubmit}
         initialValues={getInitialValues(template)}
       >
@@ -1185,8 +1214,32 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
                 </>
               ),
             },
+            ...(jobOptions
+              ? [
+                  {
+                    key: '4',
+                    label: <Typography.Text strong>Jobs</Typography.Text>,
+                    children: (
+                      <JobSection
+                        jobLimits={jobOptions.queueLimits.jobLimits}
+                        savedJob={template?.savedJob}
+                        cpuInterval={cpuInterval}
+                        ramInterval={ramInterval}
+                      />
+                    ),
+                    forceRender: true,
+                    style: panelStyle,
+                    extra: (
+                      <Text keyboard>
+                        Jobs <StatusIcon active={jobsEnabled} />
+                      </Text>
+                    ),
+                  },
+                ]
+              : []),
           ]}
-          defaultActiveKey={['1']}
+          activeKey={activePanel}
+          onChange={setActivePanel}
         />
 
         <div className="flex justify-end gap-2">
