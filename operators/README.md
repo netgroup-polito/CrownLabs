@@ -894,9 +894,13 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 | --- | --- | --- |
 | `True` | `QueueCreated` | The priority class and the ClusterQueue of the Workspace were applied. |
 | `False` | `NameTooLong` | The name of the Workspace is too long for the label values of its Jobs, which name its job queue and its priority class: both are applied, but every CrownJob is refused (`CannotStart`). This reason takes precedence over `ApplyFailed`. |
-| `False` | `ApplyFailed` | The priority class or the ClusterQueue could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
+| `False` | `ApplyFailed` | The priority class, the ClusterQueue or the root Cohort could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
+| `False` | `RequestsAboveLimits` | The `requests` of the job queue exceed its `limits` (a resource other than cpu and memory that `limits` does not list cannot be requested): the message names the resource and both values. The ClusterQueue keeps its quotas, or is not created. |
+| `False` | `RequestsDoNotFit` | With a job capacity, the `requests` of the job queue grow beyond what the other job queues leave free (the nominal quotas of their ClusterQueues, as they are): the message names the resource, the amount asked, the amount free and the capacity. The ClusterQueue keeps its quotas, or is not created; the Workspace is reconciled again when another job queue changes. |
 
 - The condition is removed with `jobOptions`.
+- `NameTooLong` takes precedence over `RequestsAboveLimits` and `RequestsDoNotFit`; `ApplyFailed` is reported as soon as an apply fails.
+- When the job capacity is lowered below what the job queues already request, they keep their quotas (and `True`): only a new queue, or larger requests, are refused.
 - It is written only when it changes: `lastTransitionTime` changes only with `status`, and `observedGeneration` is the generation of the Workspace.
 - It is written through the status subresource with a merge patch from the Workspace as read, as the instance and shared volume controllers write their statuses: the patch holds only the conditions, so the fields written by another client meanwhile are kept. The workspace controller writes the rest of the status with an update.
 - The check that the `requests` of all the job queues fit in the job capacity, with its reasons, is left to the follow-up pull request on queue policies.

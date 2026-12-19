@@ -154,7 +154,8 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	log.Info("priority class enforced", "workloadpriorityclass", klog.KRef("", priorityClassName), "value", *priorityClass.Value)
 
 	clusterQueueName := forge.CrownJobQueueName(workspace.Name)
-	if kind, err := r.enforceQueue(ctx, &workspace, &workspace.Spec.JobOptions.QueueLimits); err != nil {
+	refusal, kind, err := r.enforceQueue(ctx, &workspace, &workspace.Spec.JobOptions.QueueLimits)
+	if err != nil {
 		name := clusterQueueName
 		if kind == "Cohort" {
 			name = forge.CrownJobCohortName
@@ -165,21 +166,44 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if nameErr != nil {
 		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, QueueReasonNameTooLong, nameErr.Error())
 	}
-	// The reasons of the check of the guarantees of the job queues (the requests of all the queues within the job
-	// capacity) come with the queue policies.
+	if refusal != nil {
+		log.Info("job queue not changed", "clusterqueue", klog.KRef("", clusterQueueName), "reason", refusal.reason, "message", refusal.message)
+		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, refusal.reason, refusal.message)
+	}
 	return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionTrue, QueueReasonQueueCreated,
 		fmt.Sprintf(msgQueueCreated, clusterQueueName, priorityClassName))
 }
 
-// enforceQueue applies the ClusterQueue of the given Workspace, with the given limits in force. With a job capacity,
-// it is a member of the root Cohort, and the quotas of both change in two phases, under poolLock: first every quota
-// that goes down (the Cohort when the requests of the Workspace grow, the ClusterQueue when they shrink), then every
-// quota that goes up, so that the pool never holds more than the capacity. It returns the kind of the object that
-// could not be applied, with the error.
-func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha1.Workspace, limits *clv1alpha1.QueueLimits) (string, error) {
+// queueRefusal is why the ClusterQueue of a Workspace was left as it is (or not created): the reason and the message of
+// the condition QueueReady.
+type queueRefusal struct {
+	reason, message string
+}
+
+// enforceQueue applies the ClusterQueue of the given Workspace, with the given limits in force, unless their requests
+// exceed them or, with a job capacity, grow beyond what the other job queues leave free: then nothing is applied, and
+// the refusal says why. With a job capacity, the ClusterQueue is a member of the root Cohort, and the quotas of both
+// change in two phases, under poolLock: first every quota that goes down (the Cohort when the requests of the Workspace
+// grow, the ClusterQueue when they shrink), then every quota that goes up, so that the pool never holds more than the
+// capacity. On an error, it returns the kind of the object that could not be applied.
+func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha1.Workspace,
+	limits *clv1alpha1.QueueLimits) (*queueRefusal, string, error) {
+	if name, requested, limit, found := forge.KueueRequestsAboveLimits(limits); found {
+		queueExists, err := r.queueExists(ctx, workspace.Name)
+		if err != nil {
+			return nil, "ClusterQueue", err
+		}
+		limitText := msgNotListed
+		if limit != nil {
+			limitText = limit.String()
+		}
+		return &queueRefusal{reason: QueueReasonRequestsAboveLimits, message: fmt.Sprintf(msgRequestsAboveLimits,
+			requested.String(), name, limitText, keptOrNotCreated(queueExists))}, "", nil
+	}
+
 	desired := forge.KueueClusterQueueQuotas(limits, r.Capacity)
 	if len(r.Capacity) == 0 {
-		return "ClusterQueue", r.applyClusterQueue(ctx, workspace, desired, false, "")
+		return nil, "ClusterQueue", r.applyClusterQueue(ctx, workspace, desired, false, "")
 	}
 
 	poolLock.Lock()
@@ -187,7 +211,16 @@ func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha
 
 	pool, err := r.readPool(ctx, workspace.Name)
 	if err != nil {
-		return "ClusterQueue", err
+		return nil, "ClusterQueue", err
+	}
+	var current []forge.KueueResourceQuota
+	if pool.queueInCohort {
+		current = pool.queueQuotas
+	}
+	if name, requested, free, found := forge.KueueRequestsNotFitting(r.Capacity, pool.othersRequests, current, desired); found {
+		capacity := r.Capacity[name]
+		return &queueRefusal{reason: QueueReasonRequestsDoNotFit, message: fmt.Sprintf(msgRequestsDoNotFit,
+			requested.String(), name, free.String(), capacity.String(), keptOrNotCreated(pool.queueFound))}, "", nil
 	}
 	requested := forge.AddResourceLists(pool.othersRequests, forge.KueueSharedRequests(desired, r.Capacity))
 	desiredPool := forge.KueueCohortQuotas(r.Capacity, requested)
@@ -196,27 +229,48 @@ func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha
 	phase1Pool := forge.KueuePhase1(pool.cohortQuotas, desiredPool)
 	if !pool.cohortFound || !forge.KueueQuotasEqual(phase1Pool, pool.cohortQuotas) {
 		if err := r.applyCohort(ctx, phase1Pool, "phase 1"); err != nil {
-			return "Cohort", err
+			return nil, "Cohort", err
 		}
 	}
 	if pool.queueFound {
 		if phase1 := forge.KueuePhase1(pool.queueQuotas, desired); !pool.queueInCohort || !forge.KueueQuotasEqual(phase1, pool.queueQuotas) {
 			if err := r.applyClusterQueue(ctx, workspace, phase1, true, "phase 1"); err != nil {
-				return "ClusterQueue", err
+				return nil, "ClusterQueue", err
 			}
 		}
 	}
 
 	// Phase 2: what goes up.
 	if err := r.applyClusterQueue(ctx, workspace, desired, true, ""); err != nil {
-		return "ClusterQueue", err
+		return nil, "ClusterQueue", err
 	}
 	if !forge.KueueQuotasEqual(desiredPool, phase1Pool) {
 		if err := r.applyCohort(ctx, desiredPool, "phase 2"); err != nil {
-			return "Cohort", err
+			return nil, "Cohort", err
 		}
 	}
-	return "", nil
+	return nil, "", nil
+}
+
+// queueExists tells whether the ClusterQueue of the given Workspace exists, read with the API reader.
+func (r *QueueReconciler) queueExists(ctx context.Context, workspace string) (bool, error) {
+	var queue kueuev1beta2.ClusterQueue
+	if err := r.APIReader.Get(ctx, types.NamespacedName{Name: forge.CrownJobQueueName(workspace)}, &queue); err != nil {
+		if kerrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("failed retrieving the cluster queue of the workspace: %w", err)
+	}
+	return true, nil
+}
+
+// keptOrNotCreated ends the message of a refusal: the ClusterQueue keeps its quotas if it exists, and was not created
+// otherwise.
+func keptOrNotCreated(queueExists bool) string {
+	if queueExists {
+		return msgQueueKept
+	}
+	return msgQueueNotCreated
 }
 
 // poolState is what the quotas of the shared pool are computed from: the ClusterQueue of a Workspace (its quotas and

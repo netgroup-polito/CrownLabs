@@ -320,6 +320,61 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 		})
 
+		Describe("The forge.KueueRequestsAboveLimits function", func() {
+			It("Should name the first resource whose requests exceed its limits, cpu and memory first", func() {
+				name, requested, limit, found := forge.KueueRequestsAboveLimits(&clv1alpha1.QueueLimits{
+					Limits:   map[string]resource.Quantity{"cpu": q("2"), "memory": q("4Gi"), "nvidia.com/gpu": q("1")},
+					Requests: map[string]resource.Quantity{"nvidia.com/gpu": q("2"), "memory": q("8Gi")},
+				})
+				Expect(found).To(BeTrue())
+				Expect(name).To(Equal(corev1.ResourceMemory))
+				Expect(requested.String()).To(Equal("8Gi"))
+				Expect(limit.String()).To(Equal("4Gi"))
+			})
+			It("Should find nothing when the requests are within the limits, or absent", func() {
+				_, _, _, found := forge.KueueRequestsAboveLimits(&clv1alpha1.QueueLimits{
+					Limits: map[string]resource.Quantity{"cpu": q("2")}, Requests: map[string]resource.Quantity{"cpu": q("2"), "memory": q("1Ti")},
+				})
+				Expect(found).To(BeFalse())
+				_, _, _, found = forge.KueueRequestsAboveLimits(&clv1alpha1.QueueLimits{Limits: map[string]resource.Quantity{"cpu": q("2")}})
+				Expect(found).To(BeFalse())
+			})
+			It("Should refuse a request of a resource other than cpu and memory that the limits do not list, unless it is 0", func() {
+				name, _, limit, found := forge.KueueRequestsAboveLimits(&clv1alpha1.QueueLimits{
+					Limits: map[string]resource.Quantity{"cpu": q("2")}, Requests: map[string]resource.Quantity{"nvidia.com/gpu": q("1")},
+				})
+				Expect(found).To(BeTrue())
+				Expect(name).To(Equal(corev1.ResourceName("nvidia.com/gpu")))
+				Expect(limit).To(BeNil())
+				_, _, _, found = forge.KueueRequestsAboveLimits(&clv1alpha1.QueueLimits{
+					Limits: map[string]resource.Quantity{"cpu": q("2")}, Requests: map[string]resource.Quantity{"nvidia.com/gpu": q("0")},
+				})
+				Expect(found).To(BeFalse())
+			})
+		})
+
+		Describe("The forge.KueueRequestsNotFitting function", func() {
+			others := corev1.ResourceList{"cpu": q("3"), "nvidia.com/gpu": q("2")}
+			It("Should name a resource whose requests grow beyond what the others leave free", func() {
+				name, requested, free, found := forge.KueueRequestsNotFitting(capacity, others,
+					[]forge.KueueResourceQuota{quota("cpu", "1")}, []forge.KueueResourceQuota{quota("cpu", "1"), quota("nvidia.com/gpu", "1")})
+				Expect(found).To(BeTrue())
+				Expect(name).To(Equal(corev1.ResourceName("nvidia.com/gpu")))
+				Expect(requested.String()).To(Equal("1"))
+				Expect(free.String()).To(Equal("0"))
+			})
+			It("Should let requests that do not grow fit, even above the capacity", func() {
+				_, _, _, found := forge.KueueRequestsNotFitting(capacity, corev1.ResourceList{"cpu": q("5")},
+					[]forge.KueueResourceQuota{quota("cpu", "2")}, []forge.KueueResourceQuota{quota("cpu", "2")})
+				Expect(found).To(BeFalse())
+			})
+			It("Should let requests that grow within what is free fit, and ignore resources outside the capacity", func() {
+				_, _, _, found := forge.KueueRequestsNotFitting(capacity, others, nil,
+					[]forge.KueueResourceQuota{quota("cpu", "1"), quota("memory", "100Ti"), quota("example.com/fpga", "9")})
+				Expect(found).To(BeFalse())
+			})
+		})
+
 		Describe("The forge.KueuePhase1 function", func() {
 			It("Should keep, for each resource, the smaller nominal quota and the smaller borrowing limit", func() {
 				equalQuotas(forge.KueuePhase1(

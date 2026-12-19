@@ -232,6 +232,67 @@ func KueueSharedRequests(quotas []KueueResourceQuota, capacity corev1.ResourceLi
 	return requests
 }
 
+// KueueRequestsAboveLimits returns the first resource (cpu, memory, then the others sorted) whose requests exceed its
+// limits, among the given limits in force, with the two values; found is false when the requests are within the limits.
+// The limits of cpu and memory are their no-limit values when not listed; any other resource that the limits do not
+// list cannot be requested at all (the job queue does not cover it), and its limit is reported as not listed.
+func KueueRequestsAboveLimits(limits *clv1alpha1.QueueLimits) (name corev1.ResourceName, requested resource.Quantity, limit *resource.Quantity, found bool) {
+	if limits == nil || len(limits.Requests) == 0 {
+		return "", resource.Quantity{}, nil, false
+	}
+	maxima := map[corev1.ResourceName]resource.Quantity{}
+	for _, quota := range KueueQueueQuotas(limits) {
+		maxima[quota.Name] = quota.Quota
+	}
+	requests := corev1.ResourceList{}
+	for key, quantity := range limits.Requests {
+		requests[corev1.ResourceName(key)] = quantity
+	}
+	for _, name := range kueueCapacityOrder(requests) {
+		requested := requests[name]
+		maximum, listed := maxima[name]
+		if !listed {
+			return name, requested.DeepCopy(), nil, requested.Sign() > 0
+		}
+		if requested.Cmp(maximum) > 0 {
+			return name, requested.DeepCopy(), &maximum, true
+		}
+	}
+	return "", resource.Quantity{}, nil, false
+}
+
+// KueueRequestsNotFitting returns the first resource of the given capacity (cpu, memory, then the others sorted) whose
+// requests grow from the current quotas of a ClusterQueue (nil: a new one) to the desired ones and do not fit: the
+// other members of the root Cohort already request the given resources, and the capacity cannot hold both. It returns
+// what the desired quotas request and what the others leave free; found is false when the requests fit. Requests that
+// do not grow always fit: when the capacity is lowered below what the job queues request, they keep their quotas.
+func KueueRequestsNotFitting(capacity, others corev1.ResourceList, current, desired []KueueResourceQuota) (name corev1.ResourceName,
+	requested, free resource.Quantity, found bool) {
+	nominal := func(quotas []KueueResourceQuota, name corev1.ResourceName) resource.Quantity {
+		for i := range quotas {
+			if quotas[i].Name == name {
+				return quotas[i].Nominal
+			}
+		}
+		return resource.Quantity{}
+	}
+	for _, name := range kueueCapacityOrder(capacity) {
+		requested := nominal(desired, name)
+		if requested.Cmp(nominal(current, name)) <= 0 {
+			continue
+		}
+		free := capacity[name].DeepCopy()
+		free.Sub(others[name])
+		if free.Sign() < 0 {
+			free = resource.Quantity{}
+		}
+		if requested.Cmp(free) > 0 {
+			return name, requested.DeepCopy(), free, true
+		}
+	}
+	return "", resource.Quantity{}, resource.Quantity{}, false
+}
+
 // KueuePhase1 returns the quotas to apply first when the current quotas of a ClusterQueue or of the root Cohort change
 // to the desired ones: for each desired resource, the smaller of the current and the desired nominal quotas, and the
 // same for the borrowing limits, where an unset one counts as no limit. A resource with no current quota counts as 0 for

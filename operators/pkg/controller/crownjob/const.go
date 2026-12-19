@@ -51,7 +51,7 @@ const (
 )
 
 // The reasons of the condition QueueReady of a Workspace (clv1alpha1.WorkspaceConditionQueueReady), set by the queue
-// controller. The reasons of the check of the guarantees of the job queues come with the queue policies.
+// controller.
 const (
 	// QueueReasonQueueCreated -> True: the WorkloadPriorityClass and the ClusterQueue of the Workspace were applied.
 	QueueReasonQueueCreated = "QueueCreated"
@@ -60,6 +60,12 @@ const (
 	QueueReasonNameTooLong = "NameTooLong"
 	// QueueReasonApplyFailed -> False: the WorkloadPriorityClass or the ClusterQueue of the Workspace could not be applied.
 	QueueReasonApplyFailed = "ApplyFailed"
+	// QueueReasonRequestsAboveLimits -> False: the requests of the job queue exceed its limits; the ClusterQueue keeps its
+	// quotas, or is not created.
+	QueueReasonRequestsAboveLimits = "RequestsAboveLimits"
+	// QueueReasonRequestsDoNotFit -> False: the requests of the job queue grow beyond what the other job queues leave free
+	// in the job capacity; the ClusterQueue keeps its quotas, or is not created.
+	QueueReasonRequestsDoNotFit = "RequestsDoNotFit"
 )
 
 // The messages of the status of a CrownJob: plain sentences, for a student.
@@ -96,6 +102,14 @@ const (
 const (
 	msgQueueCreated     = "The job queue (ClusterQueue %s) and the job priority class (WorkloadPriorityClass %s) of the workspace were applied."
 	msgQueueApplyFailed = "The %s %s could not be applied: %s."
+	// The requests of a job queue, the resource, its limits (or msgNotListed), msgQueueKept or msgQueueNotCreated.
+	msgRequestsAboveLimits = "The job queue requests %s of %s, more than its limits allow (%s): %s"
+	// The requests of a job queue, the resource, what the other job queues leave free, the capacity, msgQueueKept or
+	// msgQueueNotCreated.
+	msgRequestsDoNotFit = "The job queue requests %s of %s, but only %s of the job capacity (%s) is not requested by the other job queues: %s"
+	msgNotListed        = "not listed"
+	msgQueueKept        = "the job queue keeps its current quotas."
+	msgQueueNotCreated  = "the job queue was not created."
 )
 
 const (
