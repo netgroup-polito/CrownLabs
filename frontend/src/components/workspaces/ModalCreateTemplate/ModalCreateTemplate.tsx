@@ -39,6 +39,7 @@ import type { ApolloError, FetchResult } from '@apollo/client';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import { makeGuiSharedVolume } from '../../../utilsLogic';
 import { cleanupLabels, type SharedVolume } from '../../../utils';
+import { parseTimeoutString, TimeUnitOptions } from '../../../utils/timeouts';
 import { EnvironmentList } from './EnvironmentList';
 import type { Interval, TemplateForm } from './types';
 import {
@@ -84,24 +85,6 @@ const StatusIcon = ({ active }: { active: boolean }) =>
   ) : (
     <CloseSquareFilled style={{ color: STATUS_ICON_COLORS.off }} />
   );
-
-const TimeUnitOptions = [
-  { label: 'Minutes', value: 'm' },
-  { label: 'Hours', value: 'h' },
-  { label: 'Days', value: 'd' },
-];
-
-const parseTimeoutString = (s?: string) => {
-  if (!s || s === 'never') return { value: 0, unit: 'd' };
-  const m = String(s)
-    .trim()
-    .match(/^(\d+)\s*([mhd])$/i);
-  if (!m) return { value: 0, unit: 'd' };
-
-  const unitOpt = TimeUnitOptions.find(opt => opt.value === m[2].toLowerCase());
-
-  return { value: Number(m[1]), unit: unitOpt ? unitOpt.value : 'd' };
-};
 
 /** Read an optional runtime config variable injected by Helm via configmap. */
 const getDefaultTimeout = (name: string): string =>
