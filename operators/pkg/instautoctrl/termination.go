@@ -26,7 +26,7 @@ import (
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/trace"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -40,7 +40,7 @@ import (
 // InstanceTerminationReconciler watches for instances to be terminated.
 type InstanceTerminationReconciler struct {
 	client.Client
-	EventsRecorder              record.EventRecorder
+	EventsRecorder              events.EventRecorder
 	Scheme                      *runtime.Scheme
 	NamespaceWhitelist          metav1.LabelSelector
 	StatusCheckRequestTimeout   time.Duration

@@ -49,8 +49,7 @@ func init() {
 
 // setupInstanceSnapshotWebhook configures the Webhook that validates the scope of InstanceSnapshot resources.
 func setupInstanceSnapshotWebhook(mgr ctrl.Manager) error {
-	return ctrl.NewWebhookManagedBy(mgr).
-		For(&clv1alpha2.InstanceSnapshot{}).
+	return ctrl.NewWebhookManagedBy(mgr, &clv1alpha2.InstanceSnapshot{}).
 		WithValidator(&instsnapwebhook.InstanceSnapshotValidator{
 			Client:                  mgr.GetClient(),
 			PublicSnapshotNamespace: snapshotPublicNamespace,
@@ -66,7 +65,7 @@ func setupInstanceSnapshot(mgr manager.Manager) error {
 	if err := (&instsnapctrl.InstanceSnapshotReconciler{
 		Client:         mgr.GetClient(),
 		Scheme:         mgr.GetScheme(),
-		EventsRecorder: mgr.GetEventRecorderFor("InstanceSnapshot"),
+		EventsRecorder: mgr.GetEventRecorder("InstanceSnapshot"),
 	}).SetupWithManager(mgr, 1); err != nil {
 		return err
 	}

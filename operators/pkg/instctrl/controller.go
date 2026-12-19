@@ -17,7 +17,6 @@ package instctrl
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strconv"
 	"time"
@@ -27,9 +26,10 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/trace"
 	virtv1 "kubevirt.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -48,7 +48,7 @@ import (
 type InstanceReconciler struct {
 	client.Client
 	Scheme                    *runtime.Scheme
-	EventsRecorder            record.EventRecorder
+	EventsRecorder            events.EventRecorder
 	NamespaceWhitelist        metav1.LabelSelector
 	ExpositionConfig          forge.ExpositionConfig
 	ContainerEnvOpts          forge.ContainerEnvOpts
@@ -203,7 +203,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 	var template clv1alpha2.Template
 	if err := r.Get(ctx, templateName, &template); err != nil {
 		log.Error(err, "failed retrieving the instance template", "template", templateName)
-		r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvTmplNotFound, EvTmplNotFoundMsg, templateName.Namespace, templateName.Name)
+		r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvTmplNotFound, "Reconcile", EvTmplNotFoundMsg, templateName.Namespace, templateName.Name)
 		return ctrl.Result{}, err
 	}
 	ctx, log = clctx.TemplateInto(ctx, &template)
@@ -215,7 +215,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 	var tenant clv1alpha2.Tenant
 	if err := r.Get(ctx, tenantName, &tenant); err != nil {
 		log.Error(err, "failed retrieving the instance tenant", "tenant", tenantName)
-		r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvTntNotFound, EvTntNotFoundMsg, tenantName.Name)
+		r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvTntNotFound, "Reconcile", EvTntNotFoundMsg, tenantName.Name)
 		return ctrl.Result{}, err
 	}
 	ctx, log = clctx.TenantInto(ctx, &tenant)
@@ -244,7 +244,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 		// If it's a quota error, requeue and return nil to prevent CreationLoopBackoff
 		if utils.IsResourceQuotaExceeded(err) {
 			log.Info("resource quota exceeded during environment enforcement, requeuing", "error", err.Error())
-			r.EventsRecorder.Eventf(&instance, corev1.EventTypeWarning, EvEnvironmentErr, "Resource quota exceeded, retrying automatically")
+			r.EventsRecorder.Eventf(&instance, nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", "Resource quota exceeded, retrying automatically")
 			return ctrl.Result{RequeueAfter: 1 * time.Minute}, nil
 		}
 		log.Error(err, "failed to enforce instance environments")
@@ -309,6 +309,8 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 			if tmplEnv.GuiEnabled {
 				urlNeeded = true
 			}
+		default:
+			// For any other environment type, no GUI URL is needed
 		}
 	}
 	if urlNeeded {
@@ -327,13 +329,13 @@ func (r *InstanceReconciler) enforceEnvironments(ctx context.Context) error {
 // enforceSingleEnvironment executes the reconciliation steps for a single environment.
 func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplEnv *clv1alpha2.Environment) error {
 	if err := r.EnforceShVolMirrorPVCs(ctx); err != nil {
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, "Failed to enforce mirror SharedVolumes")
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", "Failed to enforce mirror SharedVolumes")
 		return err
 	}
 
 	mountInfos, msg, err := forge.PVCMountInfosFromEnvironment(ctx, r.Client)
 	if err != nil {
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, msg, tmplEnv.Name)
+		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", msg, tmplEnv.Name)
 		return err
 	}
 	ctx = clctx.VolumeMountInfosInto(ctx, mountInfos)
@@ -341,18 +343,20 @@ func (r *InstanceReconciler) enforceSingleEnvironment(ctx context.Context, tmplE
 	switch tmplEnv.EnvironmentType {
 	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
 		if err := r.EnforceVMEnvironment(ctx); err != nil {
-			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
 	case clv1alpha2.ClassStandalone, clv1alpha2.ClassContainer:
 		if err := r.EnforceContainerEnvironment(ctx); err != nil {
-			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
 			return err
 		}
 	case clv1alpha2.ClassCluster:
-		err := fmt.Errorf("environment type %q is not supported yet", tmplEnv.EnvironmentType)
-		r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), corev1.EventTypeWarning, EvEnvironmentErr, EvEnvironmentErrMsg, tmplEnv.Name)
-		return err
+		if err := r.EnforceClusterEnvironment(ctx); err != nil {
+			r.EventsRecorder.Eventf(clctx.InstanceFrom(ctx), nil, corev1.EventTypeWarning, EvEnvironmentErr, "Reconcile", EvEnvironmentErrMsg, tmplEnv.Name)
+			return err
+		}
+	default:
 	}
 
 	r.setInitialReadyTimeIfNecessary(ctx)
@@ -403,6 +407,15 @@ func (r *InstanceReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int)
 		// Here, we use Watches instead of Owns since we need to react also in case a VMI generated from a VM is updated,
 		// to correctly update the instance phase in case of persistent VMs with resource quota exceeded.
 		Watches(&virtv1.VirtualMachineInstance{}, handler.EnqueueRequestsFromMapFunc(r.vmiToInstance))
+
+	// Cluster API is optional: watch Clusters (to refresh the phase of Cluster environments) only if its CRDs are installed.
+	if _, err := mgr.GetRESTMapper().RESTMapping(forge.GVKCluster.GroupKind(), forge.GVKCluster.Version); err == nil {
+		cluster := &unstructured.Unstructured{}
+		cluster.SetGroupVersionKind(forge.GVKCluster)
+		bld = bld.Owns(cluster)
+	} else {
+		mgr.GetLogger().Info("Cluster API Cluster CRD not found, Cluster environments will not be watched", "error", err.Error())
+	}
 
 	return bld.WithOptions(controller.Options{
 		MaxConcurrentReconciles: concurrency,

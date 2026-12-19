@@ -49,6 +49,7 @@ frontend-app:
       enabled: false
       standalone: harbor-standalone
       containerdisks: harbor-containerdisks
+      clusterFlavors: local-clusterflavors
     publicRegistryNameDestination: crownlabs-public-snapshots
 
     defaultTimeouts:
@@ -123,6 +124,10 @@ operator:
           registryName: crownlabs-public-snapshots
           type: public-snapshots
           namespace: crownlabs-public-snapshots
+        - name: clusterflavors
+          type: clusterflavors
+          namespace: crownlabs-clusterflavors
+          imageListName: local-clusterflavors
     activityTracking:
       debounceInterval: "15m"
   webhook:

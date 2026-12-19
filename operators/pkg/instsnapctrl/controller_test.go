@@ -27,7 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	virtv1 "kubevirt.io/api/core/v1"
 	cdiv1beta1 "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
@@ -154,7 +154,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         cl,
 			Scheme:         scheme,
-			EventsRecorder: record.NewFakeRecorder(10),
+			EventsRecorder: events.NewFakeRecorder(10),
 		}
 
 		_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -236,7 +236,7 @@ var _ = Describe("The InstanceSnapshot controller", func() {
 			reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 				Client:         cl,
 				Scheme:         scheme,
-				EventsRecorder: record.NewFakeRecorder(10),
+				EventsRecorder: events.NewFakeRecorder(10),
 			}
 
 			_, err := reconciler.Reconcile(context.Background(), ctrl.Request{
@@ -423,7 +423,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
 			Scheme:         s,
-			EventsRecorder: record.NewFakeRecorder(10),
+			EventsRecorder: events.NewFakeRecorder(10),
 		}
 
 		result, err := reconciler.Reconcile(ctx, ctrl.Request{
@@ -459,7 +459,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
 			Scheme:         s,
-			EventsRecorder: record.NewFakeRecorder(10),
+			EventsRecorder: events.NewFakeRecorder(10),
 		}
 
 		result, err := reconciler.Reconcile(ctx, ctrl.Request{
@@ -495,7 +495,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
 			Scheme:         s,
-			EventsRecorder: record.NewFakeRecorder(10),
+			EventsRecorder: events.NewFakeRecorder(10),
 		}
 
 		result, err := reconciler.Reconcile(ctx, ctrl.Request{
@@ -532,7 +532,7 @@ var _ = Describe("InstanceSnapshot Controller - Multi-Env Template Validation", 
 		reconciler := &instsnapctrl.InstanceSnapshotReconciler{
 			Client:         fakeClient,
 			Scheme:         s,
-			EventsRecorder: record.NewFakeRecorder(10),
+			EventsRecorder: events.NewFakeRecorder(10),
 		}
 
 		result, err := reconciler.Reconcile(ctx, ctrl.Request{

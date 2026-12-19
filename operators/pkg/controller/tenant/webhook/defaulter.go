@@ -33,7 +33,6 @@ import (
 
 // TenantDefaulter implements a defaulting webhook for Tenant resources.
 type TenantDefaulter struct {
-	admission.CustomDefaulter
 	TenantWebhook
 
 	Decoder         admission.Decoder
@@ -42,8 +41,11 @@ type TenantDefaulter struct {
 }
 
 // Default adds operator selector labels to new tenants and prevents possible changes - this method is used by controller runtime.
-func (tm *TenantDefaulter) Default(ctx context.Context, obj runtime.Object) error {
+func (tm *TenantDefaulter) Default(ctx context.Context, tenant *clv1alpha2.Tenant) error {
 	log := ctrl.LoggerFrom(ctx).WithName("labeler")
+	if tenant == nil {
+		return kerrors.NewBadRequest("expected a non-nil Tenant object")
+	}
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
 		log.Error(err, "failed to get request from context")
@@ -53,12 +55,6 @@ func (tm *TenantDefaulter) Default(ctx context.Context, obj runtime.Object) erro
 	ctx = ctrl.LoggerInto(ctx, log)
 
 	log.V(utils.LogDebugLevel).Info("processing mutation request", "groups", strings.Join(req.UserInfo.Groups, ","))
-
-	tenant, ok := obj.(*clv1alpha2.Tenant)
-	if !ok {
-		err := kerrors.NewBadRequest("expected a Tenant object")
-		log.Error(err, "object is not a Tenant")
-	}
 
 	labels, err := tm.EnforceTenantLabels(ctx, &req, tenant.GetLabels())
 	if err != nil {

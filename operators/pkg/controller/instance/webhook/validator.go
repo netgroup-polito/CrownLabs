@@ -22,7 +22,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -41,7 +40,6 @@ const (
 
 // InstanceValidator implements a validating webhook for Instance resources.
 type InstanceValidator struct {
-	admission.CustomValidator
 	Client                  client.Client
 	APIReader               client.Reader
 	PublicSnapshotNamespace string
@@ -303,14 +301,12 @@ func (iv *InstanceValidator) validateSourceVolume(
 // ValidateCreate validates a new instance creation request.
 func (iv *InstanceValidator) ValidateCreate(
 	ctx context.Context,
-	obj runtime.Object,
+	instance *clv1alpha2.Instance,
 ) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
-	// Get the instance being created
-	instance, ok := obj.(*clv1alpha2.Instance)
-	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", obj)
+	if instance == nil {
+		return warnings, fmt.Errorf("expected a non-nil Instance resource")
 	}
 
 	if err := iv.validateVolumeSources(ctx, instance); err != nil {
@@ -323,19 +319,12 @@ func (iv *InstanceValidator) ValidateCreate(
 // ValidateUpdate checks if a paused instance can be started again.
 func (iv *InstanceValidator) ValidateUpdate(
 	ctx context.Context,
-	oldObj, newObj runtime.Object,
+	oldInstance, newInstance *clv1alpha2.Instance,
 ) (admission.Warnings, error) {
 	var warnings admission.Warnings
 
-	// Get the instance objects
-	oldInstance, ok := oldObj.(*clv1alpha2.Instance)
-	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", oldObj)
-	}
-
-	newInstance, ok := newObj.(*clv1alpha2.Instance)
-	if !ok {
-		return warnings, fmt.Errorf("expected Instance resource but got %T", newObj)
+	if oldInstance == nil || newInstance == nil {
+		return warnings, fmt.Errorf("expected non-nil Instance resources")
 	}
 
 	// If the instance is not being started, no further checks are needed
@@ -354,4 +343,9 @@ func (iv *InstanceValidator) ValidateUpdate(
 	}
 
 	return warnings, nil
+}
+
+// ValidateDelete allows deletion; the configured webhook only handles creates and updates.
+func (iv *InstanceValidator) ValidateDelete(_ context.Context, _ *clv1alpha2.Instance) (admission.Warnings, error) {
+	return nil, nil
 }
