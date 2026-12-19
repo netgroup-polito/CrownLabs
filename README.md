@@ -213,15 +213,15 @@ The [Operators/docs](operators/docs/) section of the documentation presents the 
 The repository is organized by the main areas of the CrownLabs platform.
 The following directories provide the primary implementation and deployment entry points. Follow each link for setup instructions and additional details.
 
-- [`deploy/`](deploy/crownlabs/README.md) — Contains the main CrownLabs umbrella Helm chart, which assembles the charts for the Roles, Gateway, and Envoy' Security Policies. 
+- [`deploy/`](deploy/crownlabs/README.md) — Contains the main CrownLabs umbrella Helm chart, which assembles the charts for the Roles, Gateway, and Envoy' Security Policies. It also documents the most important variables that need to be configured to run CrownLabs.
 
-- [`dev-local/`](dev-local/README.md) — Provides manifests and guides for creating a local Kubernetes environment and running CrownLabs components for development. The directory covers prerequisites such as k3s, Envoy Gateway, Keycloak, and local operator configuration.
+- [`dev-local/`](dev-local/README.md) — Provides manifests and guides for creating a local Kubernetes environment and running CrownLabs components for development and debugging. The directory covers prerequisites such as k3s, Envoy Gateway, Keycloak, and the configuration of CrownLabs operators running on your local machine.
 
 - `documentation/` [DEPRECATED] — Collects the architecture diagrams and visual resources that describe how the CrownLabs components interact.
 
-- [`frontend/`](frontend/README.md) — Hosts the React and TypeScript web dashboard used by students and instructors. It contains: the Helm chart for the frontend deploy and Kubernetes resources; UI components and pages.
+- [`frontend/`](frontend/README.md) — Contains the source code of the React and TypeScript web dashboard used by students and instructors. It contains also the Helm chart for the frontend deploy and Kubernetes resources, UI components and pages.
 
-- [`infrastructure/`](infrastructure/README.md) [DEPRECATED] — Groups the infrastructure services required to operate CrownLabs on Kubernetes, such as networking, load balancing, DNS, storage, monitoring, certificate management, identity, and virtualization. 
+- [`infrastructure/`](infrastructure/README.md) [DEPRECATED] — Groups the infrastructure services required to operate CrownLabs on Kubernetes, such as networking, load balancing, DNS, storage, monitoring, certificate management, identity, and virtualization. The content of this folder is deprecated after the new deployment of CrownLabs@POLITO carried out in September 2026, in which all this configuration has been moved in an external repository, managed through ArgoCD. 
 
 - [`operators/`](operators/README.md) — Implements the server-side business logic as Kubernetes operators and related components. This includes reconciliation of tenant, workspace, instance, bastion, and auxiliary resources, together with CRDs, deployment charts, and tests.
 
