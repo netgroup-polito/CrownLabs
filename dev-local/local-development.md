@@ -1,3 +1,7 @@
+
+<!--  BEING MOVED TO OTHER FILES -->
+
+
 # Local development with Keycloak
 
 This guide explains how to bring up the whole CrownLabs stack locally (Keycloak, qlkube, frontend, operators), on top of an already-existing k3s cluster.
@@ -71,6 +75,8 @@ In production, Helm overwrites them with its own generated configuration.
 If you get GraphQL errors like `Cannot query field "workspaceWrapperTenantV1alpha2"`, or `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"`, during local development, it means these files do not include every wrapper or subscription the frontend needs.
 Check the `*Wrapper*` fields referenced in `frontend/src/graphql-components/**`, and make sure every referenced type (for example, `TenantCrownlabsPolitoItTenantRef`, `WorkspacesListItem`) has a matching entry in `wrappers.js`, and every resource needed as a subscription (for example, `tenants`) is listed in `subscriptions.js`.
 
+<!-- DONE UNTIL HERE -->
+
 ## 3. Frontend
 
 ```bash
@@ -108,9 +114,6 @@ Regenerate the TypeScript types from qlkube's live schema:
 cd frontend
 GRAPHQL_URL=http://localhost:8085/graph npm run generate
 ```
-
-env.local <<--- provare a fare il comando npm
-
 
 ## 4. instance-operator
 
