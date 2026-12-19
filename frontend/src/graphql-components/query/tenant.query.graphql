@@ -31,6 +31,12 @@ query tenant($tenantId: String!) {
               namespace {
                 name
               }
+              conditions {
+                type
+                status
+                reason
+                message
+              }
             }
           }
         }

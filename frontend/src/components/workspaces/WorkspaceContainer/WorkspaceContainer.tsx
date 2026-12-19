@@ -1,4 +1,9 @@
-import { PlusOutlined, UserSwitchOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  ExclamationCircleOutlined,
+  PlusOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
 import { Badge, Modal, Tooltip } from 'antd';
 import { Button } from 'antd';
 import type { FC } from 'react';
@@ -172,6 +177,27 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
                 <div className="h-full flex-grow flex flex-col justify-center items-center px-5">
                   <p className="md:text-4xl text-2xl text-center mb-0">
                     <b>{workspace.prettyName}</b>
+                    {workspace.jobQueue && (
+                      <Tooltip
+                        title={
+                          workspace.jobQueue.ready
+                            ? 'The job queue is ready'
+                            : `The job queue is not ready: ${workspace.jobQueue.message}`
+                        }
+                      >
+                        {workspace.jobQueue.ready ? (
+                          <CheckCircleOutlined
+                            className="success-color-fg ml-3 text-xl align-middle"
+                            aria-label="Job queue ready"
+                          />
+                        ) : (
+                          <ExclamationCircleOutlined
+                            className="warning-color-fg ml-3 text-xl align-middle"
+                            aria-label="Job queue not ready"
+                          />
+                        )}
+                      </Tooltip>
+                    )}
                   </p>
                 </div>
 

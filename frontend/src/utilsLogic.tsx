@@ -26,6 +26,7 @@ import {
   InstanceStatusPhase,
   SharedVolumeStatusPhase,
   Role,
+  Status3,
   UpdateType,
 } from './generated-types';
 import { getInstancePatchJson } from './graphql-components/utils';
@@ -535,6 +536,9 @@ export const makeWorkspace = (
   const { name, role, workspaceWrapperTenantV1alpha2 } = workspace;
   const { spec, status } =
     workspaceWrapperTenantV1alpha2?.itPolitoCrownlabsV1alpha1Workspace ?? {};
+  const queueReady = status?.conditions?.find(
+    condition => condition?.type === 'QueueReady',
+  );
 
   return {
     name: name,
@@ -542,6 +546,12 @@ export const makeWorkspace = (
     prettyName: spec?.prettyName,
     role: safeWorkspaceRoleConversion(role),
     templates: [],
+    ...(queueReady && {
+      jobQueue: {
+        ready: queueReady.status === Status3.True,
+        message: queueReady.message ?? '',
+      },
+    }),
   } as Workspace;
 };
 interface InstancesSubscriptionData {

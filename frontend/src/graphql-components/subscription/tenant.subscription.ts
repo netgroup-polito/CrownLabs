@@ -36,6 +36,12 @@ export default gql`
                   namespace {
                     name
                   }
+                  conditions {
+                    type
+                    status
+                    reason
+                    message
+                  }
                 }
               }
             }

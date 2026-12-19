@@ -23,6 +23,8 @@ export type Workspace = {
   role: WorkspaceRole;
   templates?: Array<Template>;
   waitingTenants?: number;
+  /** the QueueReady condition, set by the operator only if the workspace has a job queue */
+  jobQueue?: { ready: boolean; message: string };
 };
 export type Resources = {
   cpu: number;
