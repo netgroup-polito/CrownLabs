@@ -5520,6 +5520,18 @@ export type CopyTemplateMutationVariables = Exact<{
 
 export type CopyTemplateMutation = { __typename?: 'Mutation', copiedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null };
 
+export type CreateCrownJobMutationVariables = Exact<{
+  tenantNamespace: Scalars['String']['input'];
+  instance: Scalars['String']['input'];
+  prettyName?: InputMaybe<Scalars['String']['input']>;
+  args?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>> | InputMaybe<Scalars['String']['input']>>;
+  maxRunTime?: InputMaybe<Scalars['String']['input']>;
+  generateName?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type CreateCrownJobMutation = { __typename?: 'Mutation', createdCrownJob?: { __typename?: 'ItPolitoCrownlabsV1alpha2CrownJob', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null } | null, spec: { __typename?: 'CrownJobSpec', instance: string, prettyName?: string | null, args?: Array<string | null> | null, maxRunTime?: string | null } } | null };
+
 export type CreateInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
   templateId: Scalars['String']['input'];
@@ -5589,6 +5601,14 @@ export type CreateWorkspaceImageMutationVariables = Exact<{
 
 export type CreateWorkspaceImageMutation = { __typename?: 'Mutation', createdImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null };
 
+export type DeleteCrownJobMutationVariables = Exact<{
+  tenantNamespace: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+}>;
+
+
+export type DeleteCrownJobMutation = { __typename?: 'Mutation', deletedCrownJob?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1Status', kind?: string | null } | null };
+
 export type DeleteInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
   instanceId: Scalars['String']['input'];
@@ -5647,6 +5667,13 @@ export type AllTemplatesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type AllTemplatesQuery = { __typename?: 'Query', allTemplates?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', items: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
+
+export type CrownJobsQueryVariables = Exact<{
+  tenantNamespace: Scalars['String']['input'];
+}>;
+
+
+export type CrownJobsQuery = { __typename?: 'Query', crownJobList?: { __typename?: 'ItPolitoCrownlabsV1alpha2CrownJobList', crownJobs: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2CrownJob', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, creationTimestamp?: string | null, deletionTimestamp?: string | null } | null, spec: { __typename?: 'CrownJobSpec', instance: string, prettyName?: string | null, args?: Array<string | null> | null, maxRunTime?: string | null }, status?: { __typename?: 'CrownJobStatus', phase?: CrownJobStatusPhase | null, reason?: string | null, message?: string | null, queuePosition?: number | null, deadline?: string | null, runFolder?: string | null } | null } | null> } | null };
 
 export type ImageListQueryVariables = Exact<{
   name: Scalars['String']['input'];
@@ -5716,6 +5743,13 @@ export type WorkspaceImagesQueryVariables = Exact<{
 
 
 export type WorkspaceImagesQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotList', images: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null> } | null };
+
+export type WorkspaceJobOptionsQueryVariables = Exact<{
+  name: Scalars['String']['input'];
+}>;
+
+
+export type WorkspaceJobOptionsQuery = { __typename?: 'Query', workspace?: { __typename?: 'ItPolitoCrownlabsV1alpha1Workspace', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null } | null, spec?: { __typename?: 'WorkspaceSpec', jobOptions?: { __typename?: 'JobOptions', queueLimits: { __typename?: 'QueueLimits', jobLimits?: { __typename?: 'JobLimits', maxRunTime?: string | null, resources?: any | null } | null } } | null } | null } | null };
 
 export type WorkspaceQuotasQueryVariables = Exact<{
   names?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
@@ -6279,6 +6313,57 @@ export function useCopyTemplateMutation(baseOptions?: Apollo.MutationHookOptions
 export type CopyTemplateMutationHookResult = ReturnType<typeof useCopyTemplateMutation>;
 export type CopyTemplateMutationResult = Apollo.MutationResult<CopyTemplateMutation>;
 export type CopyTemplateMutationOptions = Apollo.BaseMutationOptions<CopyTemplateMutation, CopyTemplateMutationVariables>;
+export const CreateCrownJobDocument = gql`
+    mutation createCrownJob($tenantNamespace: String!, $instance: String!, $prettyName: String, $args: [String], $maxRunTime: String, $generateName: String = "job-") {
+  createdCrownJob: createCrownlabsPolitoItV1alpha2NamespacedCrownJob(
+    namespace: $tenantNamespace
+    itPolitoCrownlabsV1alpha2CrownJobInput: {kind: "CrownJob", apiVersion: "crownlabs.polito.it/v1alpha2", metadata: {generateName: $generateName, namespace: $tenantNamespace}, spec: {instance: $instance, prettyName: $prettyName, args: $args, maxRunTime: $maxRunTime}}
+  ) {
+    metadata {
+      name
+      namespace
+      creationTimestamp
+    }
+    spec {
+      instance
+      prettyName
+      args
+      maxRunTime
+    }
+  }
+}
+    `;
+export type CreateCrownJobMutationFn = Apollo.MutationFunction<CreateCrownJobMutation, CreateCrownJobMutationVariables>;
+
+/**
+ * __useCreateCrownJobMutation__
+ *
+ * To run a mutation, you first call `useCreateCrownJobMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useCreateCrownJobMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [createCrownJobMutation, { data, loading, error }] = useCreateCrownJobMutation({
+ *   variables: {
+ *      tenantNamespace: // value for 'tenantNamespace'
+ *      instance: // value for 'instance'
+ *      prettyName: // value for 'prettyName'
+ *      args: // value for 'args'
+ *      maxRunTime: // value for 'maxRunTime'
+ *      generateName: // value for 'generateName'
+ *   },
+ * });
+ */
+export function useCreateCrownJobMutation(baseOptions?: Apollo.MutationHookOptions<CreateCrownJobMutation, CreateCrownJobMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<CreateCrownJobMutation, CreateCrownJobMutationVariables>(CreateCrownJobDocument, options);
+      }
+export type CreateCrownJobMutationHookResult = ReturnType<typeof useCreateCrownJobMutation>;
+export type CreateCrownJobMutationResult = Apollo.MutationResult<CreateCrownJobMutation>;
+export type CreateCrownJobMutationOptions = Apollo.BaseMutationOptions<CreateCrownJobMutation, CreateCrownJobMutationVariables>;
 export const CreateInstanceDocument = gql`
     mutation createInstance($tenantNamespace: String!, $templateId: String!, $workspaceNamespace: String!, $tenantId: String!, $generateName: String = "instance-", $nodeSelector: JSON) {
   createdInstance: createCrownlabsPolitoItV1alpha2NamespacedInstance(
@@ -6626,6 +6711,43 @@ export function useCreateWorkspaceImageMutation(baseOptions?: Apollo.MutationHoo
 export type CreateWorkspaceImageMutationHookResult = ReturnType<typeof useCreateWorkspaceImageMutation>;
 export type CreateWorkspaceImageMutationResult = Apollo.MutationResult<CreateWorkspaceImageMutation>;
 export type CreateWorkspaceImageMutationOptions = Apollo.BaseMutationOptions<CreateWorkspaceImageMutation, CreateWorkspaceImageMutationVariables>;
+export const DeleteCrownJobDocument = gql`
+    mutation deleteCrownJob($tenantNamespace: String!, $name: String!) {
+  deletedCrownJob: deleteCrownlabsPolitoItV1alpha2NamespacedCrownJob(
+    namespace: $tenantNamespace
+    name: $name
+  ) {
+    kind
+  }
+}
+    `;
+export type DeleteCrownJobMutationFn = Apollo.MutationFunction<DeleteCrownJobMutation, DeleteCrownJobMutationVariables>;
+
+/**
+ * __useDeleteCrownJobMutation__
+ *
+ * To run a mutation, you first call `useDeleteCrownJobMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useDeleteCrownJobMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [deleteCrownJobMutation, { data, loading, error }] = useDeleteCrownJobMutation({
+ *   variables: {
+ *      tenantNamespace: // value for 'tenantNamespace'
+ *      name: // value for 'name'
+ *   },
+ * });
+ */
+export function useDeleteCrownJobMutation(baseOptions?: Apollo.MutationHookOptions<DeleteCrownJobMutation, DeleteCrownJobMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<DeleteCrownJobMutation, DeleteCrownJobMutationVariables>(DeleteCrownJobDocument, options);
+      }
+export type DeleteCrownJobMutationHookResult = ReturnType<typeof useDeleteCrownJobMutation>;
+export type DeleteCrownJobMutationResult = Apollo.MutationResult<DeleteCrownJobMutation>;
+export type DeleteCrownJobMutationOptions = Apollo.BaseMutationOptions<DeleteCrownJobMutation, DeleteCrownJobMutationVariables>;
 export const DeleteInstanceDocument = gql`
     mutation deleteInstance($tenantNamespace: String!, $instanceId: String!) {
   deletedInstance: deleteCrownlabsPolitoItV1alpha2NamespacedInstance(
@@ -6924,6 +7046,72 @@ export type AllTemplatesQueryHookResult = ReturnType<typeof useAllTemplatesQuery
 export type AllTemplatesLazyQueryHookResult = ReturnType<typeof useAllTemplatesLazyQuery>;
 export type AllTemplatesSuspenseQueryHookResult = ReturnType<typeof useAllTemplatesSuspenseQuery>;
 export type AllTemplatesQueryResult = Apollo.QueryResult<AllTemplatesQuery, AllTemplatesQueryVariables>;
+export const CrownJobsDocument = gql`
+    query crownJobs($tenantNamespace: String!) {
+  crownJobList: listCrownlabsPolitoItV1alpha2NamespacedCrownJob(
+    namespace: $tenantNamespace
+  ) {
+    crownJobs: items {
+      metadata {
+        name
+        namespace
+        creationTimestamp
+        deletionTimestamp
+      }
+      spec {
+        instance
+        prettyName
+        args
+        maxRunTime
+      }
+      status {
+        phase
+        reason
+        message
+        queuePosition
+        deadline
+        runFolder
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useCrownJobsQuery__
+ *
+ * To run a query within a React component, call `useCrownJobsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useCrownJobsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useCrownJobsQuery({
+ *   variables: {
+ *      tenantNamespace: // value for 'tenantNamespace'
+ *   },
+ * });
+ */
+export function useCrownJobsQuery(baseOptions: Apollo.QueryHookOptions<CrownJobsQuery, CrownJobsQueryVariables> & ({ variables: CrownJobsQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<CrownJobsQuery, CrownJobsQueryVariables>(CrownJobsDocument, options);
+      }
+export function useCrownJobsLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<CrownJobsQuery, CrownJobsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<CrownJobsQuery, CrownJobsQueryVariables>(CrownJobsDocument, options);
+        }
+// @ts-ignore
+export function useCrownJobsSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<CrownJobsQuery, CrownJobsQueryVariables>): Apollo.UseSuspenseQueryResult<CrownJobsQuery, CrownJobsQueryVariables>;
+export function useCrownJobsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CrownJobsQuery, CrownJobsQueryVariables>): Apollo.UseSuspenseQueryResult<CrownJobsQuery | undefined, CrownJobsQueryVariables>;
+export function useCrownJobsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<CrownJobsQuery, CrownJobsQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<CrownJobsQuery, CrownJobsQueryVariables>(CrownJobsDocument, options);
+        }
+export type CrownJobsQueryHookResult = ReturnType<typeof useCrownJobsQuery>;
+export type CrownJobsLazyQueryHookResult = ReturnType<typeof useCrownJobsLazyQuery>;
+export type CrownJobsSuspenseQueryHookResult = ReturnType<typeof useCrownJobsSuspenseQuery>;
+export type CrownJobsQueryResult = Apollo.QueryResult<CrownJobsQuery, CrownJobsQueryVariables>;
 export const ImageListDocument = gql`
     query imageList($name: String!) {
   imageList: itPolitoCrownlabsV1alpha1ImageList(name: $name) {
@@ -7697,6 +7885,61 @@ export type WorkspaceImagesQueryHookResult = ReturnType<typeof useWorkspaceImage
 export type WorkspaceImagesLazyQueryHookResult = ReturnType<typeof useWorkspaceImagesLazyQuery>;
 export type WorkspaceImagesSuspenseQueryHookResult = ReturnType<typeof useWorkspaceImagesSuspenseQuery>;
 export type WorkspaceImagesQueryResult = Apollo.QueryResult<WorkspaceImagesQuery, WorkspaceImagesQueryVariables>;
+export const WorkspaceJobOptionsDocument = gql`
+    query workspaceJobOptions($name: String!) {
+  workspace: itPolitoCrownlabsV1alpha1Workspace(name: $name) {
+    metadata {
+      name
+    }
+    spec {
+      jobOptions {
+        queueLimits {
+          jobLimits {
+            maxRunTime
+            resources
+          }
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useWorkspaceJobOptionsQuery__
+ *
+ * To run a query within a React component, call `useWorkspaceJobOptionsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useWorkspaceJobOptionsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useWorkspaceJobOptionsQuery({
+ *   variables: {
+ *      name: // value for 'name'
+ *   },
+ * });
+ */
+export function useWorkspaceJobOptionsQuery(baseOptions: Apollo.QueryHookOptions<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables> & ({ variables: WorkspaceJobOptionsQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>(WorkspaceJobOptionsDocument, options);
+      }
+export function useWorkspaceJobOptionsLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>(WorkspaceJobOptionsDocument, options);
+        }
+// @ts-ignore
+export function useWorkspaceJobOptionsSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>): Apollo.UseSuspenseQueryResult<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>;
+export function useWorkspaceJobOptionsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>): Apollo.UseSuspenseQueryResult<WorkspaceJobOptionsQuery | undefined, WorkspaceJobOptionsQueryVariables>;
+export function useWorkspaceJobOptionsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>(WorkspaceJobOptionsDocument, options);
+        }
+export type WorkspaceJobOptionsQueryHookResult = ReturnType<typeof useWorkspaceJobOptionsQuery>;
+export type WorkspaceJobOptionsLazyQueryHookResult = ReturnType<typeof useWorkspaceJobOptionsLazyQuery>;
+export type WorkspaceJobOptionsSuspenseQueryHookResult = ReturnType<typeof useWorkspaceJobOptionsSuspenseQuery>;
+export type WorkspaceJobOptionsQueryResult = Apollo.QueryResult<WorkspaceJobOptionsQuery, WorkspaceJobOptionsQueryVariables>;
 export const WorkspaceQuotasDocument = gql`
     query workspaceQuotas($names: [String!]) {
   workspaces: itPolitoCrownlabsV1alpha1WorkspaceList {

@@ -1,0 +1,37 @@
+# Absent args (null) keep the arguments of the environment, while an empty
+# list runs the default command of the image: the two are different.
+mutation createCrownJob(
+  $tenantNamespace: String!
+  $instance: String!
+  $prettyName: String
+  $args: [String]
+  $maxRunTime: String
+  $generateName: String = "job-"
+) {
+  createdCrownJob: createCrownlabsPolitoItV1alpha2NamespacedCrownJob(
+    namespace: $tenantNamespace
+    itPolitoCrownlabsV1alpha2CrownJobInput: {
+      kind: "CrownJob"
+      apiVersion: "crownlabs.polito.it/v1alpha2"
+      metadata: { generateName: $generateName, namespace: $tenantNamespace }
+      spec: {
+        instance: $instance
+        prettyName: $prettyName
+        args: $args
+        maxRunTime: $maxRunTime
+      }
+    }
+  ) {
+    metadata {
+      name
+      namespace
+      creationTimestamp
+    }
+    spec {
+      instance
+      prettyName
+      args
+      maxRunTime
+    }
+  }
+}
