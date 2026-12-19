@@ -1,3 +1,7 @@
+
+<!--  BEING MOVED TO OTHER FILES -->
+
+
 # Local development with Keycloak
 
 This guide explains how to bring up the whole CrownLabs stack locally (Keycloak, qlkube, frontend, operators), on top of an already-existing k3s cluster.
@@ -100,6 +104,8 @@ Subscriptions and wrappers come in two sets, selected by `USE_FULL_CLUSTER`:
 If you get GraphQL errors like `Cannot query field "workspaceWrapperTenantV1alpha2"`, or `Cannot query field "itPolitoCrownlabsV1alpha2TenantUpdate" on type "Subscription"`, during local development, qlkube is most likely running with the minimal set: restart it with `USE_FULL_CLUSTER=true`.
 If the error persists, check the `*Wrapper*` fields referenced in `frontend/src/graphql-components/**`, and make sure every referenced type (for example, `TenantCrownlabsPolitoItTenantRef`, `WorkspacesListItem`) has a matching entry in `wrappersFull`, and every resource needed as a subscription (for example, `tenants`) is listed in `subscriptionsFull`.
 
+<!-- DONE UNTIL HERE -->
+
 ## 3. Frontend
 
 ```bash
@@ -139,9 +145,6 @@ qlkube must be running with `USE_FULL_CLUSTER=true`, otherwise the queries using
 cd frontend
 GRAPHQL_URL=http://localhost:8085/graph npm run generate
 ```
-
-env.local <<--- provare a fare il comando npm
-
 
 ## 4. instance-operator
 
