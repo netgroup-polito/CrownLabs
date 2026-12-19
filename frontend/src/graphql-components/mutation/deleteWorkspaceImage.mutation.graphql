@@ -1,10 +1,15 @@
 mutation deleteWorkspaceImage(
   $workspaceNamespace: String!
   $imageName: String!
+  $uid: String!
+  $resourceVersion: String!
 ) {
   deletedImage: deleteCrownlabsPolitoItV1alpha2NamespacedInstanceSnapshot(
     namespace: $workspaceNamespace
     name: $imageName
+    ioK8sApimachineryPkgApisMetaV1DeleteOptionsInput: {
+      preconditions: { uid: $uid, resourceVersion: $resourceVersion }
+    }
   ) {
     kind
   }

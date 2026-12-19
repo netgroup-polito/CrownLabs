@@ -336,3 +336,47 @@ func DataVolumeSpec(environment *clv1alpha2.Environment) (cdiv1beta1.DataVolumeS
 		},
 	}, nil
 }
+
+// SnapshotDataVolume builds a clone of the Instance disk in the snapshot namespace.
+func SnapshotDataVolume(snapshot *clv1alpha2.InstanceSnapshot, sourcePVC *corev1.PersistentVolumeClaim) cdiv1beta1.DataVolume {
+	dv := cdiv1beta1.DataVolume{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      snapshot.Name,
+			Namespace: snapshot.Namespace,
+			Labels: map[string]string{
+				LabelSnapshotArtifactKey: LabelSnapshotArtifactValue,
+			},
+			Annotations: map[string]string{},
+		},
+		Spec: cdiv1beta1.DataVolumeSpec{
+			Source: &cdiv1beta1.DataVolumeSource{
+				PVC: &cdiv1beta1.DataVolumeSourcePVC{
+					Namespace: sourcePVC.Namespace,
+					Name:      sourcePVC.Name,
+				},
+			},
+			PVC: &corev1.PersistentVolumeClaimSpec{
+				StorageClassName: sourcePVC.Spec.StorageClassName,
+				AccessModes:      sourcePVC.Spec.AccessModes,
+				VolumeMode:       sourcePVC.Spec.VolumeMode,
+				Resources: corev1.VolumeResourceRequirements{
+					Requests: corev1.ResourceList{
+						corev1.ResourceStorage: sourcePVC.Spec.Resources.Requests[corev1.ResourceStorage],
+					},
+				},
+			},
+		},
+	}
+
+	if snapshot.Spec.ImageName != "" {
+		dv.Annotations["crownlabs.polito.it/image-name"] = snapshot.Spec.ImageName
+	}
+	if snapshot.Spec.Description != "" {
+		dv.Annotations["crownlabs.polito.it/snapshot-description"] = snapshot.Spec.Description
+	}
+
+	if tenant := snapshot.Labels[LabelTenantKey]; tenant != "" {
+		dv.Annotations["crownlabs.polito.it/snapshot-tenant"] = tenant
+	}
+	return dv
+}

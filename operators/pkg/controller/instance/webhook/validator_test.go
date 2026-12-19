@@ -49,6 +49,44 @@ var _ = Describe("InstanceValidator", func() {
 		ctx = context.Background()
 	})
 
+	Describe("References to a deleting Template", func() {
+		var validator *webhook.InstanceValidator
+		var instance *clv1alpha2.Instance
+
+		BeforeEach(func() {
+			ws := &clv1alpha1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: testWorkspace}}
+			tmpl := &clv1alpha2.Template{
+				ObjectMeta: metav1.ObjectMeta{Name: testTemplate, Namespace: testWorkspaceNamespace,
+					Finalizers: []string{clv1alpha2.TemplateProtectionFinalizer}},
+				Spec: clv1alpha2.TemplateSpec{WorkspaceRef: clv1alpha2.GenericRef{Name: ws.Name}},
+			}
+			cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, tmpl).Build()
+			Expect(cl.Delete(ctx, tmpl)).To(Succeed())
+			validator = &webhook.InstanceValidator{Client: cl}
+			instance = &clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Namespace: testTenantNamespace},
+				Spec: clv1alpha2.InstanceSpec{Template: clv1alpha2.GenericRef{Name: tmpl.Name, Namespace: tmpl.Namespace}}}
+		})
+
+		It("rejects a new Instance referencing a deleting Template", func() {
+			_, err := validator.ValidateCreate(ctx, instance)
+			Expect(err).To(MatchError(ContainSubstring("being deleted")))
+		})
+
+		It("rejects switching a stopped Instance to the deleting Template", func() {
+			old := instance.DeepCopy()
+			old.Spec.Template.Namespace = "other"
+			_, err := validator.ValidateUpdate(ctx, old, instance)
+			Expect(err).To(MatchError(ContainSubstring("being deleted")))
+		})
+
+		It("allows an existing Instance to restart with its deleting Template", func() {
+			started := instance.DeepCopy()
+			started.Spec.Running = true
+			_, err := validator.ValidateUpdate(ctx, instance, started)
+			Expect(err).NotTo(HaveOccurred())
+		})
+	})
+
 	It("should allow creation when under quota", func() {
 		ws := &clv1alpha1.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: testWorkspace},
@@ -391,7 +429,6 @@ var _ = Describe("InstanceValidator", func() {
 				WithObjects(tenant, localVMTemplate, publishedPVC(testTenantNamespace, "my-pvc")).Build()
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicSnapshotNamespace,
 			}
 
@@ -407,7 +444,6 @@ var _ = Describe("InstanceValidator", func() {
 			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(tenant, localVMTemplate).Build()
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicSnapshotNamespace,
 			}
 
@@ -425,7 +461,6 @@ var _ = Describe("InstanceValidator", func() {
 				WithObjects(tenant, localVMTemplate, publishedPVC(workspaceNamespace, "my-pvc")).Build()
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicSnapshotNamespace,
 			}
 
@@ -443,7 +478,6 @@ var _ = Describe("InstanceValidator", func() {
 			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(tenant, localVMTemplate, pvc).Build()
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicSnapshotNamespace,
 			}
 
@@ -475,7 +509,6 @@ var _ = Describe("InstanceValidator", func() {
 			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, tenant, localVMTemplate).Build()
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicSnapshotNamespace,
 			}
 

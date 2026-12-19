@@ -47,7 +47,6 @@ func setupInstanceWebhook(mgr ctrl.Manager) error {
 		For(&clv1alpha2.Instance{}).
 		WithValidator(&instancewebhook.InstanceValidator{
 			Client:                  mgr.GetClient(),
-			APIReader:               mgr.GetAPIReader(),
 			PublicSnapshotNamespace: snapshotPublicNamespace,
 			BypassGroups:            strings.Split(snapshotWebhookBypassGroups, ","),
 		}).

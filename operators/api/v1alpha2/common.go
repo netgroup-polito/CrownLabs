@@ -66,3 +66,9 @@ const ShVolCtrlFinalizerName = "crownlabs.polito.it/shvolctrl-volume-protection"
 
 // InstSnapCtrlFinalizerName is the name of the finalizer for InstanceSnapshot's DataVolume cleanup.
 const InstSnapCtrlFinalizerName = "instancesnapshot.crownlabs.polito.it/finalizer"
+
+// TemplateProtectionFinalizer holds a Template while an Instance references it.
+const TemplateProtectionFinalizer = "crownlabs.polito.it/instctrl-template-protection"
+
+// SnapshotPVCProtectionFinalizer holds an artifact PVC until its snapshot can be removed.
+const SnapshotPVCProtectionFinalizer = "crownlabs.polito.it/instsnapctrl-pvc-protection"

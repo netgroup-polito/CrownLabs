@@ -121,7 +121,6 @@ var _ = Describe("InstanceValidator LocalVM volume sources", func() {
 
 			validator := &webhook.InstanceValidator{
 				Client:                  fakeClient,
-				APIReader:               fakeClient,
 				PublicSnapshotNamespace: publicNamespace,
 				BypassGroups:            []string{bypassGroup},
 			}

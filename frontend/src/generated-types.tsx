@@ -117,6 +117,136 @@ export enum CommandPolicy {
 }
 
 /** Condition contains details for one aspect of the current state of this API Resource. */
+export type Conditions2ListItem = {
+  __typename?: 'Conditions2ListItem';
+  /**
+   * lastTransitionTime is the last time the condition transitioned from one status to another.
+   * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+   */
+  lastTransitionTime: Scalars['String']['output'];
+  /**
+   * message is a human readable message indicating details about the transition.
+   * This may be an empty string.
+   */
+  message: Scalars['String']['output'];
+  /**
+   * observedGeneration represents the .metadata.generation that the condition was set based upon.
+   * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+   * with respect to the current state of the instance.
+   */
+  observedGeneration?: Maybe<Scalars['BigInt']['output']>;
+  /**
+   * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+   * Producers of specific condition types may define expected values and meanings for this field,
+   * and whether the values are considered a guaranteed API.
+   * The value should be a CamelCase string.
+   * This field may not be empty.
+   */
+  reason: Scalars['String']['output'];
+  /** status of the condition, one of True, False, Unknown. */
+  status: Status3;
+  /** type of condition in CamelCase or in foo.example.com/CamelCase. */
+  type: Scalars['String']['output'];
+};
+
+/** Condition contains details for one aspect of the current state of this API Resource. */
+export type Conditions2ListItemInput = {
+  /**
+   * lastTransitionTime is the last time the condition transitioned from one status to another.
+   * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+   */
+  lastTransitionTime: Scalars['String']['input'];
+  /**
+   * message is a human readable message indicating details about the transition.
+   * This may be an empty string.
+   */
+  message: Scalars['String']['input'];
+  /**
+   * observedGeneration represents the .metadata.generation that the condition was set based upon.
+   * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+   * with respect to the current state of the instance.
+   */
+  observedGeneration?: InputMaybe<Scalars['BigInt']['input']>;
+  /**
+   * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+   * Producers of specific condition types may define expected values and meanings for this field,
+   * and whether the values are considered a guaranteed API.
+   * The value should be a CamelCase string.
+   * This field may not be empty.
+   */
+  reason: Scalars['String']['input'];
+  /** status of the condition, one of True, False, Unknown. */
+  status: Status3;
+  /** type of condition in CamelCase or in foo.example.com/CamelCase. */
+  type: Scalars['String']['input'];
+};
+
+/** Condition contains details for one aspect of the current state of this API Resource. */
+export type Conditions3ListItem = {
+  __typename?: 'Conditions3ListItem';
+  /**
+   * lastTransitionTime is the last time the condition transitioned from one status to another.
+   * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+   */
+  lastTransitionTime: Scalars['String']['output'];
+  /**
+   * message is a human readable message indicating details about the transition.
+   * This may be an empty string.
+   */
+  message: Scalars['String']['output'];
+  /**
+   * observedGeneration represents the .metadata.generation that the condition was set based upon.
+   * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+   * with respect to the current state of the instance.
+   */
+  observedGeneration?: Maybe<Scalars['BigInt']['output']>;
+  /**
+   * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+   * Producers of specific condition types may define expected values and meanings for this field,
+   * and whether the values are considered a guaranteed API.
+   * The value should be a CamelCase string.
+   * This field may not be empty.
+   */
+  reason: Scalars['String']['output'];
+  /** status of the condition, one of True, False, Unknown. */
+  status: Status3;
+  /** type of condition in CamelCase or in foo.example.com/CamelCase. */
+  type: Scalars['String']['output'];
+};
+
+/** Condition contains details for one aspect of the current state of this API Resource. */
+export type Conditions3ListItemInput = {
+  /**
+   * lastTransitionTime is the last time the condition transitioned from one status to another.
+   * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+   */
+  lastTransitionTime: Scalars['String']['input'];
+  /**
+   * message is a human readable message indicating details about the transition.
+   * This may be an empty string.
+   */
+  message: Scalars['String']['input'];
+  /**
+   * observedGeneration represents the .metadata.generation that the condition was set based upon.
+   * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+   * with respect to the current state of the instance.
+   */
+  observedGeneration?: InputMaybe<Scalars['BigInt']['input']>;
+  /**
+   * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+   * Producers of specific condition types may define expected values and meanings for this field,
+   * and whether the values are considered a guaranteed API.
+   * The value should be a CamelCase string.
+   * This field may not be empty.
+   */
+  reason: Scalars['String']['input'];
+  /** status of the condition, one of True, False, Unknown. */
+  status: Status3;
+  /** type of condition in CamelCase or in foo.example.com/CamelCase. */
+  type: Scalars['String']['input'];
+};
+
+/** Condition contains details for one aspect of the current state of this API Resource. */
 export type ConditionsListItem = {
   __typename?: 'ConditionsListItem';
   /**
@@ -144,7 +274,7 @@ export type ConditionsListItem = {
    */
   reason: Scalars['String']['output'];
   /** status of the condition, one of True, False, Unknown. */
-  status: ConditionsListItemStatus;
+  status: Status3;
   /** type of condition in CamelCase or in foo.example.com/CamelCase. */
   type: Scalars['String']['output'];
 };
@@ -176,12 +306,12 @@ export type ConditionsListItemInput = {
    */
   reason: Scalars['String']['input'];
   /** status of the condition, one of True, False, Unknown. */
-  status: ConditionsListItemStatus;
+  status: Status3;
   /** type of condition in CamelCase or in foo.example.com/CamelCase. */
   type: Scalars['String']['input'];
 };
 
-export enum ConditionsListItemStatus {
+export enum Status3 {
   False = 'False',
   True = 'True',
   Unknown = 'Unknown'
@@ -695,7 +825,7 @@ export type InstanceSnapshotStatus = {
   /** Artifact contains references to the generated resources. */
   artifact?: Maybe<Artifact>;
   /** Conditions hold the latest available observations of the snapshot state. */
-  conditions?: Maybe<Array<Maybe<ConditionsListItem>>>;
+  conditions?: Maybe<Array<Maybe<Conditions2ListItem>>>;
   /** Phase is the current phase of the snapshot. */
   phase: InstanceSnapshotStatusPhase;
 };
@@ -705,7 +835,7 @@ export type InstanceSnapshotStatusInput = {
   /** Artifact contains references to the generated resources. */
   artifact?: InputMaybe<ArtifactInput>;
   /** Conditions hold the latest available observations of the snapshot state. */
-  conditions?: InputMaybe<Array<InputMaybe<ConditionsListItemInput>>>;
+  conditions?: InputMaybe<Array<InputMaybe<Conditions2ListItemInput>>>;
   /** Phase is the current phase of the snapshot. */
   phase: InstanceSnapshotStatusPhase;
 };
@@ -1523,7 +1653,7 @@ export type ItPolitoCrownlabsV1alpha2Template = {
   /** TemplateSpec is the specification of the desired state of the Template. */
   spec?: Maybe<TemplateSpec>;
   /** TemplateStatus reflects the most recently observed status of the Template. */
-  status?: Maybe<Scalars['JSON']['output']>;
+  status?: Maybe<TemplateStatus>;
 };
 
 /** Template describes the template of a CrownLabs environment to be instantiated. */
@@ -1537,7 +1667,7 @@ export type ItPolitoCrownlabsV1alpha2TemplateInput = {
   /** TemplateSpec is the specification of the desired state of the Template. */
   spec?: InputMaybe<TemplateSpecInput>;
   /** TemplateStatus reflects the most recently observed status of the Template. */
-  status?: InputMaybe<Scalars['JSON']['input']>;
+  status?: InputMaybe<TemplateStatusInput>;
 };
 
 /** TemplateList is a list of Template */
@@ -4230,6 +4360,19 @@ export type TemplateSpecInput = {
   workspaceCrownlabsPolitoItWorkspaceRef?: InputMaybe<WorkspaceCrownlabsPolitoItWorkspaceRefInput>;
 };
 
+/** TemplateStatus reflects the most recently observed status of the Template. */
+export type TemplateStatus = {
+  __typename?: 'TemplateStatus';
+  /** Conditions report why a Template is waiting for deletion. */
+  conditions?: Maybe<Array<Maybe<Conditions3ListItem>>>;
+};
+
+/** TemplateStatus reflects the most recently observed status of the Template. */
+export type TemplateStatusInput = {
+  /** Conditions report why a Template is waiting for deletion. */
+  conditions?: InputMaybe<Array<InputMaybe<Conditions3ListItemInput>>>;
+};
+
 export type TemplateWrapper = {
   __typename?: 'TemplateWrapper';
   itPolitoCrownlabsV1alpha2Template?: Maybe<ItPolitoCrownlabsV1alpha2Template>;
@@ -4770,7 +4913,7 @@ export type WorkspacesListItemInput = {
   role: Role;
 };
 
-export type WorkspaceImageFieldsFragment = { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null };
+export type WorkspaceImageFieldsFragment = { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, resourceVersion?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null };
 
 export type ApplyInstanceMutationVariables = Exact<{
   instanceId: Scalars['String']['input'];
@@ -4913,7 +5056,7 @@ export type CreateWorkspaceImageMutationVariables = Exact<{
 }>;
 
 
-export type CreateWorkspaceImageMutation = { __typename?: 'Mutation', createdImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null };
+export type CreateWorkspaceImageMutation = { __typename?: 'Mutation', createdImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null };
 
 export type DeleteInstanceMutationVariables = Exact<{
   tenantNamespace: Scalars['String']['input'];
@@ -4942,6 +5085,8 @@ export type DeleteSharedVolumeMutation = { __typename?: 'Mutation', deleteCrownl
 export type DeleteTemplateMutationVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
   templateId: Scalars['String']['input'];
+  uid: Scalars['String']['input'];
+  resourceVersion: Scalars['String']['input'];
 }>;
 
 
@@ -4964,6 +5109,8 @@ export type DeleteWorkspaceMutation = { __typename?: 'Mutation', deletedWorkspac
 export type DeleteWorkspaceImageMutationVariables = Exact<{
   workspaceNamespace: Scalars['String']['input'];
   imageName: Scalars['String']['input'];
+  uid: Scalars['String']['input'];
+  resourceVersion: Scalars['String']['input'];
 }>;
 
 
@@ -5012,7 +5159,7 @@ export type WorkspaceTemplatesQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null> } | null };
+export type WorkspaceTemplatesQuery = { __typename?: 'Query', templateList?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateList', templates: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, status?: { __typename?: 'TemplateStatus', conditions?: Array<{ __typename?: 'Conditions3ListItem', type: string, status: Status3, message: string } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', uid?: string | null, resourceVersion?: string | null, deletionTimestamp?: string | null, name?: string | null, namespace?: string | null } | null } | null> } | null };
 
 export type TenantQueryVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -5041,7 +5188,7 @@ export type WorkspaceImagesQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceImagesQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotList', images: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null> } | null };
+export type WorkspaceImagesQuery = { __typename?: 'Query', imageList?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotList', images: Array<{ __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, resourceVersion?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null> } | null };
 
 export type WorkspaceQuotasQueryVariables = Exact<{
   names?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
@@ -5092,7 +5239,7 @@ export type UpdatedWorkspaceTemplatesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, guiEnabled?: boolean | null, persistent?: boolean | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null } } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null } | null } | null } | null };
+export type UpdatedWorkspaceTemplatesSubscription = { __typename?: 'Subscription', updatedTemplate?: { __typename?: 'ItPolitoCrownlabsV1alpha2TemplateUpdate', updateType?: UpdateType | null, template?: { __typename?: 'ItPolitoCrownlabsV1alpha2Template', spec?: { __typename?: 'TemplateSpec', prettyName: string, description: string, allowPublicExposure?: boolean | null, nodeSelector?: any | null, cleanup: { __typename?: 'Cleanup', deleteAfterCreation: string, stopAfterInactivity: string, deleteAfterInactivity: string }, environmentList: Array<{ __typename?: 'EnvironmentListListItem', name: string, environmentType: EnvironmentType, mountMyDriveVolume: boolean, image: string, guiEnabled?: boolean | null, disableControls?: boolean | null, rewriteURL?: boolean | null, persistent?: boolean | null, containerStartupOptions?: { __typename?: 'ContainerStartupOptions', sourceArchiveURL?: string | null, contentPath?: string | null, startupArgs?: Array<string | null> | null, enforceWorkdir?: boolean | null } | null, resources: { __typename?: 'Resources', cpu: any, disk?: any | null, memory: any, reservedCPUPercentage: number, otherResources?: any | null }, sharedVolumeMounts?: Array<{ __typename?: 'SharedVolumeMountsListItem', mountPath: string, readOnly: boolean, sharedVolume: { __typename?: 'SharedVolume', name: string, namespace?: string | null } } | null> | null } | null>, workspaceCrownlabsPolitoItWorkspaceRef?: { __typename?: 'WorkspaceCrownlabsPolitoItWorkspaceRef', name: string } | null } | null, status?: { __typename?: 'TemplateStatus', conditions?: Array<{ __typename?: 'Conditions3ListItem', type: string, status: Status3, message: string } | null> | null } | null, metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', uid?: string | null, resourceVersion?: string | null, deletionTimestamp?: string | null, name?: string | null, namespace?: string | null } | null } | null } | null };
 
 export type UpdatedTenantSubscriptionVariables = Exact<{
   tenantId: Scalars['String']['input'];
@@ -5106,7 +5253,7 @@ export type UpdatedWorkspaceImagesSubscriptionVariables = Exact<{
 }>;
 
 
-export type UpdatedWorkspaceImagesSubscription = { __typename?: 'Subscription', updatedImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate', updateType?: UpdateType | null, image?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'ConditionsListItem', type: string, status: ConditionsListItemStatus, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null } | null };
+export type UpdatedWorkspaceImagesSubscription = { __typename?: 'Subscription', updatedImage?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshotUpdate', updateType?: UpdateType | null, image?: { __typename?: 'ItPolitoCrownlabsV1alpha2InstanceSnapshot', metadata?: { __typename?: 'IoK8sApimachineryPkgApisMetaV1ObjectMeta', name?: string | null, namespace?: string | null, uid?: string | null, resourceVersion?: string | null, creationTimestamp?: string | null, generation?: any | null, labels?: any | null } | null, spec?: { __typename?: 'InstanceSnapshotSpec', environment: string, imageName?: string | null, description?: string | null, instanceRef: { __typename?: 'InstanceSnapshotSpecInstanceRef', name: string, namespace?: string | null } } | null, status?: { __typename?: 'InstanceSnapshotStatus', phase: InstanceSnapshotStatusPhase, artifact?: { __typename?: 'Artifact', volumeSize: any, dataVolumeRef: { __typename?: 'DataVolumeRef', name: string, namespace?: string | null } } | null, conditions?: Array<{ __typename?: 'Conditions2ListItem', type: string, status: Status3, reason: string, message: string, observedGeneration?: any | null, lastTransitionTime: string } | null> | null } | null } | null } | null };
 
 export const WorkspaceImageFieldsFragmentDoc = gql`
     fragment WorkspaceImageFields on ItPolitoCrownlabsV1alpha2InstanceSnapshot {
@@ -5114,6 +5261,7 @@ export const WorkspaceImageFieldsFragmentDoc = gql`
     name
     namespace
     uid
+    resourceVersion
     creationTimestamp
     generation
     labels
@@ -6042,10 +6190,11 @@ export type DeleteSharedVolumeMutationHookResult = ReturnType<typeof useDeleteSh
 export type DeleteSharedVolumeMutationResult = Apollo.MutationResult<DeleteSharedVolumeMutation>;
 export type DeleteSharedVolumeMutationOptions = Apollo.BaseMutationOptions<DeleteSharedVolumeMutation, DeleteSharedVolumeMutationVariables>;
 export const DeleteTemplateDocument = gql`
-    mutation deleteTemplate($workspaceNamespace: String!, $templateId: String!) {
+    mutation deleteTemplate($workspaceNamespace: String!, $templateId: String!, $uid: String!, $resourceVersion: String!) {
   deletedTemplate: deleteCrownlabsPolitoItV1alpha2NamespacedTemplate(
     namespace: $workspaceNamespace
     name: $templateId
+    ioK8sApimachineryPkgApisMetaV1DeleteOptionsInput: {preconditions: {uid: $uid, resourceVersion: $resourceVersion}}
   ) {
     kind
   }
@@ -6068,6 +6217,8 @@ export type DeleteTemplateMutationFn = Apollo.MutationFunction<DeleteTemplateMut
  *   variables: {
  *      workspaceNamespace: // value for 'workspaceNamespace'
  *      templateId: // value for 'templateId'
+ *      uid: // value for 'uid'
+ *      resourceVersion: // value for 'resourceVersion'
  *   },
  * });
  */
@@ -6145,10 +6296,11 @@ export type DeleteWorkspaceMutationHookResult = ReturnType<typeof useDeleteWorks
 export type DeleteWorkspaceMutationResult = Apollo.MutationResult<DeleteWorkspaceMutation>;
 export type DeleteWorkspaceMutationOptions = Apollo.BaseMutationOptions<DeleteWorkspaceMutation, DeleteWorkspaceMutationVariables>;
 export const DeleteWorkspaceImageDocument = gql`
-    mutation deleteWorkspaceImage($workspaceNamespace: String!, $imageName: String!) {
+    mutation deleteWorkspaceImage($workspaceNamespace: String!, $imageName: String!, $uid: String!, $resourceVersion: String!) {
   deletedImage: deleteCrownlabsPolitoItV1alpha2NamespacedInstanceSnapshot(
     namespace: $workspaceNamespace
     name: $imageName
+    ioK8sApimachineryPkgApisMetaV1DeleteOptionsInput: {preconditions: {uid: $uid, resourceVersion: $resourceVersion}}
   ) {
     kind
   }
@@ -6171,6 +6323,8 @@ export type DeleteWorkspaceImageMutationFn = Apollo.MutationFunction<DeleteWorks
  *   variables: {
  *      workspaceNamespace: // value for 'workspaceNamespace'
  *      imageName: // value for 'imageName'
+ *      uid: // value for 'uid'
+ *      resourceVersion: // value for 'resourceVersion'
  *   },
  * });
  */
@@ -6654,7 +6808,6 @@ export const WorkspaceTemplatesDocument = gql`
             startupArgs
             enforceWorkdir
           }
-          mountMyDriveVolume
           resources {
             cpu
             disk
@@ -6675,7 +6828,17 @@ export const WorkspaceTemplatesDocument = gql`
           name
         }
       }
+      status {
+        conditions {
+          type
+          status
+          message
+        }
+      }
       metadata {
+        uid
+        resourceVersion
+        deletionTimestamp
         name
         namespace
       }
@@ -7465,10 +7628,27 @@ export const UpdatedWorkspaceTemplatesDocument = gql`
         prettyName
         description
         allowPublicExposure
+        cleanup {
+          deleteAfterCreation
+          stopAfterInactivity
+          deleteAfterInactivity
+        }
+        nodeSelector
         environmentList {
           name
+          environmentType
+          mountMyDriveVolume
+          image
           guiEnabled
+          disableControls
+          rewriteURL
           persistent
+          containerStartupOptions {
+            sourceArchiveURL
+            contentPath
+            startupArgs
+            enforceWorkdir
+          }
           resources {
             cpu
             disk
@@ -7476,12 +7656,30 @@ export const UpdatedWorkspaceTemplatesDocument = gql`
             reservedCPUPercentage
             otherResources
           }
+          sharedVolumeMounts {
+            sharedVolume {
+              name
+              namespace
+            }
+            mountPath
+            readOnly
+          }
         }
         workspaceCrownlabsPolitoItWorkspaceRef {
           name
         }
       }
+      status {
+        conditions {
+          type
+          status
+          message
+        }
+      }
       metadata {
+        uid
+        resourceVersion
+        deletionTimestamp
         name
         namespace
       }

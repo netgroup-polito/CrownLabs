@@ -3,10 +3,7 @@ import { Table } from 'antd';
 import type { FetchResult } from '@apollo/client';
 import type { FC } from 'react';
 import { useContext, useEffect, useState } from 'react';
-import type {
-  CreateInstanceMutation,
-  DeleteTemplateMutation,
-} from '../../../../generated-types';
+import type { CreateInstanceMutation } from '../../../../generated-types';
 import { TenantContext } from '../../../../contexts/TenantContext';
 import type { Template } from '../../../../utils';
 import { makeListToggler, WorkspaceRole } from '../../../../utils';
@@ -26,18 +23,8 @@ export interface ITemplatesTableProps {
   workspaceName: string;
   templates: Array<Template>;
   role: WorkspaceRole;
-  isPersonal?: boolean;
   editTemplate: (t: Template) => void;
-  deleteTemplate: (
-    id: string,
-  ) => Promise<
-    FetchResult<
-      DeleteTemplateMutation,
-      Record<string, unknown>,
-      Record<string, unknown>
-    >
-  >;
-  deleteTemplateLoading: boolean;
+  deleteTemplate: (id: string) => void;
   createInstance: (
     id: string,
     labelSelector?: Record<string, string>,
@@ -57,9 +44,7 @@ const TemplatesTable: FC<ITemplatesTableProps> = ({ ...props }) => {
     role,
     editTemplate,
     deleteTemplate,
-    deleteTemplateLoading,
     createInstance,
-    isPersonal,
     workspaceName,
   } = props;
 
@@ -87,11 +72,9 @@ const TemplatesTable: FC<ITemplatesTableProps> = ({ ...props }) => {
           role={role}
           editTemplate={editTemplate}
           deleteTemplate={deleteTemplate}
-          deleteTemplateLoading={deleteTemplateLoading}
           createInstance={createInstance}
           expandRow={listToggler}
           tenantNamespace={tenantNamespace}
-          isPersonal={isPersonal}
           workspaceAvailableQuota={workspaceAvailableQuota}
         />
       ),

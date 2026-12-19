@@ -4,11 +4,13 @@ import {
   InfoCircleOutlined,
   LoadingOutlined,
 } from '@ant-design/icons';
-import { Badge, Button, Drawer, Empty, Table, Tooltip } from 'antd';
+import { Badge, Button, Drawer, Empty, Table, Tooltip, message } from 'antd';
 import { useContext, useMemo, useState, type FC } from 'react';
 import {
   InstanceSnapshotStatusPhase,
+  type WorkspaceImageFieldsFragment,
   useDeleteWorkspaceImageMutation,
+  useWorkspaceImagesQuery,
 } from '../../../generated-types';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import { ModalAlert } from '../../common/ModalAlert';
@@ -23,6 +25,7 @@ type WorkspaceImage = {
   size: string;
   createdAt: string;
   phase?: InstanceSnapshotStatusPhase;
+  deleteBlockedReason?: string;
 };
 
 const formatCreationDate = (value?: string | null) => {
@@ -37,21 +40,60 @@ const formatCreationDate = (value?: string | null) => {
   }).format(date);
 };
 
+function deleteBlockedReason(image?: WorkspaceImageFieldsFragment | null) {
+  const usage = image?.status?.conditions?.find(c => c?.type === 'InUse');
+  if (
+    usage?.status === 'False' &&
+    image?.metadata?.uid &&
+    image.metadata.resourceVersion
+  )
+    return undefined;
+  if (usage?.status === 'True')
+    return usage.message || 'A LocalVM template uses this image.';
+  return 'Waiting for the operator to check template references.';
+}
+
 const ImagesDrawer: FC = () => {
   const { apolloErrorCatcher } = useContext(ErrorContext);
-  const {
-    data,
-    loading: loadingImages,
-    workspaceNamespace,
-  } = useContext(WorkspaceImagesContext);
+  const { data: cachedImages, workspaceNamespace } = useContext(
+    WorkspaceImagesContext,
+  );
   const [open, setOpen] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<WorkspaceImage>();
-  const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
-
-  const [deleteWorkspaceImage, { loading: deletingImage }] =
-    useDeleteWorkspaceImageMutation({
-      onError: apolloErrorCatcher,
-    });
+  const {
+    data: currentImages,
+    loading: loadingImages,
+    error: imagesError,
+    refetch,
+  } = useWorkspaceImagesQuery({
+    variables: { workspaceNamespace: workspaceNamespace ?? '' },
+    skip: !open || !workspaceNamespace,
+    fetchPolicy: 'network-only',
+    pollInterval: open ? 10_000 : 0,
+    onError: apolloErrorCatcher,
+  });
+  const data = open ? currentImages : cachedImages;
+  const [selectedId, setSelectedId] = useState<string>();
+  const [deletingImage, setDeletingImage] = useState(false);
+  const [deleteWorkspaceImage] = useDeleteWorkspaceImageMutation({
+    onError: error => {
+      const conflict = error.graphQLErrors.some(
+        ({ extensions = {} }) =>
+          Number(extensions.http ?? extensions.statusCode) === 409 ||
+          (extensions.k8s as { code?: number } | undefined)?.code === 409,
+      );
+      const network = error.networkError;
+      if (
+        conflict ||
+        (network && 'statusCode' in network && network.statusCode === 409)
+      ) {
+        void message.warning(
+          'This image changed. Review its current status before confirming deletion again.',
+        );
+        return;
+      }
+      apolloErrorCatcher(error);
+    },
+  });
 
   const images = useMemo<WorkspaceImage[]>(
     () =>
@@ -75,22 +117,49 @@ const ImagesDrawer: FC = () => {
             : '—',
           createdAt: formatCreationDate(image?.metadata?.creationTimestamp),
           phase: image?.status?.phase,
+          deleteBlockedReason: deleteBlockedReason(
+            loadingImages || imagesError ? undefined : image,
+          ),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [data?.imageList?.images],
+    [data?.imageList?.images, loadingImages, imagesError],
   );
 
+  const selectedImage = images.find(image => image.id === selectedId);
   const confirmDelete = async () => {
-    if (!selectedImage || !workspaceNamespace) return;
+    if (
+      deletingImage ||
+      !selectedImage ||
+      selectedImage.deleteBlockedReason ||
+      !workspaceNamespace
+    )
+      return;
 
-    await deleteWorkspaceImage({
-      variables: {
-        workspaceNamespace,
-        imageName: selectedImage.resourceName,
-      },
-    });
-    setShowDeleteModalConfirm(false);
-    setSelectedImage(undefined);
+    setDeletingImage(true);
+    try {
+      const { data: latest } = await refetch();
+      const image = latest.imageList?.images.find(
+        item => item?.metadata?.uid === selectedImage.id,
+      );
+      const resourceVersion = image?.metadata?.resourceVersion;
+      if (!resourceVersion || deleteBlockedReason(image)) return;
+
+      const result = await deleteWorkspaceImage({
+        variables: {
+          workspaceNamespace,
+          imageName: selectedImage.resourceName,
+          uid: selectedImage.id,
+          resourceVersion,
+        },
+      });
+      if (!result.data?.deletedImage) {
+        await refetch();
+        return;
+      }
+      setSelectedId(undefined);
+    } finally {
+      setDeletingImage(false);
+    }
   };
 
   const columns = [
@@ -158,16 +227,16 @@ const ImagesDrawer: FC = () => {
       key: 'action',
       width: 90,
       render: (_: unknown, image: WorkspaceImage) => (
-        <Tooltip title="Delete image">
-          <DeleteOutlined
-            className="cursor-pointer"
-            aria-label={`Delete ${image.name}`}
-            onClick={() => {
-              if (deletingImage) return;
-              setSelectedImage(image);
-              setShowDeleteModalConfirm(true);
-            }}
-          />
+        <Tooltip title={image.deleteBlockedReason ?? 'Delete image'}>
+          <span>
+            <Button
+              type="text"
+              icon={<DeleteOutlined />}
+              disabled={deletingImage || !!image.deleteBlockedReason}
+              aria-label={`Delete ${image.name}`}
+              onClick={() => setSelectedId(image.id)}
+            />
+          </span>
         </Tooltip>
       ),
     },
@@ -196,7 +265,10 @@ const ImagesDrawer: FC = () => {
         height={300}
         getContainer={false}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          setSelectedId(undefined);
+        }}
         rootStyle={{
           position: 'absolute',
           zIndex: 1000,
@@ -226,7 +298,10 @@ const ImagesDrawer: FC = () => {
               The image and its associated data will no longer be available.
             </>
           }
-          description="This action cannot be undone."
+          description={
+            selectedImage?.deleteBlockedReason ??
+            'This action cannot be undone.'
+          }
           type="warning"
           buttons={[
             <Button
@@ -235,7 +310,7 @@ const ImagesDrawer: FC = () => {
               className="mr-2 w-24"
               type="default"
               disabled={deletingImage}
-              onClick={() => setShowDeleteModalConfirm(false)}
+              onClick={() => setSelectedId(undefined)}
             >
               Close
             </Button>,
@@ -245,14 +320,17 @@ const ImagesDrawer: FC = () => {
               className="ml-2 w-24"
               type="primary"
               danger
+              disabled={!selectedImage || !!selectedImage.deleteBlockedReason}
               loading={deletingImage}
               onClick={() => void confirmDelete().catch(() => undefined)}
             >
               Delete
             </Button>,
           ]}
-          show={showDeleteModalConfirm}
-          setShow={setShowDeleteModalConfirm}
+          show={!!selectedImage}
+          setShow={visible => {
+            if (!visible && !deletingImage) setSelectedId(undefined);
+          }}
         />
       </Drawer>
     </div>
