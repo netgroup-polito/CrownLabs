@@ -313,8 +313,11 @@ const ModalCreateTemplate: FC<IModalCreateTemplateProps> = ({ ...props }) => {
       savedJob: props.template?.savedJob,
     };
     try {
+      const result = await submitHandler(parsedTemplate);
+      // With onError on the mutation hook, a refused save resolves with the
+      // error, which ErrorContext shows: the editor stays open with the values.
+      if (result?.errors) return;
       setShow(false);
-      await submitHandler(parsedTemplate);
 
       form.resetFields();
       setTimeouts({

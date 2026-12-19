@@ -24,7 +24,7 @@ import {
   type Template,
   WorkspaceRole,
 } from '../../../../utils';
-import { ErrorTypes } from '../../../../errorHandling/utils';
+import { ErrorTypes, withApiMessage } from '../../../../errorHandling/utils';
 import {
   makeGuiTemplate,
   joinInstancesAndTemplates,
@@ -246,7 +246,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
   const [editingTemplate, setEditingTemplate] = useState<TemplateForm>();
 
   const [applyTemplateJsonPatchMutation] = useApplyTemplateJsonPatchMutation({
-    onError: apolloErrorCatcher,
+    onError: error => apolloErrorCatcher(withApiMessage(error)),
   });
 
   const [usedTemplate, setUsedTemplate] = useState<Template | null>(null);

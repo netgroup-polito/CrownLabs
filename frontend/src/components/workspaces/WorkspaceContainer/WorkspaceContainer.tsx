@@ -4,6 +4,7 @@ import { Button } from 'antd';
 import type { FC } from 'react';
 import { useContext, useState } from 'react';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
+import { withApiMessage } from '../../../errorHandling/utils';
 import type {
   EnvironmentListListItemInput,
   SharedVolumeMountsListItemInput,
@@ -40,7 +41,7 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
   // No configured disk quota means disk-backed environments cannot be started.
   const diskMax = workspaceDiskQuota ?? 0;
   const [createTemplateMutation, { loading }] = useCreateTemplateMutation({
-    onError: apolloErrorCatcher,
+    onError: error => apolloErrorCatcher(withApiMessage(error)),
   });
 
   const [show, setShow] = useState(false);
