@@ -84,6 +84,7 @@ spec:
             {{- if eq (include "operator.crownJobEnabled" .) "true" }}
             - "--enable-crownjob=true"
             - "--crownjob-runtime-classes={{ .Values.configurations.crownJob.runtimeClasses }}"
+            - "--crownjob-capacity={{ .Values.configurations.crownJob.capacity }}"
             - "--crownjob-default-max-run-time={{ .Values.configurations.crownJob.defaultMaxRunTime }}"
             - "--crownjob-finished-job-ttl={{ .Values.configurations.crownJob.finishedJobTTL }}"
             - "--container-env-sidecars-tag={{ include "operator.containerEnvironmentSidecarsTag" . }}"

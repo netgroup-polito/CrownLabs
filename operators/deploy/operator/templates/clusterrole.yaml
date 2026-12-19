@@ -123,6 +123,11 @@ rules:
 - apiGroups: ["kueue.x-k8s.io"]
   resources: ["clusterqueues", "workloadpriorityclasses"]
   verbs: ["get", "list", "watch", "create", "patch", "delete"]
+# The root Cohort of the job queues (the shared pool of the job capacity): applied, watched, and deleted when the
+# operator runs without a job capacity. Without this rule the controller cannot start its watch, and the operator exits.
+- apiGroups: ["kueue.x-k8s.io"]
+  resources: ["cohorts"]
+  verbs: ["get", "list", "watch", "create", "patch", "delete"]
 - apiGroups: ["kueue.x-k8s.io"]
   resources: ["localqueues"]
   verbs: ["create", "patch"]

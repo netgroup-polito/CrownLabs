@@ -98,6 +98,9 @@ configurations:
   crownJob:
     # The RuntimeClass of the jobs that request a resource, as resource=runtimeClass,... (e.g. nvidia.com/gpu=nvidia).
     runtimeClasses: ""
+    # The job capacity, shared by the job queues of all the Workspaces through the root Cohort of Kueue crownlabs-jobs,
+    # as resource=quantity,... (e.g. cpu=64,memory=256Gi,nvidia.com/gpu=8). Empty: nothing is shared.
+    capacity: ""
     # The maximum run time of a job when neither its Template nor its Workspace sets one: a Go duration (e.g., 2h, 90m).
     defaultMaxRunTime: "2h"
     # How long a finished Job is kept with its pods, which keep the disk of the instance in use: a Go duration (e.g., 2h, 90m).

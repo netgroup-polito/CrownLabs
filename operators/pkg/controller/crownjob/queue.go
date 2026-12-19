@@ -17,7 +17,9 @@ package crownjob
 import (
 	"context"
 	"fmt"
+	"sync"
 
+	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,7 +29,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
@@ -37,14 +41,20 @@ import (
 )
 
 // QueueReconciler reconciles the job queue of a Workspace: the ResourceFlavor shared by every job queue, the
-// WorkloadPriorityClass of the jobs of the Workspace and its ClusterQueue, and the condition QueueReady of the
-// Workspace. The LocalQueues are applied by the CrownJob controller, right before each Job.
+// WorkloadPriorityClass of the jobs of the Workspace and its ClusterQueue, the root Cohort of the job queues when there
+// is a job capacity, and the condition QueueReady of the Workspace. The LocalQueues are applied by the CrownJob
+// controller, right before each Job.
 type QueueReconciler struct {
 	client.Client
 	// APIReader reads, without cache, the ResourceFlavor shared by every job queue, which the controller does not watch:
-	// a read through the cache would start an informer of every ResourceFlavor of the cluster.
+	// a read through the cache would start an informer of every ResourceFlavor of the cluster. It also reads the
+	// ClusterQueues and the root Cohort before the quotas of the shared pool change: the cache may not show yet what the
+	// last reconcile applied.
 	APIReader   client.Reader
 	TargetLabel ctrlcommon.KVLabel
+	// Capacity is the job capacity, shared by the job queues through the root Cohort (empty: nothing is shared, and the
+	// ClusterQueues have no Cohort).
+	Capacity corev1.ResourceList
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
 	// Specifically, it is meant to be set to GinkgoRecover during the tests,
@@ -52,21 +62,31 @@ type QueueReconciler struct {
 	ReconcileDeferHook func()
 }
 
+// poolLock serializes the reconciles of the job queues that change the quotas of the shared pool: each one reads the
+// ClusterQueues and the root Cohort, computes the new quotas and applies them, so that two Workspaces never take the
+// same free part of the capacity. One operator runs the controller at a time (leader election).
+var poolLock sync.Mutex
+
 // SetupWithManager registers a new controller for the job queues of the Workspaces. It is named explicitly,
 // since the Workspace controller already takes the default name derived from the Workspace kind. The ClusterQueues
 // and the WorkloadPriorityClasses are watched to restore them if changed or deleted; the ClusterQueues, not on the
-// status updates written by Kueue.
+// status updates written by Kueue. With a job capacity, a change of the quotas of any ClusterQueue (or its deletion),
+// and of the root Cohort, reconciles the job queues of every Workspace, since they share the pool.
 func (r *QueueReconciler) SetupWithManager(mgr ctrl.Manager, concurrency int) error {
 	pred, err := r.TargetLabel.GetPredicate()
 	if err != nil {
 		return fmt.Errorf("error creating predicate for the crownjob queue controller: %w", err)
 	}
+	// A change of the spec, a creation or a deletion; not the status updates written by Kueue.
+	quotasChanged := predicate.GenerationChangedPredicate{}
 
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("crownjob-queue").
 		For(&clv1alpha1.Workspace{}, builder.WithPredicates(pred)).
 		Owns(&kueuev1beta2.ClusterQueue{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Owns(&kueuev1beta2.WorkloadPriorityClass{}).
+		Watches(&kueuev1beta2.ClusterQueue{}, handler.EnqueueRequestsFromMapFunc(r.poolMembers), builder.WithPredicates(quotasChanged)).
+		Watches(&kueuev1beta2.Cohort{}, handler.EnqueueRequestsFromMapFunc(r.poolMembers), builder.WithPredicates(quotasChanged)).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: concurrency,
 		}).
@@ -100,6 +120,12 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, nil
 	}
 
+	if len(r.Capacity) == 0 {
+		if err := r.enforceCohortAbsence(ctx); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
 	if workspace.Spec.JobOptions == nil {
 		if err := r.enforceAbsence(ctx, &workspace, &kueuev1beta2.ClusterQueue{}, forge.CrownJobQueueName(workspace.Name)); err != nil {
 			return ctrl.Result{}, err
@@ -127,13 +153,14 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 	log.Info("priority class enforced", "workloadpriorityclass", klog.KRef("", priorityClassName), "value", *priorityClass.Value)
 
-	clusterQueue := forge.KueueClusterQueue(&workspace)
 	clusterQueueName := forge.CrownJobQueueName(workspace.Name)
-	if err := r.Apply(ctx, clusterQueue, client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
-		log.Error(err, "failed to apply the cluster queue", "clusterqueue", klog.KRef("", clusterQueueName))
-		return ctrl.Result{}, r.applyFailed(ctx, &workspace, nameErr, "ClusterQueue", clusterQueueName, err)
+	if kind, err := r.enforceQueue(ctx, &workspace, &workspace.Spec.JobOptions.QueueLimits); err != nil {
+		name := clusterQueueName
+		if kind == "Cohort" {
+			name = forge.CrownJobCohortName
+		}
+		return ctrl.Result{}, r.applyFailed(ctx, &workspace, nameErr, kind, name, err)
 	}
-	log.Info("cluster queue enforced", "clusterqueue", klog.KRef("", clusterQueueName))
 
 	if nameErr != nil {
 		return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionFalse, QueueReasonNameTooLong, nameErr.Error())
@@ -142,6 +169,163 @@ func (r *QueueReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	// capacity) come with the queue policies.
 	return ctrl.Result{}, r.setQueueReady(ctx, &workspace, metav1.ConditionTrue, QueueReasonQueueCreated,
 		fmt.Sprintf(msgQueueCreated, clusterQueueName, priorityClassName))
+}
+
+// enforceQueue applies the ClusterQueue of the given Workspace, with the given limits in force. With a job capacity,
+// it is a member of the root Cohort, and the quotas of both change in two phases, under poolLock: first every quota
+// that goes down (the Cohort when the requests of the Workspace grow, the ClusterQueue when they shrink), then every
+// quota that goes up, so that the pool never holds more than the capacity. It returns the kind of the object that
+// could not be applied, with the error.
+func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha1.Workspace, limits *clv1alpha1.QueueLimits) (string, error) {
+	desired := forge.KueueClusterQueueQuotas(limits, r.Capacity)
+	if len(r.Capacity) == 0 {
+		return "ClusterQueue", r.applyClusterQueue(ctx, workspace, desired, false, "")
+	}
+
+	poolLock.Lock()
+	defer poolLock.Unlock()
+
+	pool, err := r.readPool(ctx, workspace.Name)
+	if err != nil {
+		return "ClusterQueue", err
+	}
+	requested := forge.AddResourceLists(pool.othersRequests, forge.KueueSharedRequests(desired, r.Capacity))
+	desiredPool := forge.KueueCohortQuotas(r.Capacity, requested)
+
+	// Phase 1: what goes down.
+	phase1Pool := forge.KueuePhase1(pool.cohortQuotas, desiredPool)
+	if !pool.cohortFound || !forge.KueueQuotasEqual(phase1Pool, pool.cohortQuotas) {
+		if err := r.applyCohort(ctx, phase1Pool, "phase 1"); err != nil {
+			return "Cohort", err
+		}
+	}
+	if pool.queueFound {
+		if phase1 := forge.KueuePhase1(pool.queueQuotas, desired); !pool.queueInCohort || !forge.KueueQuotasEqual(phase1, pool.queueQuotas) {
+			if err := r.applyClusterQueue(ctx, workspace, phase1, true, "phase 1"); err != nil {
+				return "ClusterQueue", err
+			}
+		}
+	}
+
+	// Phase 2: what goes up.
+	if err := r.applyClusterQueue(ctx, workspace, desired, true, ""); err != nil {
+		return "ClusterQueue", err
+	}
+	if !forge.KueueQuotasEqual(desiredPool, phase1Pool) {
+		if err := r.applyCohort(ctx, desiredPool, "phase 2"); err != nil {
+			return "Cohort", err
+		}
+	}
+	return "", nil
+}
+
+// poolState is what the quotas of the shared pool are computed from: the ClusterQueue of a Workspace (its quotas and
+// whether it is a member of the root Cohort), the requests of the other members of the root Cohort (the nominal quotas
+// of their resources of the capacity), and the quotas of the root Cohort.
+type poolState struct {
+	queueFound, queueInCohort bool
+	queueQuotas               []forge.KueueResourceQuota
+	othersRequests            corev1.ResourceList
+	cohortFound               bool
+	cohortQuotas              []forge.KueueResourceQuota
+}
+
+// readPool reads, with the API reader, the ClusterQueues of the job queues and the root Cohort, for the given Workspace.
+func (r *QueueReconciler) readPool(ctx context.Context, workspace string) (*poolState, error) {
+	var queues kueuev1beta2.ClusterQueueList
+	if err := r.APIReader.List(ctx, &queues, client.MatchingLabels(forge.CrownJobManagedByLabels())); err != nil {
+		return nil, fmt.Errorf("failed listing the cluster queues of the job queues: %w", err)
+	}
+	pool := &poolState{othersRequests: corev1.ResourceList{}}
+	for i := range queues.Items {
+		queue := &queues.Items[i]
+		inCohort := queue.Spec.CohortName == forge.CrownJobCohortName
+		quotas := forge.KueueQuotasOf(queue.Spec.ResourceGroups)
+		if queue.Name == forge.CrownJobQueueName(workspace) {
+			pool.queueFound, pool.queueInCohort, pool.queueQuotas = true, inCohort, quotas
+			continue
+		}
+		// A ClusterQueue being deleted still counts: Kueue keeps its quotas until its last admitted Workload ends, and
+		// its removal reconciles every job queue again.
+		if inCohort {
+			pool.othersRequests = forge.AddResourceLists(pool.othersRequests, forge.KueueSharedRequests(quotas, r.Capacity))
+		}
+	}
+
+	var cohort kueuev1beta2.Cohort
+	if err := r.APIReader.Get(ctx, types.NamespacedName{Name: forge.CrownJobCohortName}, &cohort); err == nil {
+		pool.cohortFound, pool.cohortQuotas = true, forge.KueueQuotasOf(cohort.Spec.ResourceGroups)
+	} else if !kerrors.IsNotFound(err) {
+		return nil, fmt.Errorf("failed retrieving the root cohort of the job queues: %w", err)
+	}
+	return pool, nil
+}
+
+// applyClusterQueue applies the ClusterQueue of the given Workspace with the given quotas (as a member of the root
+// Cohort if inCohort). The phase, if any, is logged.
+func (r *QueueReconciler) applyClusterQueue(ctx context.Context, workspace *clv1alpha1.Workspace, quotas []forge.KueueResourceQuota,
+	inCohort bool, phase string) error {
+	log := ctrl.LoggerFrom(ctx)
+	name := forge.CrownJobQueueName(workspace.Name)
+	if err := r.Apply(ctx, forge.KueueClusterQueue(workspace, quotas, inCohort), client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
+		log.Error(err, "failed to apply the cluster queue", "clusterqueue", klog.KRef("", name))
+		return err
+	}
+	if phase == "" {
+		log.Info("cluster queue enforced", "clusterqueue", klog.KRef("", name), "quotas", forge.FormatKueueQuotas(quotas))
+	} else {
+		log.Info("cluster queue enforced", "clusterqueue", klog.KRef("", name), "quotas", forge.FormatKueueQuotas(quotas), "phase", phase)
+	}
+	return nil
+}
+
+// applyCohort applies the root Cohort of the job queues with the given quotas, in the given phase.
+func (r *QueueReconciler) applyCohort(ctx context.Context, quotas []forge.KueueResourceQuota, phase string) error {
+	log := ctrl.LoggerFrom(ctx)
+	if err := r.Apply(ctx, forge.KueueCohort(quotas), client.FieldOwner(forge.CrownJobFieldManager), client.ForceOwnership); err != nil {
+		log.Error(err, "failed to apply the root cohort", "cohort", klog.KRef("", forge.CrownJobCohortName))
+		return err
+	}
+	log.Info("root cohort enforced", "cohort", klog.KRef("", forge.CrownJobCohortName), "quotas", forge.FormatKueueQuotas(quotas), "phase", phase)
+	return nil
+}
+
+// enforceCohortAbsence deletes the root Cohort of the job queues, if it exists with the managed-by label of the job
+// queues: without a job capacity, nothing is shared. It is read with the API reader.
+func (r *QueueReconciler) enforceCohortAbsence(ctx context.Context) error {
+	var cohort kueuev1beta2.Cohort
+	if err := r.APIReader.Get(ctx, types.NamespacedName{Name: forge.CrownJobCohortName}, &cohort); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if cohort.Labels[forge.LabelManagedByKey] != forge.CrownJobManagedByLabels()[forge.LabelManagedByKey] || !cohort.DeletionTimestamp.IsZero() {
+		return nil
+	}
+	if err := r.Delete(ctx, &cohort); err != nil && !kerrors.IsNotFound(err) {
+		ctrl.LoggerFrom(ctx).Error(err, "failed to delete the root cohort", "cohort", klog.KObj(&cohort))
+		return err
+	}
+	ctrl.LoggerFrom(ctx).Info("root cohort deleted: no job capacity", "cohort", klog.KObj(&cohort))
+	return nil
+}
+
+// poolMembers maps a change of the quotas of a ClusterQueue, or of the root Cohort, to every Workspace with jobOptions
+// of this controller, when there is a job capacity: they share the pool, whose quotas depend on all of them.
+func (r *QueueReconciler) poolMembers(ctx context.Context, _ client.Object) []reconcile.Request {
+	if len(r.Capacity) == 0 {
+		return nil
+	}
+	var workspaces clv1alpha1.WorkspaceList
+	if err := r.List(ctx, &workspaces); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "failed listing the workspaces")
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range workspaces.Items {
+		if workspaces.Items[i].Spec.JobOptions != nil && r.TargetLabel.IsIncluded(workspaces.Items[i].Labels) {
+			requests = append(requests, reconcile.Request{NamespacedName: types.NamespacedName{Name: workspaces.Items[i].Name}})
+		}
+	}
+	return requests
 }
 
 // applyFailed sets the condition QueueReady of the given Workspace to False after the object of the given kind and name

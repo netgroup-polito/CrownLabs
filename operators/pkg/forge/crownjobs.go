@@ -526,6 +526,11 @@ func setJobResources(requirements *corev1.ResourceRequirements, resources map[st
 	}
 }
 
+// AddResourceLists returns a copy of the given resource list with the other one added, summed per name.
+func AddResourceLists(list, other corev1.ResourceList) corev1.ResourceList {
+	return addResourceList(list, other)
+}
+
 // addResourceList returns a copy of the given resource list with the other one added, summed per name.
 func addResourceList(list, other corev1.ResourceList) corev1.ResourceList {
 	result := make(corev1.ResourceList, len(list)+len(other))

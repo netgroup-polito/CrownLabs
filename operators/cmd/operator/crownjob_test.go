@@ -47,6 +47,24 @@ func TestSetupCrownJobRefusesNonPositiveDurations(t *testing.T) {
 	}
 }
 
+// TestSetupCrownJobRefusesABadCapacity checks that the operator refuses, at start, a value of --crownjob-capacity
+// that cannot be parsed, before it uses the manager.
+func TestSetupCrownJobRefusesABadCapacity(t *testing.T) {
+	defer func(capacity string) { crownJobCapacity = capacity }(crownJobCapacity)
+
+	for raw, reason := range map[string]string{
+		"cpu=four":     `invalid quantity "four" of cpu`,
+		"cpu=-1":       "negative quantity -1 of cpu",
+		"cpu=4,memory": "invalid annotation format",
+	} {
+		crownJobCapacity = raw
+		err := setupCrownJob(nil, ctrlcommon.KVLabel{})
+		if err == nil || !strings.Contains(err.Error(), "invalid value of --crownjob-capacity") || !strings.Contains(err.Error(), reason) {
+			t.Errorf("capacity %q: expected the refusal of --crownjob-capacity (%s), got %v", raw, reason, err)
+		}
+	}
+}
+
 // TestCrownJobFlags checks the names and defaults of the flags of the CrownJob controllers that follow the other
 // operators: the content-tools image and its tag, as in the instance operator, and the concurrency, as
 // --max-concurrent-reconciles-<controller>.
@@ -57,6 +75,7 @@ func TestCrownJobFlags(t *testing.T) {
 		"max-concurrent-reconciles-crownjob": "1",
 		"crownjob-default-max-run-time":      "2h0m0s",
 		"crownjob-finished-job-ttl":          "10m0s",
+		"crownjob-capacity":                  "",
 	} {
 		f := flag.Lookup(name)
 		if f == nil {

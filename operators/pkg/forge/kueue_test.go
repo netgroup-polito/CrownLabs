@@ -21,10 +21,12 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
+	kueueac "sigs.k8s.io/kueue/client-go/applyconfiguration/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
@@ -89,15 +91,20 @@ var _ = Describe("Kueue objects forging", func() {
 		}
 	}
 
+	// noCapacityQueue forges the ClusterQueue of the given workspace without a job capacity, as #1228 does.
+	noCapacityQueue := func(ws *clv1alpha1.Workspace) *kueueac.ClusterQueueApplyConfiguration {
+		return forge.KueueClusterQueue(ws, forge.KueueClusterQueueQuotas(&ws.Spec.JobOptions.QueueLimits, nil), false)
+	}
+
 	Describe("The forge.KueueClusterQueue function", func() {
 		When("limits does not list memory", func() {
 			It("Should cover cpu, memory, then the other keys sorted, with memory at the no-limit value", func() {
-				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue(
+				Expect(sent(noCapacityQueue(&workspace))).To(Equal(clusterQueue(
 					"cpu", "8", "memory", "100Ti", "amd.com/gpu", "1", "example.com/fpga", "2", "nvidia.com/gpu", "4")))
 			})
 
 			It("Should select the tenant namespaces, use BestEffortFIFO, and set no cohort and no preemption", func() {
-				queue := forge.KueueClusterQueue(&workspace)
+				queue := noCapacityQueue(&workspace)
 				Expect(*queue.Spec.QueueingStrategy).To(Equal(kueuev1beta2.BestEffortFIFO))
 				Expect(queue.Spec.NamespaceSelector.MatchLabels).To(Equal(map[string]string{"crownlabs.polito.it/type": "tenant"}))
 				Expect(queue.Spec.CohortName).To(BeNil())
@@ -112,7 +119,7 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 
 			It("Should still cover cpu and memory, at the no-limit values", func() {
-				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue(
+				Expect(sent(noCapacityQueue(&workspace))).To(Equal(clusterQueue(
 					"cpu", "10k", "memory", "100Ti", "nvidia.com/gpu", "2")))
 			})
 		})
@@ -125,7 +132,7 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 
 			It("Should cover only cpu and memory, with the limits values", func() {
-				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue("cpu", "1", "memory", "6Gi")))
+				Expect(sent(noCapacityQueue(&workspace))).To(Equal(clusterQueue("cpu", "1", "memory", "6Gi")))
 			})
 		})
 
@@ -133,7 +140,7 @@ var _ = Describe("Kueue objects forging", func() {
 			BeforeEach(func() { workspace.Spec.JobOptions.QueueLimits.Limits = nil })
 
 			It("Should cover cpu and memory at the no-limit values", func() {
-				Expect(sent(forge.KueueClusterQueue(&workspace))).To(Equal(clusterQueue("cpu", "10k", "memory", "100Ti")))
+				Expect(sent(noCapacityQueue(&workspace))).To(Equal(clusterQueue("cpu", "10k", "memory", "100Ti")))
 			})
 		})
 	})
@@ -219,6 +226,159 @@ var _ = Describe("Kueue objects forging", func() {
 			Expect(flavor.Labels).To(Equal(map[string]string{"crownlabs.polito.it/managed-by": "crownjob"}))
 			Expect(flavor.OwnerReferences).To(BeEmpty())
 			Expect(flavor.Spec).To(Equal(kueuev1beta2.ResourceFlavorSpec{}))
+		})
+	})
+
+	Describe("The job capacity", func() {
+		q := resource.MustParse
+		quota := func(name, nominal string, borrowing ...string) forge.KueueResourceQuota {
+			result := forge.KueueResourceQuota{Name: corev1.ResourceName(name), Nominal: q(nominal)}
+			if len(borrowing) > 0 {
+				b := q(borrowing[0])
+				result.BorrowingLimit = &b
+			}
+			return result
+		}
+		// equalQuotas compares two lists of quotas by value (resource.Quantity keeps its format).
+		equalQuotas := func(got, want []forge.KueueResourceQuota) {
+			ExpectWithOffset(1, forge.KueueQuotasEqual(got, want)).To(BeTrue(), "got %s, want %s", forge.FormatKueueQuotas(got), forge.FormatKueueQuotas(want))
+		}
+		capacity := corev1.ResourceList{"cpu": q("4"), "nvidia.com/gpu": q("2")}
+		// cmpQ compares a quantity (copied, so a map value can be given) with the given one.
+		cmpQ := func(a resource.Quantity, b string) int { return a.Cmp(q(b)) }
+
+		Describe("The forge.CrownJobCapacity function", func() {
+			It("Should parse resource=quantity pairs", func() {
+				parsed, err := forge.CrownJobCapacity("cpu=64, memory=256Gi,nvidia.com/gpu=8")
+				Expect(err).ToNot(HaveOccurred())
+				Expect(parsed).To(HaveLen(3))
+				Expect(cmpQ(parsed[corev1.ResourceCPU], "64")).To(Equal(0))
+				Expect(cmpQ(parsed[corev1.ResourceMemory], "256Gi")).To(Equal(0))
+				Expect(cmpQ(parsed["nvidia.com/gpu"], "8")).To(Equal(0))
+			})
+			It("Should return no capacity for an empty string", func() {
+				parsed, err := forge.CrownJobCapacity("")
+				Expect(err).ToNot(HaveOccurred())
+				Expect(parsed).To(BeEmpty())
+			})
+			DescribeTable("Should refuse a bad value", func(raw, contains string) {
+				_, err := forge.CrownJobCapacity(raw)
+				Expect(err).To(MatchError(ContainSubstring(contains)))
+			},
+				Entry("a quantity that cannot be parsed", "cpu=four", `invalid quantity "four" of cpu`),
+				Entry("a negative quantity", "cpu=-1", "negative quantity -1 of cpu"),
+				Entry("a pair without =", "cpu", "invalid annotation format"),
+			)
+		})
+
+		Describe("The forge.KueueClusterQueueQuotas function", func() {
+			limits := clv1alpha1.QueueLimits{
+				Limits:   map[string]resource.Quantity{"cpu": q("3"), "nvidia.com/gpu": q("2"), "example.com/fpga": q("1")},
+				Requests: map[string]resource.Quantity{"cpu": q("1"), "example.com/fpga": q("1")},
+			}
+			It("Should give a capacity resource its requests as nominal and limits minus requests as borrowing limit", func() {
+				equalQuotas(forge.KueueClusterQueueQuotas(&limits, capacity), []forge.KueueResourceQuota{
+					quota("cpu", "1", "2"),
+					// memory is not in this capacity: its no-limit quota, never borrowed.
+					quota("memory", "100Ti", "0"),
+					quota("example.com/fpga", "1", "0"),
+					quota("nvidia.com/gpu", "0", "2"),
+				})
+			})
+			It("Should leave a resource outside the capacity at its limits, with a borrowing limit of 0", func() {
+				shared := corev1.ResourceList{"cpu": q("4"), "memory": q("16Gi")}
+				equalQuotas(forge.KueueClusterQueueQuotas(&limits, shared), []forge.KueueResourceQuota{
+					quota("cpu", "1", "2"),
+					{Name: "memory", Nominal: q("0")},
+					quota("example.com/fpga", "1", "0"),
+					quota("nvidia.com/gpu", "2", "0"),
+				})
+			})
+			It("Should forge, without a capacity, the quotas of #1228: the limits as nominal, no borrowing limit", func() {
+				equalQuotas(forge.KueueClusterQueueQuotas(&limits, nil), []forge.KueueResourceQuota{
+					{Name: "cpu", Nominal: q("3")}, {Name: "memory", Nominal: q("100Ti")},
+					{Name: "example.com/fpga", Nominal: q("1")}, {Name: "nvidia.com/gpu", Nominal: q("2")},
+				})
+			})
+		})
+
+		Describe("The forge.KueueCohortQuotas function", func() {
+			It("Should give the pool the capacity minus the requests, cpu and memory first, then the others sorted", func() {
+				equalQuotas(forge.KueueCohortQuotas(corev1.ResourceList{"nvidia.com/gpu": q("2"), "memory": q("8Gi"), "cpu": q("4"), "amd.com/gpu": q("1")},
+					corev1.ResourceList{"cpu": q("1500m"), "nvidia.com/gpu": q("2")}),
+					[]forge.KueueResourceQuota{{Name: "cpu", Nominal: q("2500m")}, {Name: "memory", Nominal: q("8Gi")},
+						{Name: "amd.com/gpu", Nominal: q("1")}, {Name: "nvidia.com/gpu", Nominal: q("0")}})
+			})
+			It("Should give 0, never a negative quota, when the requests exceed the capacity", func() {
+				equalQuotas(forge.KueueCohortQuotas(corev1.ResourceList{"cpu": q("4")}, corev1.ResourceList{"cpu": q("5")}),
+					[]forge.KueueResourceQuota{{Name: "cpu", Nominal: q("0")}})
+			})
+			It("Should count only the requests of the capacity resources (forge.KueueSharedRequests)", func() {
+				shared := forge.KueueSharedRequests([]forge.KueueResourceQuota{quota("cpu", "1", "2"), quota("example.com/fpga", "1", "0")}, capacity)
+				Expect(shared).To(HaveLen(1))
+				Expect(cmpQ(shared[corev1.ResourceCPU], "1")).To(Equal(0))
+			})
+		})
+
+		Describe("The forge.KueuePhase1 function", func() {
+			It("Should keep, for each resource, the smaller nominal quota and the smaller borrowing limit", func() {
+				equalQuotas(forge.KueuePhase1(
+					[]forge.KueueResourceQuota{quota("cpu", "1", "2"), quota("nvidia.com/gpu", "2", "0")},
+					[]forge.KueueResourceQuota{quota("cpu", "3", "0"), quota("nvidia.com/gpu", "1", "1")}),
+					[]forge.KueueResourceQuota{quota("cpu", "1", "0"), quota("nvidia.com/gpu", "1", "0")})
+			})
+			It("Should count an unset borrowing limit as no limit", func() {
+				equalQuotas(forge.KueuePhase1(
+					[]forge.KueueResourceQuota{{Name: "cpu", Nominal: q("2")}, quota("memory", "1Gi", "1Gi")},
+					[]forge.KueueResourceQuota{quota("cpu", "2", "1"), {Name: "memory", Nominal: q("1Gi")}}),
+					[]forge.KueueResourceQuota{quota("cpu", "2", "1"), quota("memory", "1Gi", "1Gi")})
+			})
+			It("Should count a resource with no current quota as 0 for both, in the order of the desired quotas", func() {
+				equalQuotas(forge.KueuePhase1(nil, []forge.KueueResourceQuota{{Name: "cpu", Nominal: q("4")}, quota("nvidia.com/gpu", "1", "1")}),
+					[]forge.KueueResourceQuota{quota("cpu", "0", "0"), quota("nvidia.com/gpu", "0", "0")})
+			})
+		})
+
+		Describe("The forge.KueueClusterQueue and forge.KueueCohort functions, with a capacity", func() {
+			It("Should forge a member of the root Cohort crownlabs-jobs with the borrowing limits", func() {
+				workspace.Spec.JobOptions.QueueLimits = clv1alpha1.QueueLimits{
+					Limits: map[string]resource.Quantity{"cpu": q("3")}, Requests: map[string]resource.Quantity{"cpu": q("1")},
+				}
+				queue := sent(forge.KueueClusterQueue(&workspace, forge.KueueClusterQueueQuotas(&workspace.Spec.JobOptions.QueueLimits,
+					corev1.ResourceList{"cpu": q("4")}), true))
+				want := clusterQueue("cpu", "1", "memory", "100Ti")
+				spec := want["spec"].(map[string]interface{})
+				spec["cohortName"] = "crownlabs-jobs"
+				resources := spec["resourceGroups"].([]interface{})[0].(map[string]interface{})["flavors"].([]interface{})[0].(map[string]interface{})["resources"].([]interface{})
+				resources[0].(map[string]interface{})["borrowingLimit"] = "2"
+				resources[1].(map[string]interface{})["borrowingLimit"] = "0"
+				Expect(queue).To(Equal(want))
+			})
+			It("Should forge the root Cohort with the pool, the managed-by label and no owner", func() {
+				Expect(sent(forge.KueueCohort([]forge.KueueResourceQuota{{Name: "cpu", Nominal: q("2")}}))).To(Equal(map[string]interface{}{
+					"apiVersion": "kueue.x-k8s.io/v1beta2",
+					"kind":       "Cohort",
+					"metadata":   map[string]interface{}{"name": "crownlabs-jobs", "labels": managedBy},
+					"spec": map[string]interface{}{"resourceGroups": []interface{}{map[string]interface{}{
+						"coveredResources": []interface{}{"cpu"},
+						"flavors": []interface{}{map[string]interface{}{"name": "crownlabs-default",
+							"resources": []interface{}{map[string]interface{}{"name": "cpu", "nominalQuota": "2"}}}},
+					}}},
+				}))
+			})
+			It("Should leave out the borrowing limits: Kueue refuses one on a Cohort without a parent", func() {
+				spec := sent(forge.KueueCohort([]forge.KueueResourceQuota{quota("cpu", "0", "0")}))["spec"]
+				resources := spec.(map[string]interface{})["resourceGroups"].([]interface{})[0].(map[string]interface{})["flavors"].([]interface{})[0].(map[string]interface{})["resources"]
+				Expect(resources).To(Equal([]interface{}{map[string]interface{}{"name": "cpu", "nominalQuota": "0"}}))
+			})
+			It("Should read back the quotas of the job flavor from typed resource groups (forge.KueueQuotasOf)", func() {
+				b := q("2")
+				groups := []kueuev1beta2.ResourceGroup{{CoveredResources: []corev1.ResourceName{"cpu"}, Flavors: []kueuev1beta2.FlavorQuotas{
+					{Name: "other", Resources: []kueuev1beta2.ResourceQuota{{Name: "cpu", NominalQuota: q("9")}}},
+					{Name: "crownlabs-default", Resources: []kueuev1beta2.ResourceQuota{{Name: "cpu", NominalQuota: q("1"), BorrowingLimit: &b}}},
+				}}}
+				equalQuotas(forge.KueueQuotasOf(groups), []forge.KueueResourceQuota{quota("cpu", "1", "2")})
+			})
 		})
 	})
 })

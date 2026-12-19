@@ -31,6 +31,7 @@ import (
 
 var (
 	crownJobRuntimeClasses          string
+	crownJobCapacity                string
 	crownJobDefaultMaxRunTime       time.Duration
 	crownJobFinishedJobTTL          time.Duration
 	maxConcurrentCrownJobReconciles int
@@ -44,6 +45,8 @@ const (
 func init() {
 	flag.StringVar(&crownJobRuntimeClasses, "crownjob-runtime-classes", "",
 		"The RuntimeClass of the jobs that request a given resource, as a comma-separated list of resource=runtimeClass (e.g., nvidia.com/gpu=nvidia)")
+	flag.StringVar(&crownJobCapacity, "crownjob-capacity", "",
+		"The job capacity, shared by the job queues of all the Workspaces, as a comma-separated list of resource=quantity (e.g., cpu=64,memory=256Gi,nvidia.com/gpu=8); empty: nothing is shared")
 	flag.DurationVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", 2*time.Hour,
 		"The maximum run time of a job when neither its Template nor its Workspace set one (a positive Go duration, e.g., 2h, 90m)")
 	flag.StringVar(&crownJobContainerEnvOpts.ImagesTag, "container-env-sidecars-tag", "latest",
@@ -62,6 +65,10 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 	runtimeClasses, err := forge.MapFromKVString(crownJobRuntimeClasses)
 	if err != nil {
 		return fmt.Errorf("invalid value of --crownjob-runtime-classes: %w", err)
+	}
+	capacity, err := forge.CrownJobCapacity(crownJobCapacity)
+	if err != nil {
+		return fmt.Errorf("invalid value of --crownjob-capacity: %w", err)
 	}
 	if crownJobDefaultMaxRunTime <= 0 {
 		return fmt.Errorf("invalid value of --crownjob-default-max-run-time: %s, it must be a positive duration", crownJobDefaultMaxRunTime)
@@ -99,6 +106,7 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 		Client:      mgr.GetClient(),
 		APIReader:   mgr.GetAPIReader(),
 		TargetLabel: targetLabel,
+		Capacity:    capacity,
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles)
 }
 
@@ -107,7 +115,7 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 func checkKueueKinds(mgr manager.Manager) error {
 	for _, obj := range []runtime.Object{
 		&kueuev1beta2.ClusterQueue{}, &kueuev1beta2.LocalQueue{}, &kueuev1beta2.ResourceFlavor{},
-		&kueuev1beta2.WorkloadPriorityClass{}, &kueuev1beta2.Workload{},
+		&kueuev1beta2.WorkloadPriorityClass{}, &kueuev1beta2.Workload{}, &kueuev1beta2.Cohort{},
 	} {
 		gvk, err := apiutil.GVKForObject(obj, mgr.GetScheme())
 		if err != nil {
