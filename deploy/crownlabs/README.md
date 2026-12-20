@@ -75,7 +75,7 @@ class Others,Others2 InvisibleStyle
 class Operator,InstOp,InstAutOp,BastionOp,FrontendController,WebSSHController,QLKubeController OperatorStyle
 ```
 
-¹More about the Gateway API architecture [here](docs/gateway-architecture-and-routing.md).  
+¹More about the Gateway API architecture [here](gateway.md).
 
 # How to deploy CrownLabs
 
@@ -190,7 +190,7 @@ The pre-production names are defined only in the [frontend chart configmap](../.
 
 CrownLabs uses **Envoy Gateway** implementing the Kubernetes Gateway API (`gateway.networking.k8s.io/v1`) for L7 traffic routing and authentication.
 
-For detailed information regarding the Gateway Configuration Model, Control Flags, and Authentication mechanisms, please refer to the dedicated [Authentication and Centralized Gateway](docs/authentication-and-gateway.md) document.
+For detailed information about the Gateway architecture, routing, and authentication, see the [Gateway guide](gateway.md).
 
 #### Instance activity tracking via Envoy ALS
 
