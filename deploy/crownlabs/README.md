@@ -86,9 +86,20 @@ To simplify the deployment and the configuration of the different components, Cr
 This folder contains the parent Helm chart which depends upon the different sub-charts responsible for the installation of the single components (e.g. the dashboard and each operator), available in the respective folders.
 In the following, it is presented a brief description of the different steps required to deploy CrownLabs on your own cluster.
 
+> [!NOTE]  
+> CrownLabs can be installed on any Kubernetes cluster, although with a non-negligible degree of adaptation.
+> This would require a non-trivial knowledge of how Kubernetes (and the wonderful world of microservices) works.
+> No magic install procedure is unfortunately available (yet).
+>
+> Do not expect to complete this task in a few hours; likely, you may need several days, or even more.
+> Help is available on our Slack channels.
+> For more information, visit the CrownLabs website: [https://crownlabs.polito.it](https://crownlabs.polito.it).
+
 ## Pre-requirements
 
-CrownLabs relies upon a Kubernetes Cluster for the orchestration of the different components. Additionally, it depends on multiple infrastructural components, as better detailed in the [infrastructure folder](../../infrastructure). In particular, [KubeVirt](../../infrastructure/virtualization/README.md) is required in order to spawn virtual machines on top of the Kubernetes cluster.
+Crownlabs has been specifically designed for bare-metal clusters and this assumption will be adopted across the documentation. To deploy CrownLabs, we have to rely on a full-fledged Kubernetes cluster where at least a subset of nodes supports Hardware Virtualization. 
+
+We strongly suggest to set up on your cluster the same components that we used, in order to avoid feature mismatch. In particular, **KubeVirt** is required to spawn virtual machines on top of the Kubernetes cluster.
 
 ## Deploying the Custom Resource Definitions (CRDs)
 
@@ -104,8 +115,7 @@ kubectl apply -f operators/deploy/crds
 
 Once the CRDs have been correctly installed, it is possible to deploy CrownLabs.
 
-First, it is necessary to configure the different parameters (e.g. number of replicas, URLs, credentials, ...), depending on the specific set-up.
-In particular, this operation can be completed creating a copy of the [default configuration](values.yaml), and customizing it with the suitable values.
+First, it is necessary to configure the different parameters (e.g. number of replicas, URLs, credentials, ...), depending on the specific set-up. In particular, this operation can be completed creating a copy of the [default configuration](values.yaml), and customizing it with the suitable values.
 
 ### Required namespaces for MyDrive and instance snapshots
 

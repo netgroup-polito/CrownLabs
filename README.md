@@ -175,40 +175,15 @@ It allows users to explore the workspaces they are enrolled in, spawn new enviro
 Privileged users can also create, update, and delete templates and tenant resources, managing the environments and permissions available across the workspace and tenant namespaces.
 Authentication is managed through an external OIDC identity provider integrated with Kubernetes, while the authorizations to access specific resources are granted leveraging the Kubernetes RBAC approach.
 
-## Installation
+## Installation and Run-time Configuration
 
-### Preliminary Note
-
-CrownLabs can be installed on any Kubernetes cluster, although with a non-negligible degree of adaptation.
-This would require a non-trivial knowledge of how Kubernetes (and the wonderful world of microservices) works.
-No magic install procedure is unfortunately available (yet).
-
-In a nutshell, you have to install all the components with your own custom configuration files, which may largely depend upon your physical install.
-A huge degree of customization is possible in this respect: pure data-link vs. BGP-based load balancing, the number (and capabilities) of your servers, the desired degree of high availability, integration with external authentication servers, creation of admin/user credentials, your own secrets to protect the internal communication among the components.
-
-Do not expect to complete this task in a few hours; likely, you may need several days, or even more.
-Help is available on our Slack channels.
-For more information, visit the CrownLabs website: [https://crownlabs.polito.it](https://crownlabs.polito.it).
-
-### Pre-Requirements
-
-Crownlabs has been specifically designed for bare-metal clusters and this assumption will be adopted across the documentation. To deploy CrownLabs, we have to rely on a full-fledged Kubernetes cluster where at least a subset of nodes supports Hardware Virtualization.
-In [infrastructure](infrastructure/), we present all the services which should be installed on the cluster, with an example of configuration. We strongly suggest to set up on your cluster the same components that we used, in order to avoid feature mismatch.
-
-### Deploying the CrownLabs components
-
-The deployment and configuration of the different CrownLabs components can be performed leveraging the provided Helm Chart.
-Please, refer to the corresponding [README](./deploy/crownlabs/README.md) file for more information about the installation procedure.
-
-Before installation, manually create the shared namespaces for MyDrive and the public instance snapshot catalog, and ensure their names match the deployment configuration. See [Required namespaces for MyDrive and instance snapshots](./deploy/crownlabs/README.md#required-namespaces-for-mydrive-and-instance-snapshots) for commands and configuration values.
-
-## CrownLabs run-time configuration
+For installation instructions, refer to the [CrownLabs deployment guide](./deploy/crownlabs/README.md).
 
 Crownlabs has several components, mostly operators, which may need to be configured with appropriate labels and/or other information in order to achieve the intended behaviour.
 
 The [Operators/docs](operators/docs/) section of the documentation presents the possible configuration options for the most important components.
 
-## Repo Structure
+## Repository Structure
 
 The repository is organized by the main areas of the CrownLabs platform.
 The following directories provide the primary implementation and deployment entry points. Follow each link for setup instructions and additional details.
