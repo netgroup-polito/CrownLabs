@@ -263,8 +263,7 @@ func VirtualMachineMemoryRequirements(environment *clv1alpha2.Environment) resou
 // VirtualMachineReadinessProbe forges the readiness probe for a given VM environment.
 func VirtualMachineReadinessProbe(environment *clv1alpha2.Environment) *virtv1.Probe {
 	if NativeVNCEnabled(environment) {
-		// TODO For testing purposes, still to understand how to implement the readiness probe for
-		// native vnc images
+		// No probe: the console must stay reachable during the boot and when the guest is broken.
 		return nil
 	}
 
@@ -354,7 +353,8 @@ func DataVolumeSpec(environment *clv1alpha2.Environment) (cdiv1beta1.DataVolumeS
 }
 
 // masqueradeNetworkInterfaceForNativeVNC forges a masquerade interface that forwards to the guest
-// all ports except the one used by QEMU's native VNC-over-websocket server, which is used for the readiness probe.
+// all ports except the one used by QEMU's native VNC-over-websocket server, which listens in the
+// virt-launcher pod.
 func masqueradeNetworkInterfaceForNativeVNC() *virtv1.Interface {
 	iface := virtv1.DefaultMasqueradeNetworkInterface()
 	iface.PortRanges = []virtv1.PortRange{
