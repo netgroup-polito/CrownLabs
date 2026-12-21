@@ -8,6 +8,11 @@ global:
 replicaCount: 1
 replicaCountAutomation: 1
 
+# Native VNC access to the VMs (guiMode: Native). It requires KubeVirt >= 1.10, which provides
+# the Plugin CRD: disable it on the clusters without that resource.
+nativeVNC:
+  enabled: true
+
 configurations:
   generic:
     whitelistLabels: crownlabs.polito.it/operator-selector=production

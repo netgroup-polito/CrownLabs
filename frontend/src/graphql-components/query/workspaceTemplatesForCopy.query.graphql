@@ -1,0 +1,57 @@
+# Retrieves every field of the Template spec that is required to create an
+# identical copy of the templates of a workspace (e.g. when duplicating it).
+query workspaceTemplatesForCopy($workspaceNamespace: String!) {
+  templateList: itPolitoCrownlabsV1alpha2TemplateList(
+    namespace: $workspaceNamespace
+  ) {
+    templates: items {
+      metadata {
+        name
+        namespace
+      }
+      spec {
+        prettyName
+        description
+        allowPublicExposure
+        nodeSelector
+        cleanup {
+          deleteAfterCreation
+          stopAfterInactivity
+          deleteAfterInactivity
+        }
+        environmentList {
+          name
+          image
+          environmentType
+          guiEnabled
+          disableControls
+          persistent
+          rewriteURL
+          storageClassName
+          mountMyDriveVolume
+          containerStartupOptions {
+            sourceArchiveURL
+            contentPath
+            startupArgs
+            enforceWorkdir
+          }
+          resources {
+            cpu
+            memory
+            disk
+            otherResources
+            reservedCPUPercentage
+          }
+          sharedVolumeMounts {
+            sharedVolume {
+              name
+              namespace
+            }
+            mountPath
+            readOnly
+          }
+        }
+      }
+    }
+  }
+}
