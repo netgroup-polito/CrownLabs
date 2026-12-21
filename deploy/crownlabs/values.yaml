@@ -28,6 +28,9 @@ global:
           providers:
             - name: crownlabs-keycloak
               issuer: "https://auth.ng.crownlabs.polito.it/realms/crownlabs"
+              # Reject the tokens issued by the realm to other clients.
+              audiences:
+                - "k8s"
               remoteJWKS:
                 uri: "https://auth.ng.crownlabs.polito.it/realms/crownlabs/protocol/openid-connect/certs"
               extractFrom:
