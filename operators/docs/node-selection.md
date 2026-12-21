@@ -63,7 +63,7 @@ This can be done as follows (this refers to a template called `vscode-rust` in n
           enforceWorkdir: false
         disableControls: false
         environmentType: Standalone
-        guiEnabled: true
+        guiMode: Web
         image: crownlabs/vscode-rust:v0.2.0
         mode: Standard
         mountMyDriveVolume: false

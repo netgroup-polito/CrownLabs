@@ -160,6 +160,9 @@ func HTTPRouteRuleFilters(environment *clv1alpha2.Environment) []gatewayv1.HTTPR
 			return filters
 		}
 	case clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM, clv1alpha2.ClassVM:
+		if NativeVNCEnabled(environment) {
+			filters = append(filters, NativeVNCRequestHeadersFilter())
+		}
 		return filters
 	default:
 		return nil
@@ -183,6 +186,21 @@ func URLRewriteFilter(target string) gatewayv1.HTTPRouteFilter {
 	}
 
 	return filter
+}
+
+// NativeVNCRequestHeadersFilter returns a RequestHeaderModifier filter that trims the requests
+// forwarded to the QEMU websocket listener of native VNC environments, which rejects the handshakes
+// whose headers exceed 4096 bytes. It removes the session cookies forwarded by the authentication
+// gate, and reduces Sec-WebSocket-Protocol to the binary subprotocol required by QEMU, dropping the
+// access token appended by the client (route filters are applied after the gateway verified it).
+func NativeVNCRequestHeadersFilter() gatewayv1.HTTPRouteFilter {
+	return gatewayv1.HTTPRouteFilter{
+		Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier,
+		RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
+			Set:    []gatewayv1.HTTPHeader{{Name: "Sec-WebSocket-Protocol", Value: "binary"}},
+			Remove: []string{"Cookie"},
+		},
+	}
 }
 
 // GUI Path helpers for the environment GUI exposure.
@@ -217,4 +235,9 @@ func ExpositionGuiStatusURL(host string, environment *clv1alpha2.Environment, in
 // ExpositionGuiStatusInstanceURL returns the root of the route url targeting an environment within the instance.
 func ExpositionGuiStatusInstanceURL(host string, instance *clv1alpha2.Instance) string {
 	return fmt.Sprintf("https://%v%v/%v/", host, ExpositionInstancePrefix, instance.UID)
+}
+
+// ExpositionVNCEndpoint returns the websocket endpoint of the native VNC server of the environment.
+func ExpositionVNCEndpoint(host string, environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) string {
+	return fmt.Sprintf("wss://%v%v/%v/%v/", host, ExpositionInstancePrefix, instance.UID, environment.Name)
 }
