@@ -81,7 +81,7 @@ spec:
             - "--image-list-config-file={{ .Values.configurations.imageList.configFile }}"
             - "--image-list-update-interval={{ .Values.configurations.imageList.updateInterval }}"
             {{- end }}
-            {{- if .Values.configurations.features.crownJob }}
+            {{- if eq (include "operator.crownJobEnabled" .) "true" }}
             - "--enable-crownjob=true"
             - "--crownjob-runtime-classes={{ .Values.configurations.crownJob.runtimeClasses }}"
             - "--crownjob-default-max-run-time={{ .Values.configurations.crownJob.defaultMaxRunTime }}"

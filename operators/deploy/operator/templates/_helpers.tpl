@@ -43,6 +43,21 @@ The tag to be used for sidecar containers images
 {{- end }}
 
 {{/*
+Whether the CrownJob controllers are enabled ("true" or "false"): features.crownJob when it is set, or else whether the
+cluster serves the version of the Kueue API that they use.
+*/}}
+{{- define "operator.crownJobEnabled" -}}
+{{- $value := .Values.configurations.features.crownJob }}
+{{- if kindIs "bool" $value }}
+{{- $value }}
+{{- else if kindIs "invalid" $value }}
+{{- .Capabilities.APIVersions.Has "kueue.x-k8s.io/v1beta2/LocalQueue" }}
+{{- else }}
+{{- fail "configurations.features.crownJob must be null (detect Kueue), true or false" }}
+{{- end }}
+{{- end }}
+
+{{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "operator.chart" -}}

@@ -59,7 +59,7 @@ rules:
 - apiGroups: ["crownlabs.polito.it"]
   resources: ["crownjobs"]
   verbs: ["get", "list", "watch", "create", "delete", "deletecollection"]
-{{- if .Values.configurations.features.crownJob }}
+{{- if eq (include "operator.crownJobEnabled" .) "true" }}
 
 # CrownJob controllers (--enable-crownjob). Each rule lists the verbs their code uses, even if a rule above grants
 # them too; the Instances (get, list, watch, and patch for the finalizer), Templates, Workspaces, Tenants and

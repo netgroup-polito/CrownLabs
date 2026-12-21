@@ -22,8 +22,10 @@ configurations:
     # the same namespace. Keep it disabled on the first deployment, otherwise existing tenants are
     # emailed about all their current workspaces.
     workspaceNotifications: false
-    # The CrownJob controllers ("Run job"): they need Kueue, serving kueue.x-k8s.io/v1beta2.
-    crownJob: false
+    # The CrownJob controllers ("Run job"), and their rules in the ClusterRole of the operator. They need Kueue,
+    # serving kueue.x-k8s.io/v1beta2: without it, the operator stops at start.
+    # null: enabled if the cluster serves it when the chart is rendered; true: enabled; false: disabled.
+    crownJob: null
 
   # Where the crownmail templates and SMTP configuration are mounted, if workspace notifications are enabled.
   mailTemplateDir: /etc/crownmail/templates
@@ -92,7 +94,7 @@ configurations:
         imageListName: harbor-containerdisks
         project: crownlabs-containerdisks
 
-  # Used only when features.crownJob is true.
+  # Used only when the CrownJob controllers are enabled.
   crownJob:
     # The RuntimeClass of the jobs that request a resource, as resource=runtimeClass,... (e.g. nvidia.com/gpu=nvidia).
     runtimeClasses: ""
@@ -102,8 +104,8 @@ configurations:
     # The CrownJob itself is kept.
     finishedJobTTL: "10m"
     maxConcurrentReconciles: 1
-  # Used only when features.crownJob is true: the content-tools image runs the log helper, the sidecar that saves the
-  # log of each job pod (its save-log script). The tag defaults to the version of the operator.
+  # Used only when the CrownJob controllers are enabled: the content-tools image runs the log helper, the sidecar that
+  # saves the log of each job pod (its save-log script). The tag defaults to the version of the operator.
   containerEnvironmentOptions:
     tag: ""
     contentToolsImg: crownlabs/content-tools

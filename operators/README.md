@@ -833,7 +833,7 @@ kubectl get datavolume,pvc ubuntu-lab-snapshot -n crownlabs-public-snapshots
 
 ## CrownLabs CrownJob controllers
 
-The CrownJob controllers run each `CrownJob` (see the [Job API](#job-api)) as a batch Job queued by [Kueue](https://kueue.sigs.k8s.io/). They run in the main `operator` process, and are disabled by default:
+The CrownJob controllers run each `CrownJob` (see the [Job API](#job-api)) as a batch Job queued by [Kueue](https://kueue.sigs.k8s.io/). They run in the main `operator` process, behind the flag `--enable-crownjob`. The Helm charts enable them where the cluster serves the Kueue API that they use (`features.crownJob: null`, the default), while the default of the flag itself is `false`:
 
 - `crownjob` ([reconciler.go](pkg/controller/crownjob/reconciler.go)) checks a new CrownJob, creates its Job and keeps its `status` up to date;
 - `crownjob-queue` ([queue.go](pkg/controller/crownjob/queue.go)) turns the `jobOptions` of each Workspace into the Kueue ClusterQueue `crownlabs-<workspace>` and the Kueue WorkloadPriorityClass `workspace-<workspace>`, and reports them in the condition `QueueReady` of the Workspace;
@@ -907,7 +907,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 
 | CLI flag | Default | Helm value (umbrella chart) |
 | --- | --- | --- |
-| `--enable-crownjob` | `false` | `operator.configurations.features.crownJob` |
+| `--enable-crownjob` | `false` | `operator.configurations.features.crownJob` (`null` by default: detected) |
 | `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
 | `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
@@ -916,12 +916,17 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 | `--max-concurrent-reconciles-crownjob` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
-With `features.crownJob: false` the chart passes none of the operator flags. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less.
+`features.crownJob` decides whether the chart enables the controllers:
+
+- `null` (the default): they are enabled if the cluster serves `kueue.x-k8s.io/v1beta2`, read from `.Capabilities.APIVersions` when the chart is rendered. `helm install`, `helm upgrade` and ArgoCD give Helm the APIs of the cluster; `helm template` alone does not, unless it is run with `--api-versions kueue.x-k8s.io/v1beta2/LocalQueue`. If Kueue is installed or removed later, the change takes effect at the next render.
+- `true` or `false`: they are enabled or disabled, whatever the cluster serves. Any other value stops the rendering.
+
+When they are disabled, the chart passes none of the operator flags above. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less.
 
 ### Changes in other components
 
 - **Tenant quotas.** The tenant namespace has two ResourceQuotas: `crownlabs-resource-quota` (the number of instances and the storage) and `crownlabs-resource-quota-instances` (scope `NotTerminating`: CPU, memory and the extended resources). The pods of the instances have no `activeDeadlineSeconds` and are counted as before; the pods of the jobs have one, and are limited by the job queue instead.
-- **Disks for jobs.** Jobs need a ReadWriteMany disk, so set `--job-storage-class`: the instance operator then creates the disk of the environment named by `job.environmentName` ReadWriteMany, with the storage class of the environment if set, or else the flag's, and a job can run on another node while the instance runs. Existing disks keep their access mode: an instance created before (with a ReadWriteOnce disk) must be created again to run jobs, and its jobs end with `CannotStart`. The reason `DiskInUse` is no longer used.
+- **Disks for jobs.** Jobs need a ReadWriteMany disk, so set `--job-storage-class`: the instance operator then creates the disk of the environment named by `job.environmentName` ReadWriteMany, with the storage class of the environment if set, or else the flag's, and a job can run on another node while the instance runs. Without the flag, this disk is the same as that of any other instance (ReadWriteOnce, with the storage class of the environment or the default one): the instance works, and its jobs end with `CannotStart`. The default class is not tried with ReadWriteMany, because many classes cannot serve it for a filesystem (e.g. Ceph RBD): the disk would stay pending, and the instance would not start. Existing disks keep their access mode: an instance created before (with a ReadWriteOnce disk) must be created again to run jobs, and its jobs end with `CannotStart`. The reason `DiskInUse` is no longer used.
 - **Deleting an instance.** An Instance with jobs not yet final keeps the finalizer: its container is stopped (0 replicas) and its disk kept. Its jobs still waiting are canceled (`Canceled`); those admitted run until they end, then the finalizer is removed and the Instance is deleted. Deleting its CrownJobs removes it at once. The expiration and inactivity controllers of instance-automation skip an Instance being deleted.
 
 ### Logs and retention
@@ -940,7 +945,7 @@ Finished Jobs are deleted after `--crownjob-finished-job-ttl`, with their pods a
 
 ### Access control
 
-- The operator ClusterRole has a CrownJob section, rendered only with `features.crownJob: true`: the Jobs (including `delete`), the pods (`list`; `get` and `pods/log` are needed to create the Role of the log helpers), the events, the Deployments (read, and watched: `list` and `watch`) and disks (read), the ServiceAccount, Role and RoleBinding of the log helpers, and the Kueue objects (the ClusterQueues and the WorkloadPriorityClasses are created, patched, watched and deleted; the LocalQueues are created and patched). Its `crownjobs` rule is always rendered, since the operator binds `crownlabs-manage-instances`. The condition `QueueReady` is written through `workspaces/status` (`patch`), which the Workspace rule of the ClusterRole already grants.
+- The operator ClusterRole has a CrownJob section, rendered only when the controllers are enabled: the Jobs (including `delete`), the pods (`list`; `get` and `pods/log` are needed to create the Role of the log helpers), the events, the Deployments (read, and watched: `list` and `watch`) and disks (read), the ServiceAccount, Role and RoleBinding of the log helpers, and the Kueue objects (the ClusterQueues and the WorkloadPriorityClasses are created, patched, watched and deleted; the LocalQueues are created and patched). Its `crownjobs` rule is always rendered, since the operator binds `crownlabs-manage-instances`. The condition `QueueReady` is written through `workspaces/status` (`patch`), which the Workspace rule of the ClusterRole already grants.
 - `crownlabs-manage-instances` lets tenants `get`, `list`, `watch`, `create`, `delete` and `deletecollection` CrownJobs; neither `update` nor `patch` (the `spec` is immutable), nor the `status`. Workspace managers get it in every namespace, as for instances. `crownlabs-view-instances` reads CrownJobs and their status.
 
 ### Operational notes
