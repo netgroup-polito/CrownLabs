@@ -118,7 +118,7 @@ func (ih *InstanceHandler) HandleGet(w http.ResponseWriter, r *http.Request, log
 		instanceURL := FirstEnvironmentURL(inst)
 		if instanceURL == "" {
 			log.Error(fmt.Errorf("no web page"), "cannot redirect")
-			WriteError(w, r, log, http.StatusNotImplemented, "The requested Instance cannot be opened in the browser.")
+			WriteError(w, r, log, http.StatusConflict, "The requested Instance cannot be opened in the browser.")
 			return
 		}
 		log.Info("redirecting", "url", instanceURL)

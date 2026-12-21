@@ -28,7 +28,7 @@ spec:
       name: Type
       priority: 10
       type: string
-    - jsonPath: .spec.environmentList[0].guiMode
+    - jsonPath: .spec.environmentList[0]['guiMode','guiEnabled']
       name: GUI
       priority: 10
       type: string

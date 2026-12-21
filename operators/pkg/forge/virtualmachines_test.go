@@ -300,8 +300,7 @@ var _ = Describe("VirtualMachines and VirtualMachineInstances forging", func() {
 				expectedIface.PortRanges = []virtv1.PortRange{
 					{Protocol: "TCP", Start: 1, End: forge.NativeVNCPortNumber - 1},
 					{Protocol: "TCP", Start: forge.NativeVNCPortNumber + 1, End: 65535},
-					{Protocol: "UDP", Start: 1, End: forge.NativeVNCPortNumber - 1},
-					{Protocol: "UDP", Start: forge.NativeVNCPortNumber + 1, End: 65535},
+					{Protocol: "UDP", Start: 1, End: 65535},
 				}
 				Expect(domain.Devices.Interfaces).To(ContainElement(*expectedIface))
 			})

@@ -360,8 +360,7 @@ func masqueradeNetworkInterfaceForNativeVNC() *virtv1.Interface {
 	iface.PortRanges = []virtv1.PortRange{
 		{Protocol: "TCP", Start: 1, End: NativeVNCPortNumber - 1},
 		{Protocol: "TCP", Start: NativeVNCPortNumber + 1, End: 65535},
-		{Protocol: "UDP", Start: 1, End: NativeVNCPortNumber - 1},
-		{Protocol: "UDP", Start: NativeVNCPortNumber + 1, End: 65535},
+		{Protocol: "UDP", Start: 1, End: 65535},
 	}
 	return iface
 }
