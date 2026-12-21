@@ -169,7 +169,7 @@ func InstanceLabels(labels map[string]string, template *clv1alpha2.Template, ins
 	// written once and never updated: later changes to the template must not affect the existing environments.
 	for i := range template.Spec.EnvironmentList {
 		environment := &template.Spec.EnvironmentList[i]
-		if !isVMEnvironment(environment) {
+		if !IsVMEnvironment(environment) {
 			continue
 		}
 		key := GuiModeLabelKey(environment.Name)
@@ -406,8 +406,8 @@ func EffectiveGuiMode(environment *clv1alpha2.Environment) clv1alpha2.GuiMode {
 	return ""
 }
 
-// isVMEnvironment returns whether the environment is backed by a KubeVirt virtual machine.
-func isVMEnvironment(environment *clv1alpha2.Environment) bool {
+// IsVMEnvironment returns whether the environment is backed by a KubeVirt virtual machine.
+func IsVMEnvironment(environment *clv1alpha2.Environment) bool {
 	switch environment.EnvironmentType {
 	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
 		return true
@@ -421,7 +421,7 @@ func isVMEnvironment(environment *clv1alpha2.Environment) bool {
 // (and the VMs with no valid recorded mode) take the effective mode of the template.
 func EnvironmentWithRecordedGuiMode(environment *clv1alpha2.Environment, instance *clv1alpha2.Instance) *clv1alpha2.Environment {
 	guiMode := EffectiveGuiMode(environment)
-	if isVMEnvironment(environment) {
+	if IsVMEnvironment(environment) {
 		switch instance.GetLabels()[GuiModeLabelKey(environment.Name)] {
 		case string(clv1alpha2.GuiModeNative):
 			guiMode = clv1alpha2.GuiModeNative

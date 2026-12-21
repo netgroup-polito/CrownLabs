@@ -41,10 +41,8 @@ const (
 func ServiceSpec(instance *clv1alpha2.Instance, environment *clv1alpha2.Environment) corev1.ServiceSpec {
 	ports := make([]corev1.ServicePort, 0)
 
-	isVMFamily := environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM
-
 	// Do not add the ssh port on container-based instances, since no deamon is present.
-	if isVMFamily {
+	if IsVMEnvironment(environment) {
 		ports = append(ports, serviceSpecTCPPort(SSHPortName, SSHPortNumber))
 	}
 

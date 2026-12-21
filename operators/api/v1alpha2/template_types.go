@@ -162,6 +162,7 @@ type TemplateStatus struct {
 // Environment defines the characteristics of an environment composing the Template.
 // +kubebuilder:validation:XValidation:rule="self.environmentType == 'Cluster' || !has(self.cluster)",message="cluster can only be set for Cluster environments"
 // +kubebuilder:validation:XValidation:rule="self.environmentType != 'Cluster' || has(self.cluster)",message="cluster is required for Cluster environments"
+// +kubebuilder:validation:XValidation:rule="!has(self.guiMode) || self.guiMode != 'Native' || self.environmentType in ['VirtualMachine', 'CloudVM', 'LocalVM']",message="guiMode Native is supported only by VM environments"
 type Environment struct {
 
 	// The name identifying the specific environment.

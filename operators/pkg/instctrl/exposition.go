@@ -60,7 +60,7 @@ func (r *InstanceReconciler) enforceHTTPRoutePresence(ctx context.Context) error
 	}
 
 	// No need to create HTTPRoute resources in case of gui-less VMs.
-	if (environment.EnvironmentType == clv1alpha2.ClassVM || environment.EnvironmentType == clv1alpha2.ClassCloudVM || environment.EnvironmentType == clv1alpha2.ClassLocalVM) && environment.GuiMode == "" {
+	if forge.IsVMEnvironment(environment) && environment.GuiMode == "" {
 		return nil
 	}
 

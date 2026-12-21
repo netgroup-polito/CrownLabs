@@ -325,6 +325,9 @@ spec:
                     rule: self.environmentType == 'Cluster' || !has(self.cluster)
                   - message: cluster is required for Cluster environments
                     rule: self.environmentType != 'Cluster' || has(self.cluster)
+                  - message: guiMode Native is supported only by VM environments
+                    rule: '!has(self.guiMode) || self.guiMode != ''Native'' || self.environmentType
+                      in [''VirtualMachine'', ''CloudVM'', ''LocalVM'']'
                 maxItems: 10
                 type: array
                 x-kubernetes-list-map-keys:

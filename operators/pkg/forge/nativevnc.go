@@ -23,12 +23,7 @@ import (
 // NativeVNCEnabled returns whether the environment is a VM whose graphical desktop is served
 // by QEMU's VNC server.
 func NativeVNCEnabled(environment *clv1alpha2.Environment) bool {
-	switch environment.EnvironmentType {
-	case clv1alpha2.ClassVM, clv1alpha2.ClassCloudVM, clv1alpha2.ClassLocalVM:
-		return environment.GuiMode == clv1alpha2.GuiModeNative
-	default:
-		return false
-	}
+	return IsVMEnvironment(environment) && environment.GuiMode == clv1alpha2.GuiModeNative
 }
 
 // VirtualMachineLabels forges the labels for the VirtualMachineInstance template, marking
