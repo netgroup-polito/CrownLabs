@@ -2,21 +2,6 @@
 
 CrownLabs uses [*Envoy Gateway*](https://gateway.envoyproxy.io/) implementing the Kubernetes Gateway API (`gateway.networking.k8s.io/v1`) to manage L7 traffic routing, domain unification, and access security policies for all cluster services and user environments.
 
-## Contents
-
-- [Architecture](#architecture)
-  - [Gateway Choice Rationale](#gateway-choice-rationale)
-  - [Architecture Overview](#architecture-overview)
-- [Configuration and Security](#configuration-and-security)
-  - [Deployment & Configuration Model](#deployment--configuration-model)
-  - [Route Selection and Security](#route-selection-and-security-allowedroutes--matchlabels)
-  - [Control Flags](#control-flags)
-  - [Centralized Authentication](#centralized-authentication-securitypolicy--oidc)
-- [Routing](#routing)
-  - [Domain Unification and Path Routing](#domain-unification-and-path-routing)
-  - [Route Logic Optimization](#route-logic-optimization)
-  - [Legacy Ingress Annotations to Gateway API Mapping](#legacy-ingress-annotations-to-gateway-api-mapping)
-
 ## Architecture
 
 ### Gateway Choice Rationale
