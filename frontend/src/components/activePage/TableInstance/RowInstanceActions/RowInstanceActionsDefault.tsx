@@ -15,6 +15,7 @@ import {
   useDeleteInstanceMutation,
 } from '../../../../generated-types';
 import { type Instance, WorkspaceRole } from '../../../../utils';
+import { environmentGuiUrl } from '../../../../utilsLogic';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
 export interface IRowInstanceActionsDefaultProps {
@@ -30,7 +31,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   const { extended, instance, viewMode, setSshModal } = props;
   const {
     prettyName,
-    url,
     status,
     gui,
     name,
@@ -94,7 +94,6 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   const connectDisabled =
     status !== InstanceStatusPhase.Ready ||
     (environmentType === EnvironmentType.Container && !gui);
-
   const font22px = { fontSize: '22px' };
 
   const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
@@ -107,13 +106,9 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   };
 
   const handleEnvironmentConnect = (env: InstanceEnvironment) => {
-    if (env.guiEnabled) {
-      const baseUrl = url?.endsWith('/') ? url.slice(0, -1) : url;
-      const envUrl = `${baseUrl}/${env.name}/`;
-      window.open(envUrl, '_blank');
-    } else {
-      setSshModal(true);
-    }
+    const guiUrl = environmentGuiUrl(instance, env);
+    if (guiUrl) window.open(guiUrl, '_blank');
+    else setSshModal(true);
   };
 
   // Dropdown menu items for environments
@@ -122,7 +117,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
 
     return environments.map(env => {
       const isReady = env.phase === InstanceStatusPhase.Ready;
-      const isGuiEnabled = env.guiEnabled;
+      const isGuiEnabled = !!env.guiMode;
 
       return {
         key: env.name,
@@ -202,6 +197,7 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
           }
         />
       </Tooltip>
+
       <Tooltip placement="top" title={titleFromStatus()}>
         <div
           className={`hidden ${

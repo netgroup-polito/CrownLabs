@@ -4,7 +4,9 @@ query instancesLabelSelector($labels: String) {
       metadata {
         name
         namespace
+        uid
         creationTimestamp
+        labels
         annotations
       }
       status {
@@ -26,6 +28,7 @@ query instancesLabelSelector($labels: String) {
           name
           phase
           ip
+          vncEndpoint
         }
       }
       spec {
@@ -66,6 +69,7 @@ query instancesLabelSelector($labels: String) {
                 }
                 environmentList {
                   name
+                  guiMode
                   guiEnabled
                   persistent
                   environmentType

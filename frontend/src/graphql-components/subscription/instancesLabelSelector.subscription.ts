@@ -10,7 +10,9 @@ export default gql`
         metadata {
           name
           namespace
+          uid
           creationTimestamp
+          labels
           annotations
         }
         status {
@@ -33,6 +35,7 @@ export default gql`
             phase
             ip
             initialReadyTime
+            vncEndpoint
           }
         }
         spec {
@@ -73,6 +76,7 @@ export default gql`
                   }
                   environmentList {
                     name
+                    guiMode
                     guiEnabled
                     persistent
                     environmentType

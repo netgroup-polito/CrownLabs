@@ -15,6 +15,7 @@ mutation applyTemplateJsonPatch(
       description
       environmentList {
         name
+        guiMode
         guiEnabled
         persistent
         image

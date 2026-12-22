@@ -30,6 +30,7 @@ import {
   useWorkspacesQuery,
 } from '../../../../generated-types';
 import {
+  environmentGuiUrl,
   makeImageNotificationContent,
   setInstanceRunning,
 } from '../../../../utilsLogic';
@@ -66,15 +67,8 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     onEnablePublicExposure,
   } = props;
 
-  const {
-    status,
-    persistent,
-    url,
-    name,
-    tenantNamespace,
-    environmentType,
-    gui,
-  } = instance;
+  const { status, persistent, name, tenantNamespace, environmentType, gui } =
+    instance;
 
   const font20px = { fontSize: '20px' };
 
@@ -246,6 +240,14 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
   const connectDisabled =
     status !== InstanceStatusPhase.Ready || (isContainer && !gui);
 
+  // The mobile Connect opens the first environment, as the one of the desktop does.
+  const handleConnect = () => {
+    const env = instance.environments?.[0];
+    const guiUrl = env && environmentGuiUrl(instance, env);
+    if (guiUrl) window.open(guiUrl, '_blank');
+    else setSshModal(true);
+  };
+
   const defaultImageName = `image-of-${instance.name}`
     .slice(0, 47)
     .replace(/-+$/, '');
@@ -404,9 +406,7 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
               label: 'Connect',
               disabled: connectDisabled,
               icon: <SelectOutlined style={font20px} />,
-              onClick: gui
-                ? () => window.open(url!, '_blank')
-                : () => setSshModal(true),
+              onClick: handleConnect,
               className: `flex items-center sm:hidden ${
                 !connectDisabled
                   ? extended

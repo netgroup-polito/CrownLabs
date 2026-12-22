@@ -17,6 +17,7 @@ export default gql`
           allowPublicExposure
           environmentList {
             name
+            guiMode
             guiEnabled
             persistent
             resources {
