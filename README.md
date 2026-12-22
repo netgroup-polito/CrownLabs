@@ -192,8 +192,6 @@ The following directories provide the primary implementation and deployment entr
 
 - [`dev-local/`](dev-local/README.md) — Provides manifests and guides for creating a local Kubernetes environment and running CrownLabs components for development and debugging. The directory covers prerequisites such as k3s, Envoy Gateway, Keycloak, and the configuration of CrownLabs operators running on your local machine.
 
-- [`documentation/`](documentation/) [DEPRECATED] — Collects the architecture diagrams and visual resources that describe how the CrownLabs components interact.
-
 - [`frontend/`](frontend/README.md) — Contains the source code of the React and TypeScript web dashboard used by students and instructors. It contains also the Helm chart for the frontend deploy and Kubernetes resources, UI components and pages.
 
 - [`infrastructure/`](infrastructure/README.md) [DEPRECATED] — Groups the infrastructure services required to operate CrownLabs on Kubernetes, such as networking, load balancing, DNS, storage, monitoring, certificate management, identity, and virtualization. The content of this folder is deprecated after the new deployment of CrownLabs@POLITO carried out in September 2026, in which all this configuration has been moved in an external repository, managed through ArgoCD. 
