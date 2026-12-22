@@ -27,6 +27,7 @@ const getDefaultEnvironment = (envCount: number): TemplateFormEnv => {
 };
 
 interface IEnvironmentLabelProps {
+  clusterFlavorNames?: string[];
   availableImagesVM: Image[];
   availableImagesContainer: Image[];
   resources: Resources;
@@ -35,10 +36,13 @@ interface IEnvironmentLabelProps {
   publicSnapshotImageList?: ImageList;
   loadingPublicSnapshotImageList: boolean;
   publicSnapshotImageListError: boolean;
+  loadingClusterFlavors: boolean;
+  clusterFlavorsError: boolean;
   setInfoNumberTemplate: React.Dispatch<React.SetStateAction<number>>;
 }
 
 export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
+  clusterFlavorNames,
   availableImagesVM,
   availableImagesContainer,
   resources,
@@ -47,6 +51,8 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
   publicSnapshotImageList,
   loadingPublicSnapshotImageList,
   publicSnapshotImageListError,
+  loadingClusterFlavors,
+  clusterFlavorsError,
   setInfoNumberTemplate,
 }) => {
   const form = Form.useFormInstance();
@@ -133,6 +139,7 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
                 label: <EnvironmentTabLabel envIndex={name} />,
                 children: (
                   <Environment
+                    clusterFlavorNames={clusterFlavorNames}
                     restField={restField}
                     parentFormName={name}
                     availableImagesVM={availableImagesVM}
@@ -141,8 +148,12 @@ export const EnvironmentList: FC<IEnvironmentLabelProps> = ({
                     sharedVolumes={sharedVolumes}
                     isPersonal={isPersonal}
                     publicSnapshotImageList={publicSnapshotImageList}
-                    loadingPublicSnapshotImageList={loadingPublicSnapshotImageList}
+                    loadingPublicSnapshotImageList={
+                      loadingPublicSnapshotImageList
+                    }
                     publicSnapshotImageListError={publicSnapshotImageListError}
+                    loadingClusterFlavors={loadingClusterFlavors}
+                    clusterFlavorsError={clusterFlavorsError}
                   />
                 ),
               }))}
