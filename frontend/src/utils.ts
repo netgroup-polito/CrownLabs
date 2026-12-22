@@ -63,6 +63,7 @@ export type InstanceEnvironment = {
   name: string;
   phase?: InstanceStatusPhase;
   ip?: string;
+  vncEndpoint?: string;
   guiMode?: GuiMode;
   persistent?: boolean;
   environmentType?: EnvironmentType;

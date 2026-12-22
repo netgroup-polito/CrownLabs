@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { VncScreen, type VncScreenHandle } from 'react-vnc';
 import { AuthContext } from '../../../contexts/AuthContext';
 import { OwnedInstancesContext } from '../../../contexts/OwnedInstancesContext';
@@ -20,6 +20,23 @@ const XK_v = 0x0076;
 const UID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ENV_RE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 
+// Host name made of DNS labels, without port.
+const HOST_RE =
+  /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
+
+// Domain shared by every CrownLabs deployment (production, preprod and stagings): the last
+// three labels of the page host, e.g. crownlabs.polito.it.
+const crownLabsDomain = window.location.hostname.split('.').slice(-3).join('.');
+
+// Returns the host the console connects to: the one given by the link, which names the
+// deployment running the instance, if it belongs to CrownLabs; otherwise the page's own.
+const consoleHost = (host: string | null): string =>
+  host &&
+  HOST_RE.test(host) &&
+  (host === crownLabsDomain || host.endsWith(`.${crownLabsDomain}`))
+    ? host
+    : window.location.host;
+
 const NativeVNCPage: FC = () => {
   const { instanceId = '', environment = '' } = useParams();
   const { token } = useContext(AuthContext);
@@ -30,11 +47,13 @@ const NativeVNCPage: FC = () => {
   const instance = instances.find(i => i.uid === instanceId);
   useInstanceTabTitle(instance, environment);
 
-  // The link picks only the instance and its environment. The host is always the page's
-  // own, so the token sent with the connection never leaves CrownLabs.
+  const [searchParams] = useSearchParams();
+  // The link picks the instance, its environment and possibly the host of the deployment
+  // running it. That host is always a CrownLabs one, so the token sent with the connection
+  // never leaves CrownLabs.
   const wsUrl =
     UID_RE.test(instanceId) && ENV_RE.test(environment)
-      ? `wss://${window.location.host}/instance/${instanceId}/${environment}/`
+      ? `wss://${consoleHost(searchParams.get('host'))}/instance/${instanceId}/${environment}/`
       : undefined;
 
   const [connectionFailed, setConnectionFailed] = useState(false);

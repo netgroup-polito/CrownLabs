@@ -35,6 +35,7 @@ export default gql`
             phase
             ip
             initialReadyTime
+            vncEndpoint
           }
         }
         spec {

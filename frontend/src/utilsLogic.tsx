@@ -433,6 +433,7 @@ export const makeGuiInstance = (
         name: envStatus?.name ?? templateEnv?.name ?? '',
         phase: envStatus?.phase,
         ip: envStatus?.ip,
+        vncEndpoint: envStatus?.vncEndpoint ?? undefined,
         guiMode: getEnvironmentGuiMode(
           instanceLabels,
           templateEnv?.name ?? '',
@@ -542,16 +543,33 @@ export const makeGuiInstance = (
   };
 };
 
+// Returns the host of the given VNC endpoint, or undefined if it is not a valid URL.
+const endpointHost = (endpoint?: string): string | undefined => {
+  if (!endpoint) return undefined;
+  try {
+    return new URL(endpoint).host;
+  } catch {
+    return undefined;
+  }
+};
+
 // Returns the address opening the graphical desktop of the given environment of the instance,
 // or undefined if the environment has none. Native desktops are shown by the console page of
 // CrownLabs, while web ones are served under the instance URL.
 export const environmentGuiUrl = (
   instance: Pick<Instance, 'uid' | 'url'>,
-  environment: Pick<InstanceEnvironment, 'name' | 'guiMode'>,
+  environment: Pick<InstanceEnvironment, 'name' | 'guiMode' | 'vncEndpoint'>,
 ): string | undefined => {
   switch (environment.guiMode) {
-    case GuiMode.Native:
-      return `${BASE_URL}vnc/${instance.uid}/${environment.name}`;
+    case GuiMode.Native: {
+      const consoleUrl = `${BASE_URL}vnc/${instance.uid}/${environment.name}`;
+      // The console connects to the host of the deployment whose operator runs the
+      // instance: the link names it when it is not the one serving this page.
+      const host = endpointHost(environment.vncEndpoint);
+      return host && host !== window.location.host
+        ? `${consoleUrl}?host=${encodeURIComponent(host)}`
+        : consoleUrl;
+    }
     case GuiMode.Web: {
       if (!instance.url) return undefined;
       const baseUrl = instance.url.endsWith('/')
