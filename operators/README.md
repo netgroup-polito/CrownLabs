@@ -60,7 +60,7 @@ On the left you can see the controller (in blue) and the two CRDs used to descri
 On the right you can see the set of resources that are created for each environment.
 It is divided into two parts, one representing the components that are created only in the persistent case (that will be analyzed in the _Persistent Feature_ section), while the other one is the set of resources created in both scenarios (i.e. the VirtualMachine Instance itself and the components useful to connect to it, e.g. secret, service, and HTTPRoute).
 
-![Instance Operator Architecture](../documentation/instance-operator.svg)
+![Instance Operator Architecture](instance-operator.svg)
 
 Upon the creation of an *Instance*, the operator triggers the creation of the following components:
 * Kubevirt VirtualMachine Instance and the logic to access the noVNC instance inside the VM (i.e. Service and HTTPRoute)
