@@ -19,6 +19,7 @@ query workspaceTemplates($workspaceNamespace: String!) {
           mountMyDriveVolume
           image
           guiMode
+          guiEnabled
           disableControls
           rewriteURL
           persistent

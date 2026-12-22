@@ -65,6 +65,7 @@ query ownedInstances($tenantNamespace: String!) {
                 environmentList {
                   name
                   guiMode
+                  guiEnabled
                   persistent
                   environmentType
                   resources {

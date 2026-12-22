@@ -45,6 +45,7 @@ mutation createTemplate(
       environmentList {
         name
         guiMode
+        guiEnabled
         persistent
         resources {
           cpu

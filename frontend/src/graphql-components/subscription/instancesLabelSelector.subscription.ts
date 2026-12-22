@@ -76,6 +76,7 @@ export default gql`
                   environmentList {
                     name
                     guiMode
+                    guiEnabled
                     persistent
                     environmentType
                   }

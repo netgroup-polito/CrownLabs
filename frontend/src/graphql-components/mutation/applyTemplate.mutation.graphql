@@ -17,6 +17,7 @@ mutation applyTemplate(
       environmentList {
         name
         guiMode
+        guiEnabled
         persistent
         image
         environmentType

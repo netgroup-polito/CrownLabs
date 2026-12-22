@@ -86,6 +86,13 @@ const parseOtherResources = (
   return parsed;
 };
 
+// Mirrors EffectiveGuiMode of the instance operator: guiMode when set, otherwise Web if the
+// legacy guiEnabled flag is true (the templates created before guiMode existed).
+const effectiveGuiMode = (
+  env?: { guiMode?: GuiMode | null; guiEnabled?: boolean | null } | null,
+): GuiMode | undefined =>
+  env?.guiMode ?? (env?.guiEnabled ? GuiMode.Web : undefined);
+
 export const makeGuiTemplate = (
   tq: ItPolitoCrownlabsV1alpha2TemplateAlias,
 ): Template => {
@@ -98,7 +105,7 @@ export const makeGuiTemplate = (
   const environmentList = tq.original.spec?.environmentList ?? [];
   const hasMultipleEnvironments = environmentList.length > 1;
 
-  const hasGUI = environmentList.some(env => env?.guiMode);
+  const hasGUI = environmentList.some(env => effectiveGuiMode(env));
   const hasPersistent = environmentList.some(env => env?.persistent);
 
   // Aggregate Resources from Environments of template
@@ -157,7 +164,7 @@ export const makeGuiTemplate = (
     },
     environmentList: environmentList.map(env => ({
       name: env?.name ?? '',
-      guiMode: env?.guiMode ?? undefined,
+      guiMode: effectiveGuiMode(env),
       disableControls: env?.disableControls ?? undefined,
       containerStartupOptions: env?.containerStartupOptions ?? undefined,
       storageClassName: env?.storageClassName,
@@ -429,7 +436,7 @@ export const makeGuiInstance = (
         guiMode: getEnvironmentGuiMode(
           instanceLabels,
           templateEnv?.name ?? '',
-          templateEnv?.guiMode,
+          effectiveGuiMode(templateEnv),
         ),
         persistent: templateEnv?.persistent ?? false,
         environmentType: templateEnv?.environmentType,

@@ -58,6 +58,7 @@ mutation createInstance(
               environmentList {
                 name
                 guiMode
+                guiEnabled
                 persistent
                 environmentType
               }

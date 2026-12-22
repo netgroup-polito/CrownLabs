@@ -16,6 +16,7 @@ mutation applyTemplateJsonPatch(
       environmentList {
         name
         guiMode
+        guiEnabled
         persistent
         image
         disableControls
