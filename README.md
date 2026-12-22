@@ -128,7 +128,7 @@ class Cluster ClusterStyle
 ```
 
 ¹More about how to deploy CrownLabs [here](deploy/crownlabs/README.md).  
-²The Envoy Gateway Data Plane comprises the external LoadBalancer and Envoy Proxy, which process and forward incoming traffic. See the [Gateway API architecture documentation](deploy/crownlabs/gateway.md) for details.  
+²The Envoy Gateway Data Plane includes the external LoadBalancer and Envoy Proxy, which process and forward incoming traffic. See the [Gateway API architecture documentation](deploy/crownlabs/gateway.md) for details.  
 ³More about Tenant soon.  
 ⁴More about Workspace soon.  
 ⁵More about Frontend [here](frontend/README.md).  
@@ -192,7 +192,7 @@ The following directories provide the primary implementation and deployment entr
 
 - [`dev-local/`](dev-local/README.md) — Provides manifests and guides for creating a local Kubernetes environment and running CrownLabs components for development and debugging. The directory covers prerequisites such as k3s, Envoy Gateway, Keycloak, and the configuration of CrownLabs operators running on your local machine.
 
-- `documentation/` [DEPRECATED] — Collects the architecture diagrams and visual resources that describe how the CrownLabs components interact.
+- [`documentation/`](documentation/) [DEPRECATED] — Collects the architecture diagrams and visual resources that describe how the CrownLabs components interact.
 
 - [`frontend/`](frontend/README.md) — Contains the source code of the React and TypeScript web dashboard used by students and instructors. It contains also the Helm chart for the frontend deploy and Kubernetes resources, UI components and pages.
 
