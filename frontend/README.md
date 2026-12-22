@@ -2,17 +2,6 @@
 
 This file describes the logical flow, structure, and general coding guidelines of the CrownLabs frontend.
 
-## Contents
-
-- **[Frontend Logic](#frontend-logic)**<br>
-  End-to-end flows for authentication, GraphQL operations, and remote-instance access.
-- **[Development](#development)**<br>
-  Setup, project structure, CI, and coding guidelines.
-- **[Environment IP Resolution & SSH Access](#environment-ip-resolution--ssh-access)**<br>
-  Environment IP and SSH connection details.
-- **[Useful links](#useful-links)**<br>
-  Additional references.
-
 ## Frontend Logic
 
 The CrownLabs frontend is implemented as a **Single Page Application (SPA)** in charge of rendering the user interface, managing client-side state.
