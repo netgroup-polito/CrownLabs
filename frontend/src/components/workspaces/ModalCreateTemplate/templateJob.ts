@@ -85,8 +85,7 @@ export const templateFormJob = (
   enabled: Boolean(saved),
   environmentName: saved?.environmentName,
   editable: saved?.editable ?? false,
-  override: saved?.args !== undefined,
-  args: saved?.args ?? [],
+  args: saved?.args,
   maxRunTime: saved?.maxRunTime,
   resources: { ...NO_RESOURCES, ...splitJobResources(saved?.resources).widget },
 });
@@ -115,7 +114,7 @@ export const templateJobFromForm = (
   return {
     environmentName: job.environmentName ?? '',
     editable: job.editable ?? false,
-    ...(job.override && { args: [...(job.args ?? [])] }),
+    ...(job.args && { args: job.args }),
     ...(job.maxRunTime && { maxRunTime: job.maxRunTime }),
     ...(Object.keys(resources).length > 0 && { resources }),
   };

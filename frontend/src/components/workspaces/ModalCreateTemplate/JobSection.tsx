@@ -53,7 +53,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
   const form = Form.useFormInstance();
   const enabled: boolean = Form.useWatch(['job', 'enabled'], form) ?? false;
   const editable: boolean = Form.useWatch(['job', 'editable'], form) ?? false;
-  const override: boolean = Form.useWatch(['job', 'override'], form) ?? false;
+  const args: string[] | undefined = Form.useWatch(['job', 'args'], form);
   const environments: (TemplateFormEnv | undefined)[] | undefined =
     Form.useWatch('environments', form);
 
@@ -188,7 +188,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
               </>
             }
             extra={
-              override
+              args
                 ? editable
                   ? 'Students start from these arguments, and can change them for each job.'
                   : 'Every job runs with these arguments. Students see them, but cannot change them.'
@@ -198,11 +198,9 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
             }
             {...formItemLayout}
           >
-            <ArgsEditor
-              name={['job', 'args']}
-              overrideName={['job', 'override']}
-              overrideLabel="Give the jobs their own arguments"
-            />
+            <Form.Item name={['job', 'args']} className="mb-0">
+              <ArgsEditor />
+            </Form.Item>
             <Form.Item
               name={['job', 'editable']}
               valuePropName="checked"

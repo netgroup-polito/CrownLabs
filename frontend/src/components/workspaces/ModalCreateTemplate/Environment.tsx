@@ -18,7 +18,7 @@ import {
   InstanceSnapshotStatusPhase,
 } from '../../../generated-types';
 import { WorkspaceImagesContext } from '../../../contexts/WorkspaceImagesContext';
-import { ArgPills } from '../../common/ArgsEditor';
+import ArgsEditor from '../../common/ArgsEditor';
 import { SharedVolumeList } from './SharedVolumeList';
 import type { SharedVolume } from '../../../utils';
 import type {
@@ -851,7 +851,7 @@ export const Environment: FC<EnvironmentProps> = ({
           label={
             <>
               Arguments
-              <Tooltip title="The arguments given to the image when an instance starts, added one by one. If there are none, the default command of the image runs.">
+              <Tooltip title="The arguments given to the image when an instance starts. If they are not overridden, the default command of the image runs.">
                 <InfoCircleOutlined className="ml-1" />
               </Tooltip>
             </>
@@ -859,7 +859,9 @@ export const Environment: FC<EnvironmentProps> = ({
           name={[name, 'containerStartupOptions', 'startupArgs']}
           {...formItemLayout}
         >
-          <ArgPills />
+          {/* Keyed by name: the next environment takes the place of a removed
+              one, but not the list that its box remembers. */}
+          <ArgsEditor key={environments?.[name]?.name} />
         </Form.Item>
       )}
 

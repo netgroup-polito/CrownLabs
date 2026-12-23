@@ -33,8 +33,7 @@ export type TemplateFormJob = {
   enabled: boolean;
   environmentName?: string;
   editable: boolean;
-  /** whether the arguments are set (otherwise absent) */
-  override: boolean;
+  /** undefined: the jobs run with the arguments of the instance */
   args?: string[];
   maxRunTime?: string;
   /** empty keeps the value of the instance */

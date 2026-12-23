@@ -1,64 +1,64 @@
-import { Button, Checkbox, Form } from 'antd';
-import type { FC, ReactNode } from 'react';
+import { Button, Checkbox, Typography } from 'antd';
+import { useRef, type FC } from 'react';
 import ArgPills from './ArgPills';
-import type { FormPath } from './utils';
+
+const { Text } = Typography;
 
 export interface IArgsEditorProps {
-  /** the form path of the list of arguments */
-  name: FormPath;
-  /** the form path of the box that turns the list on */
-  overrideName: FormPath;
-  /** the label of the box */
-  overrideLabel: ReactNode;
-  /** the arguments that the restore action puts back (e.g. the Template's) */
+  /** id, value and onChange are given by Form.Item */
+  id?: string;
+  /** the arguments, or none (undefined) if they are not overridden */
+  value?: string[] | null;
+  onChange?: (value?: string[]) => void;
+  /** the arguments that the list starts from, and can go back to */
   defaultArgs?: string[];
-  /** the label of the restore action */
-  restoreLabel?: string;
 }
 
 const sameArgs = (a: string[], b: string[]) =>
   a.length === b.length && a.every((arg, index) => arg === b[index]);
 
-// A box, and with the box on a list of arguments, possibly empty. With the box
-// off the arguments are absent.
+// The startup arguments of a container, wherever they are set: a box, and with
+// the box on the list of the arguments, possibly empty.
 const ArgsEditor: FC<IArgsEditorProps> = ({ ...props }) => {
-  const { name, overrideName, overrideLabel, defaultArgs, restoreLabel } =
-    props;
+  const { id, value, onChange, defaultArgs = [] } = props;
+  // The list comes back if the box is turned off and on again.
+  const last = useRef(defaultArgs);
 
-  const form = Form.useFormInstance();
-  const override: boolean = Form.useWatch(overrideName, form) ?? false;
-  const args: string[] = Form.useWatch(name, form) ?? [];
+  const toggle = (override: boolean) => {
+    if (value) last.current = value;
+    onChange?.(override ? last.current : undefined);
+  };
 
   return (
-    <>
-      <Form.Item name={overrideName} valuePropName="checked" className="mb-0">
-        <Checkbox>{overrideLabel}</Checkbox>
-      </Form.Item>
-      {override && (
+    <div id={id}>
+      <Checkbox
+        className="min-h-8 items-center"
+        checked={Boolean(value)}
+        onChange={event => toggle(event.target.checked)}
+      >
+        Override container startup arguments
+      </Checkbox>
+      {value && (
         <div className="ml-6 mb-1">
-          <Form.Item
-            name={name}
-            className="mb-0"
-            extra={
-              args.length === 0 &&
-              'No arguments: the default command of the image runs.'
-            }
-          >
-            <ArgPills />
-          </Form.Item>
-          {!!defaultArgs?.length && !sameArgs(args, defaultArgs) && (
+          <ArgPills value={value} onChange={onChange} />
+          {value.length === 0 && (
+            <Text type="secondary">
+              No arguments: the default command of the image runs.
+            </Text>
+          )}
+          {defaultArgs.length > 0 && !sameArgs(value, defaultArgs) && (
             <Button
               type="link"
               size="small"
               className="p-0"
-              onClick={() => form.setFieldValue(name, [...defaultArgs])}
+              onClick={() => onChange?.(defaultArgs)}
             >
-              {restoreLabel}
+              Back to the default arguments
             </Button>
           )}
         </div>
       )}
-    </>
+    </div>
   );
 };
 

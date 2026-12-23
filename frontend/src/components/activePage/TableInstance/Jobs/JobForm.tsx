@@ -8,7 +8,7 @@ import {
 } from '../../../../generated-types';
 import type { Instance, TemplateJob } from '../../../../utils';
 import { timeoutMinutes } from '../../../../utils/timeouts';
-import ArgsEditor, { ArgPills, editorArgs } from '../../../common/ArgsEditor';
+import ArgsEditor, { ArgPills } from '../../../common/ArgsEditor';
 import TimeLimitInput from '../../../common/TimeLimitInput';
 import { jobTimeLimit } from './jobsUtils';
 
@@ -23,7 +23,7 @@ export interface IJobFormProps {
 
 type JobFormValues = {
   prettyName?: string;
-  override?: boolean;
+  /** undefined: not overridden */
   args?: string[];
   maxRunTime?: string;
 };
@@ -46,7 +46,7 @@ const FixedArgs: FC<{ args?: string[] }> = ({ args }) => {
 const JobForm: FC<IJobFormProps> = ({ ...props }) => {
   const { instance, job, onCreated, onCancel } = props;
   const [form] = Form.useForm<JobFormValues>();
-  const override = Form.useWatch('override', form);
+  const args = Form.useWatch('args', form);
   const { apolloErrorCatcher } = useContext(ErrorContext);
   const [createCrownJob, { loading }] = useCreateCrownJobMutation({
     onError: error => apolloErrorCatcher(withApiMessage(error)),
@@ -70,9 +70,7 @@ const JobForm: FC<IJobFormProps> = ({ ...props }) => {
         instance: instance.name,
         prettyName: values.prettyName?.trim() || undefined,
         // A job may set its arguments only if the Template is editable.
-        args: job.editable
-          ? editorArgs(values.override, values.args)
-          : undefined,
+        args: job.editable ? values.args : undefined,
         maxRunTime: values.maxRunTime,
       },
     });
@@ -86,10 +84,7 @@ const JobForm: FC<IJobFormProps> = ({ ...props }) => {
       layout="vertical"
       requiredMark={false}
       // The Template's arguments, if set, are the default: the box starts on.
-      initialValues={{
-        override: job.args !== undefined,
-        args: job.args ?? [],
-      }}
+      initialValues={{ args: job.args }}
       onFinish={onFinish}
     >
       <Form.Item name="prettyName" label="Description (optional)">
@@ -97,20 +92,15 @@ const JobForm: FC<IJobFormProps> = ({ ...props }) => {
       </Form.Item>
       {job.editable ? (
         <Form.Item
+          name="args"
           label="Arguments"
           extra={
-            override
+            args
               ? 'Add the arguments one by one, for example: python3, train.py, --epochs, 12.'
               : 'The job runs with the same arguments as the instance.'
           }
         >
-          <ArgsEditor
-            name="args"
-            overrideName="override"
-            defaultArgs={job.args}
-            overrideLabel="Give this job its own arguments"
-            restoreLabel="Back to the arguments of the template"
-          />
+          <ArgsEditor defaultArgs={job.args} />
         </Form.Item>
       ) : (
         <Form.Item
