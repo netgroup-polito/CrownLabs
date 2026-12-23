@@ -2,8 +2,10 @@
 
 # save-log is the log sidecar of the pods of the CrownJobs: a native sidecar (an init container with
 # restartPolicy Always), started before the app container. It follows the log of the app container through
-# the API server, from its start, and writes it into a file on the persistent disk. It ignores the stop
-# signal of the kubelet: its stream ends by itself when the app container ends, so the last lines are saved.
+# the API server, from its start, and appends it to a file on the persistent disk, until the app container
+# ends.
+
+set -o pipefail
 
 if [ -z "$POD_NAME" ]; then
   echo "Missing env variable POD_NAME"
@@ -25,13 +27,17 @@ if [ -z "$LOG_FILE" ]; then
   exit 1
 fi
 
-trap '' TERM
+# The kubelet stops a sidecar only after the app container has ended: a stream opened from then on, and that ends
+# without an error, has given the last lines. The one in progress may not have: if the log was rotated before the
+# stream reached the end of the file, the kubelet keeps following the old file.
+APP_ENDED=""
+trap 'APP_ENDED=true' TERM
 
 TOKEN_DIR=/var/run/secrets/kubernetes.io/serviceaccount
-LOG_URL="https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${POD_NAMESPACE}/pods/${POD_NAME}/log?container=${CONTAINER_NAME}&follow=true"
+LOG_URL="https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/api/v1/namespaces/${POD_NAMESPACE}/pods/${POD_NAME}/log"
 
 # A log left by an earlier pod of the job (or by an earlier run of this sidecar) is kept as log-<n>.txt.
-if [ -e "$LOG_FILE" ]; then
+if [ -s "$LOG_FILE" ]; then
   n=1
   while [ -e "$(dirname "$LOG_FILE")/log-$n.txt" ]; do
     n=$((n + 1))
@@ -39,8 +45,82 @@ if [ -e "$LOG_FILE" ]; then
   mv "$LOG_FILE" "$(dirname "$LOG_FILE")/log-$n.txt"
 fi
 
-# Until the app container starts, the API server answers 400 and the loop waits.
-# A retry reads the whole log again, from the start of the container, and rewrites the file.
-until curl -sS --fail -N --cacert "$TOKEN_DIR/ca.crt" -H "Authorization: Bearer $(cat "$TOKEN_DIR/token")" -o "$LOG_FILE" "$LOG_URL"; do
-  sleep 1
+# append_log reads the lines "<time> <text>" of a stream, and appends their text to LOG_FILE as it arrives. $1 is
+# the time of the last line saved by the earlier streams, and $2 how many bytes of the lines of that time they
+# saved: these come again, and are skipped. It prints the same two values, for the next stream. A time is compared
+# only until the first new line of a stream, and every line after it is new: times may go back a little (stdout and
+# stderr are stamped separately, and the clock may be set) or by an hour (they have the UTC offset of the node).
+append_log() {
+  perl -e '
+    my ($last, $saved) = @ARGV;
+    my ($skip, $data, $time, $error) = ($saved, "", "", "");
+    my $resumed = $last eq "";
+    open(my $log, ">>", $ENV{LOG_FILE}) or $error = $!;
+    while (!$error && sysread(STDIN, $data, 65536, length $data)) {
+      my ($new, @before) = ("", $last, $saved);
+      while (length $data) {
+        if ($time eq "") {
+          if ($data =~ s/^(\d{4}-\S+) //) {
+            $time = $1;
+            # The time has a fixed width: 29 characters, then the UTC offset.
+            if ($time gt $last || substr($time, 29) ne substr($last, 29)) {
+              ($last, $saved, $skip, $resumed) = ($time, 0, 0, 1);
+            }
+          } elsif (length $data > 35 || $data =~ /\s/) {
+            # The rest of a long line that began before this stream, already saved, or an error that the kubelet
+            # writes as text (e.g., "failed to create fsnotify watcher: too many open files").
+            $time = "none";
+          } else {
+            last; # the time is not complete yet
+          }
+        }
+        my $end = index($data, "\n") + 1;
+        my $text = substr($data, 0, $end || length $data, "");
+        if ($time eq $last) {
+          my $known = $skip < length $text ? $skip : length $text;
+          $skip -= $known;
+          $saved += length($text) - $known;
+          $new .= substr($text, $known);
+        } elsif ($resumed && $time ne "none") {
+          $new .= $text;
+        }
+        $time = "" if $end;
+      }
+      my $written = length $new ? syswrite($log, $new) // 0 : 0;
+      if ($written < length $new) {
+        # E.g., the disk is full: the next stream reads these lines again.
+        $error = $! || "short write";
+        truncate($log, (-s $log) - $written) if $written;
+        ($last, $saved) = @before;
+      }
+    }
+    print STDERR "$ENV{LOG_FILE}: $error\n" if $error;
+    print "$last $saved";
+    exit($error ? 1 : 0);
+  ' "$1" "$2"
+}
+
+# A stream may end before the app container does, with an error or without one (e.g., the kubelet closes each
+# stream after 4 hours). The log is not read again from its start, because the kubelet keeps only its last
+# part (containerLogMaxSize): the next stream goes on from the last line saved. Its time is needed for that, so
+# the lines are read with their time, which is not saved. Until the app container starts, the API server
+# answers 400 and the loop waits.
+LAST="" SAVED=0
+while true; do
+  STATUS=0 LAST_STREAM="$APP_ENDED"
+  STATE="$(curl -sS --fail -N --connect-timeout 10 --get --cacert "$TOKEN_DIR/ca.crt" -H "Authorization: Bearer $(cat "$TOKEN_DIR/token")" \
+    -d "container=$CONTAINER_NAME" -d follow=true -d timestamps=true ${LAST:+--data-urlencode "sinceTime=$LAST"} "$LOG_URL" |
+    append_log "$LAST" "$SAVED")" || STATUS=$?
+  if [ -n "$STATE" ]; then
+    LAST="${STATE% *}" SAVED="${STATE##* }"
+  fi
+  if [ "$STATUS" -eq 0 ] && [ -n "$LAST_STREAM" ]; then
+    exit 0
+  fi
+  # No pause once the app container has ended, and the stop signal ends one in progress: a pod at its time limit may
+  # leave only 2 seconds to the sidecar.
+  if [ "$STATUS" -ne 0 ] || [ -z "$APP_ENDED" ]; then
+    sleep 1 &
+    wait $! || true
+  fi
 done
