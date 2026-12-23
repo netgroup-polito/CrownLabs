@@ -4,10 +4,10 @@ Use a dedicated Ubuntu source VM. Remove personal data and secrets, close other 
 
 ## Download and run the script
 
-Run both lines together in the source VM to download [sanitize.sh from GitHub Gist](https://gist.github.com/AndreaUnali/634ef5764f6c7f02aac9713df823bde2) and start cleanup.
+Run both lines together in the source VM to download [sanitize.sh](sanitize.sh) and start cleanup.
 
 ```sh
-curl -fsSL https://gist.githubusercontent.com/AndreaUnali/634ef5764f6c7f02aac9713df823bde2/raw/sanitize.sh -o /tmp/sanitize.sh &&
+curl -fsSL https://raw.githubusercontent.com/netgroup-polito/CrownLabs/master/provisioning/snapshot-preparation/sanitize.sh -o /tmp/sanitize.sh &&
 sudo sh /tmp/sanitize.sh --prepare
 ```
 
