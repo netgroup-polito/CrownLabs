@@ -297,6 +297,107 @@ var _ = Describe("The CrownJob controller", func() {
 				fmt.Sprintf("Another job named %s already exists in this namespace.", name))
 		})
 
+		// leftoverJob creates a Job with the given name, owner and finalizers, before the CrownJob with that name.
+		leftoverJob := func(name string, owner *metav1.OwnerReference, finalizers ...string) *batchv1.Job {
+			job := &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: tenantNamespace, Finalizers: finalizers},
+				Spec: batchv1.JobSpec{Suspend: ptr.To(true), Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+					RestartPolicy: corev1.RestartPolicyNever, Containers: []corev1.Container{{Name: "c", Image: "busybox"}},
+				}}},
+			}
+			if owner != nil {
+				job.OwnerReferences = []metav1.OwnerReference{*owner}
+			}
+			ExpectWithOffset(1, k8sClient.Create(ctx, job)).To(Succeed())
+			return job
+		}
+		// nextName returns the name of the next CrownJob that newCrownJob creates.
+		nextName := func() string { return fmt.Sprintf("cj-%d", crownJobCounter+1) }
+		ownedBy := func(name string) *metav1.OwnerReference {
+			return &metav1.OwnerReference{APIVersion: clv1alpha2.GroupVersion.String(), Kind: "CrownJob", Name: name,
+				UID: "11111111-2222-3333-4444-555555555555", Controller: ptr.To(true), BlockOwnerDeletion: ptr.To(true)}
+		}
+		deleteJob := func(job *batchv1.Job) {
+			ExpectWithOffset(1, k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+		}
+		const nameInUse = "An earlier job with the same name is still being deleted: your job will start after it."
+
+		// expectWaitsFor checks that the CrownJob waits for the given Job, whose name it has, without touching it.
+		expectWaitsFor := func(cj *clv1alpha2.CrownJob, leftover *batchv1.Job) {
+			for range 2 {
+				ExpectWithOffset(1, reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: time.Second}))
+				expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonNameInUse, nameInUse)
+				ExpectWithOffset(1, crownJobStatus(cj).RunFolder).To(BeEmpty())
+				job, err := getJob(cj.Name)
+				ExpectWithOffset(1, err).ToNot(HaveOccurred())
+				ExpectWithOffset(1, job.UID).To(Equal(leftover.UID))
+			}
+		}
+		// expectStarts checks that the CrownJob gets its own Job, once the other one is gone.
+		expectStarts := func(cj *clv1alpha2.CrownJob) {
+			ExpectWithOffset(1, reconcileCrownJob(cj)).To(Equal(ctrl.Result{RequeueAfter: 30 * time.Second}))
+			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
+			job, err := getJob(cj.Name)
+			ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			ExpectWithOffset(1, metav1.GetControllerOf(job).UID).To(Equal(crownJobUID(cj)))
+		}
+
+		It("Should wait with NameInUse for the Job of a deleted CrownJob with the same name, then create its own", func() {
+			drainEvents()
+			leftover := leftoverJob(nextName(), ownedBy(nextName()))
+			cj := newCrownJob("inst", sh, "")
+			expectWaitsFor(cj, leftover)
+			Expect(drainEvents()).To(ConsistOf("Normal NameInUse " + nameInUse))
+
+			By("The garbage collector deletes it")
+			deleteJob(leftover)
+			expectStarts(cj)
+		})
+
+		It("Should wait with NameInUse for a Job that is being deleted, whatever its owner", func() {
+			leftover := leftoverJob(nextName(), nil, "test.crownlabs.polito.it/keep")
+			deleteJob(leftover)
+			cj := newCrownJob("inst", sh, "")
+			expectWaitsFor(cj, leftover)
+
+			By("Its finalizer is removed")
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(leftover), leftover)).To(Succeed())
+			leftover.Finalizers = nil
+			Expect(k8sClient.Update(ctx, leftover)).To(Succeed())
+			expectStarts(cj)
+		})
+
+		DescribeTable("Should refuse a Job with the same name that is not going to disappear",
+			func(change func(owner *metav1.OwnerReference)) {
+				name := nextName()
+				owner := ownedBy(name)
+				change(owner)
+				leftoverJob(name, owner)
+				cj := newCrownJob("inst", sh, "")
+				Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
+				expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart,
+					fmt.Sprintf("Another job named %s already exists in this namespace.", name))
+			},
+			Entry("a CrownJob with another name", func(owner *metav1.OwnerReference) { owner.Name = "another" }),
+			Entry("another kind with the same name", func(owner *metav1.OwnerReference) { owner.Kind = "CronJob" }),
+			Entry("a CrownJob of another API", func(owner *metav1.OwnerReference) { owner.APIVersion = "example.com/v1" }),
+			Entry("an owner that is not its controller", func(owner *metav1.OwnerReference) { owner.Controller = nil }),
+		)
+
+		It("Should end CannotStart when the instance is gone once the name is free", func() {
+			createInstance(tenantNamespace, "inst-name-gone", "tpl", tenantName, true)
+			leftover := leftoverJob(nextName(), ownedBy(nextName()))
+			cj := newCrownJob("inst-name-gone", sh, "")
+			expectWaitsFor(cj, leftover)
+			inst, err := getInstance("inst-name-gone")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Delete(ctx, inst)).To(Succeed())
+			expectWaitsFor(cj, leftover)
+			deleteJob(leftover)
+			Expect(reconcileCrownJob(cj)).To(Equal(ctrl.Result{}))
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart, "The instance inst-name-gone does not exist.")
+		})
+
 		It("Should never change a CannotStart phase, even once the cause is gone", func() {
 			cj := newCrownJob("inst-late-terminal", sh, "")
 			reconcileCrownJob(cj)

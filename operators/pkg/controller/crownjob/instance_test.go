@@ -20,6 +20,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -173,6 +174,35 @@ var _ = Describe("The instance controller of the CrownJobs (crownjob-instance)",
 			_, err := getInstance("inst-del")
 			return kerrors.IsNotFound(err)
 		})
+	})
+
+	It("Should cancel a job that waits for the Job of a deleted CrownJob with the same name, and leave that Job alone", func() {
+		createInstance(tenantNamespace, "inst-name", "tpl", tenantName, true)
+		// The Instance is kept by an admitted job.
+		_, _ = startJob("inst-name", sh)
+		leftover := &batchv1.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "cj-name-in-use", Namespace: tenantNamespace, OwnerReferences: []metav1.OwnerReference{{
+				APIVersion: clv1alpha2.GroupVersion.String(), Kind: "CrownJob", Name: "cj-name-in-use", UID: "earlier", Controller: ptr.To(true)}}},
+			Spec: batchv1.JobSpec{Suspend: ptr.To(true), Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+				RestartPolicy: corev1.RestartPolicyNever, Containers: []corev1.Container{{Name: "c", Image: "busybox"}}}}},
+		}
+		create(leftover)
+		cj := &clv1alpha2.CrownJob{ObjectMeta: metav1.ObjectMeta{Name: leftover.Name, Namespace: tenantNamespace},
+			Spec: clv1alpha2.CrownJobSpec{Instance: "inst-name", Args: sh}}
+		create(cj)
+		reconcileCrownJob(cj)
+		Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonNameInUse))
+
+		inst, err := getInstance("inst-name")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(k8sClient.Delete(ctx, inst)).To(Succeed())
+		reconcileInstanceUntil("inst-name", func() bool { return crownJobStatus(cj).Phase == clv1alpha2.CrownJobPhaseFailed })
+		expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCanceled, "The instance inst-name was deleted before your job started.")
+		reconcileCrownJob(cj)
+		job, err := getJob(leftover.Name)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(job.UID).To(Equal(leftover.UID))
+		Expect(job.DeletionTimestamp).To(BeNil())
 	})
 
 	It("Should remove the finalizer when the running jobs are deleted (the force path)", func() {

@@ -185,6 +185,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 	}
 
 	if !metav1.IsControlledBy(&job, &crownJob) {
+		if isLeftover(&job, &crownJob) {
+			// Checked again soon, and when the Job is deleted: its owner has the name of this CrownJob.
+			setStatus(&crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonNameInUse, msgNameInUse)
+			return ctrl.Result{RequeueAfter: requeueConflict}, nil
+		}
 		setStatus(&crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonCannotStart, fmt.Sprintf(msgJobNameTaken, job.Name))
 		return ctrl.Result{}, nil
 	}
@@ -194,6 +199,17 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 	crownJob.Status.RunFolder = forge.CrownJobRunFolder(crownJob.Name)
 
 	return r.observeJob(ctx, &crownJob, &job)
+}
+
+// isLeftover returns whether the given Job, which the given CrownJob does not own, is about to disappear: it is being
+// deleted, or it belongs to a deleted CrownJob with the same name, and the garbage collector is going to delete it.
+func isLeftover(job *batchv1.Job, crownJob *clv1alpha2.CrownJob) bool {
+	if !job.DeletionTimestamp.IsZero() {
+		return true
+	}
+	owner := metav1.GetControllerOf(job)
+	return owner != nil && owner.Name == crownJob.Name && owner.Kind == "CrownJob" &&
+		owner.APIVersion == clv1alpha2.GroupVersion.String()
 }
 
 // createJob validates the CrownJob and, if it can start, applies the LocalQueue of its Workspace and creates its Job.

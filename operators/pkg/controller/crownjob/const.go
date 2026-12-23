@@ -26,6 +26,8 @@ const (
 	ReasonInstanceNotReady = "InstanceNotReady"
 	// ReasonQueueNotReady -> the job is waiting for the ClusterQueue of the Workspace, and for the priority class of its jobs, to exist.
 	ReasonQueueNotReady = "QueueNotReady"
+	// ReasonNameInUse -> the job is waiting for the Job of a deleted CrownJob with the same name to disappear.
+	ReasonNameInUse = "NameInUse"
 	// ReasonAdmitted -> the job has been admitted by the queue, and its pod is not running yet.
 	ReasonAdmitted = "Admitted"
 	// ReasonRunning -> the pod of the job is running.
@@ -69,6 +71,7 @@ const (
 	msgInstanceGone     = "The instance %s does not exist."
 	msgDiskNotShared    = "Jobs need a disk that can be shared (ReadWriteMany), but the disk of the instance %s is ReadWriteOnce."
 	msgQueueNotReady    = "The job queue of workspace %s is not ready yet: your job will start when it is."
+	msgNameInUse        = "An earlier job with the same name is still being deleted: your job will start after it."
 	msgCanceled         = "The instance %s was deleted before your job started."
 	msgLogSaved         = " The output is saved in %s."
 	msgLogNotSaved      = " The output could not be saved."
