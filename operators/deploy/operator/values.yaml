@@ -22,6 +22,10 @@ configurations:
     # the same namespace. Keep it disabled on the first deployment, otherwise existing tenants are
     # emailed about all their current workspaces.
     workspaceNotifications: false
+    # The CrownJob controllers ("Run job"), and their rules in the ClusterRole of the operator. They need Kueue,
+    # serving kueue.x-k8s.io/v1beta2: without it, the operator stops at start.
+    # null: enabled if the cluster serves it when the chart is rendered; true: enabled; false: disabled.
+    crownJob: null
 
   # Where the crownmail templates and SMTP configuration are mounted, if workspace notifications are enabled.
   mailTemplateDir: /etc/crownmail/templates
@@ -89,6 +93,22 @@ configurations:
         password: ""
         imageListName: harbor-containerdisks
         project: crownlabs-containerdisks
+
+  # Used only when the CrownJob controllers are enabled.
+  crownJob:
+    # The RuntimeClass of the jobs that request a resource, as resource=runtimeClass,... (e.g. nvidia.com/gpu=nvidia).
+    runtimeClasses: ""
+    # The maximum run time of a job when neither its Template nor its Workspace sets one: a Go duration (e.g., 2h, 90m).
+    defaultMaxRunTime: "2h"
+    # How long a finished Job is kept with its pods, which keep the disk of the instance in use: a Go duration (e.g., 2h, 90m).
+    # The CrownJob itself is kept.
+    finishedJobTTL: "10m"
+    maxConcurrentReconciles: 1
+  # Used only when the CrownJob controllers are enabled: the content-tools image runs the log helper, the sidecar that
+  # saves the log of each job pod (its save-log script). The tag defaults to the version of the operator.
+  containerEnvironmentOptions:
+    tag: ""
+    contentToolsImg: crownlabs/content-tools
 
   pvcMirrorProvisioner:
     provisionerName: pmp.crownlabs.polito.it
