@@ -1,5 +1,6 @@
 import { InfoCircleOutlined } from '@ant-design/icons';
 import {
+  Checkbox,
   Form,
   InputNumber,
   Select,
@@ -52,6 +53,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
   const form = Form.useFormInstance();
   const enabled: boolean = Form.useWatch(['job', 'enabled'], form) ?? false;
   const editable: boolean = Form.useWatch(['job', 'editable'], form) ?? false;
+  const override: boolean = Form.useWatch(['job', 'override'], form) ?? false;
   const environments: (TemplateFormEnv | undefined)[] | undefined =
     Form.useWatch('environments', form);
 
@@ -113,6 +115,18 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
     typedMinutes !== undefined &&
     typedMinutes > maxMinutes;
   const kept = Object.entries(splitJobResources(savedJob?.resources).kept);
+  // What a job gets where its own value is left empty.
+  const chosenEnvironment = (environments ?? []).find(
+    env => env && env.name === chosen,
+  );
+  const instanceValue = (key: (typeof RESOURCE_FIELDS)[number]['key']) => {
+    if (!chosenEnvironment) return undefined;
+    const { cpu, ram, otherResources } = chosenEnvironment;
+    // A field of the environment that is being edited may be empty.
+    if (key === 'cpu') return String(cpu ?? '');
+    if (key === 'memory') return String(ram ?? '');
+    return String(otherResources?.[key] ?? 0);
+  };
   const maxOf = (key: (typeof RESOURCE_FIELDS)[number]['key']) =>
     jobLimitOf(jobLimits, key) ??
     (key === 'cpu' ? cpuInterval.max : key === 'memory' ? ramInterval.max : 4);
@@ -122,7 +136,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
       <Form.Item
         name={['job', 'enabled']}
         valuePropName="checked"
-        label="Allow jobs from this Template"
+        label="Allow jobs from this template"
         {...formItemLayout}
       >
         <Switch />
@@ -165,47 +179,51 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
             </Typography.Paragraph>
           )}
           <Form.Item
-            name={['job', 'editable']}
-            valuePropName="checked"
-            label="Students may change the arguments"
-            {...formItemLayout}
-          >
-            <Switch />
-          </Form.Item>
-          <Form.Item
-            label={editable ? 'Default arguments' : 'Fixed arguments'}
-            className="mb-0"
+            label={
+              <>
+                Arguments
+                <Tooltip title="The arguments given to the image when a job starts. Add them one by one, for example: python3, train.py, --epochs, 12.">
+                  <InfoCircleOutlined className="ml-1" />
+                </Tooltip>
+              </>
+            }
+            extra={
+              override
+                ? editable
+                  ? 'Students start from these arguments, and can change them for each job.'
+                  : 'Every job runs with these arguments. Students see them, but cannot change them.'
+                : editable
+                  ? 'A job runs with the same arguments as the instance, unless the student sets others.'
+                  : 'Every job runs with the same arguments as the instance.'
+            }
             {...formItemLayout}
           >
             <ArgsEditor
               name={['job', 'args']}
               overrideName={['job', 'override']}
-              overrideLabel="Set the arguments"
-              offHelp={
-                editable
-                  ? "The student's form starts without arguments: the job keeps the arguments of the environment, unless the student sets them."
-                  : 'The jobs keep the arguments of the environment.'
-              }
-              listHelp={
-                editable
-                  ? "The student's form starts with these arguments, which the student may change."
-                  : 'Every job runs with these arguments, which replace those of the image, whose entrypoint is kept. An empty list runs the default command of the image.'
-              }
+              overrideLabel="Give the jobs their own arguments"
             />
+            <Form.Item
+              name={['job', 'editable']}
+              valuePropName="checked"
+              className="mb-0"
+            >
+              <Checkbox>Students can change them</Checkbox>
+            </Form.Item>
           </Form.Item>
           <Form.Item
             name={['job', 'maxRunTime']}
-            label="Time limit"
+            label="Time limit of a job"
             extra={
               aboveMaxRunTime ? (
                 <Text type="warning">
-                  Above the Workspace's limit: the operator stops the jobs at{' '}
-                  {maxRunTime}.
+                  The workspace allows at most {maxRunTime}: the jobs will be
+                  stopped after {maxRunTime}.
                 </Text>
               ) : maxRunTime ? (
-                `The Workspace allows at most ${maxRunTime}. Empty: ${maxRunTime}.`
+                `If empty: ${maxRunTime}, the maximum of the workspace. A job that takes longer is stopped.`
               ) : (
-                "Empty: the operator's default."
+                'If empty: the default limit of CrownLabs. A job that takes longer is stopped.'
               )
             }
             {...formItemLayout}
@@ -214,7 +232,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
           </Form.Item>
           <Typography.Paragraph className="mb-0">
             Resources of each job{' '}
-            <Tooltip title="Empty keeps the value of the instance. 0 GPUs: the job asks for none, even if the instance does.">
+            <Tooltip title="In grey, the resources of the instance: a job gets the same, unless you set others here. With 0 GPUs a job gets none, even if the instance has one.">
               <InfoCircleOutlined className="ml-1" />
             </Tooltip>
           </Typography.Paragraph>
@@ -231,7 +249,7 @@ export const JobSection: FC<IJobSectionProps> = ({ ...props }) => {
                   style={{ width: '120px', textAlignLast: 'center' }}
                   min={field.min}
                   max={maxOf(field.key)}
-                  placeholder="Instance"
+                  placeholder={instanceValue(field.key)}
                   addonAfter={field.unit}
                 />
               </Form.Item>

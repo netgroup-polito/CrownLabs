@@ -15,7 +15,7 @@ export interface ITimeLimitInputProps {
 // empty number means no time limit (undefined). At most four digits, as the
 // CRDs allow.
 const TimeLimitInput: FC<ITimeLimitInputProps> = ({ ...props }) => {
-  const { value, onChange, id, disabled, placeholder = 'No limit' } = props;
+  const { value, onChange, id, disabled, placeholder = 'Default' } = props;
   const parsed = parseTimeoutString(value);
   const [unit, setUnit] = useState(value ? parsed.unit : 'h');
 

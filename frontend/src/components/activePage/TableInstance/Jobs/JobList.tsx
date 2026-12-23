@@ -1,4 +1,4 @@
-import { Button, List, Popconfirm, Space, Typography } from 'antd';
+import { Button, List, Popconfirm, Space, Tooltip, Typography } from 'antd';
 import { useContext, useState, type FC } from 'react';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
 import { withApiMessage } from '../../../../errorHandling/utils';
@@ -52,12 +52,17 @@ const JobList: FC<IJobListProps> = ({ ...props }) => {
           const finished = isJobFinished(job);
           const beingDeleted = Boolean(job.metadata?.deletionTimestamp);
           return (
-            <List.Item className="px-0">
+            <List.Item className="px-0 flex-nowrap">
+              <div className="w-10 shrink-0 self-start">
+                <JobStatus phase={phase} queuePosition={queuePosition} />
+              </div>
               <div className="w-full flex flex-col gap-1 pr-2">
                 <div className="flex items-center justify-between gap-2">
                   <Space size="middle" wrap>
                     <Text strong>{job.spec?.prettyName || name}</Text>
-                    <JobStatus phase={phase} reason={reason} />
+                    <Tooltip title={reason}>
+                      <Text type="secondary">{phase ?? 'Created'}</Text>
+                    </Tooltip>
                   </Space>
                   <Popconfirm
                     title={finished ? 'Delete this job?' : 'Cancel this job?'}
@@ -87,14 +92,10 @@ const JobList: FC<IJobListProps> = ({ ...props }) => {
                   </Popconfirm>
                 </div>
                 {message && <Text>{message}</Text>}
-                {queuePosition != null && (
-                  <Text type="secondary">
-                    Position in the queue: {queuePosition}
-                  </Text>
-                )}
                 {deadline && phase === CrownJobStatusPhase.Running && (
                   <Text type="secondary">
-                    Time limit reached at {formatTime(deadline)}
+                    If it is still running at {formatTime(deadline)}, it will be
+                    stopped.
                   </Text>
                 )}
                 {runFolder && (

@@ -1,4 +1,4 @@
-import { Button, Form, Input, Space, Typography } from 'antd';
+import { Button, Form, Input, Typography } from 'antd';
 import { useContext, type FC } from 'react';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
 import { withApiMessage } from '../../../../errorHandling/utils';
@@ -8,7 +8,7 @@ import {
 } from '../../../../generated-types';
 import type { Instance, TemplateJob } from '../../../../utils';
 import { timeoutMinutes } from '../../../../utils/timeouts';
-import ArgsEditor, { editorArgs } from '../../../common/ArgsEditor';
+import ArgsEditor, { ArgPills, editorArgs } from '../../../common/ArgsEditor';
 import TimeLimitInput from '../../../common/TimeLimitInput';
 import { jobTimeLimit } from './jobsUtils';
 
@@ -31,33 +31,22 @@ type JobFormValues = {
 // The arguments of a Template whose jobs cannot change them.
 const FixedArgs: FC<{ args?: string[] }> = ({ args }) => {
   if (args === undefined) {
-    return (
-      <Text type="secondary">
-        The job keeps the arguments of the environment.
-      </Text>
-    );
+    return <Text type="secondary">The same as the instance.</Text>;
   }
   if (args.length === 0) {
     return (
       <Text type="secondary">
-        No arguments: the job runs the default command of the image.
+        No arguments: the default command of the image runs.
       </Text>
     );
   }
-  return (
-    <Space wrap size={[4, 4]}>
-      {args.map((arg, index) => (
-        <Text key={index} code>
-          {arg}
-        </Text>
-      ))}
-    </Space>
-  );
+  return <ArgPills value={args} readOnly />;
 };
 
 const JobForm: FC<IJobFormProps> = ({ ...props }) => {
   const { instance, job, onCreated, onCancel } = props;
   const [form] = Form.useForm<JobFormValues>();
+  const override = Form.useWatch('override', form);
   const { apolloErrorCatcher } = useContext(ErrorContext);
   const [createCrownJob, { loading }] = useCreateCrownJobMutation({
     onError: error => apolloErrorCatcher(withApiMessage(error)),
@@ -107,25 +96,34 @@ const JobForm: FC<IJobFormProps> = ({ ...props }) => {
         <Input placeholder="e.g. Training with 10 epochs" maxLength={100} />
       </Form.Item>
       {job.editable ? (
-        <Form.Item label="Arguments" className="mb-0">
+        <Form.Item
+          label="Arguments"
+          extra={
+            override
+              ? 'Add the arguments one by one, for example: python3, train.py, --epochs, 12.'
+              : 'The job runs with the same arguments as the instance.'
+          }
+        >
           <ArgsEditor
             name="args"
             overrideName="override"
             defaultArgs={job.args}
-            restoreLabel="Use the Template's arguments"
-            offHelp="The job keeps the arguments of the environment."
-            listHelp="These arguments replace those of the image, whose entrypoint is kept. An empty list runs the default command of the image."
+            overrideLabel="Give this job its own arguments"
+            restoreLabel="Back to the arguments of the template"
           />
         </Form.Item>
       ) : (
-        <Form.Item label="Arguments" extra="Set by the Template.">
+        <Form.Item
+          label="Arguments"
+          extra="Set by the template: you cannot change them."
+        >
           <FixedArgs args={job.args} />
         </Form.Item>
       )}
       <Form.Item
         name="maxRunTime"
         label="Time limit (optional)"
-        extra={`Up to ${limit ?? "the operator's default"}, counted from the start of the job (set-up included).`}
+        extra={`If empty: ${limit ?? 'the default limit of CrownLabs'}, which is also the maximum. The time starts when the job leaves the queue, and a job that takes longer is stopped.`}
         rules={[
           {
             validator: async (_, value?: string) => {

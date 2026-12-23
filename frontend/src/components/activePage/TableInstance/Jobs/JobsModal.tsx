@@ -1,10 +1,10 @@
 import { PlusOutlined } from '@ant-design/icons';
-import { Button, Modal, Space, Switch, Typography } from 'antd';
+import { Button, Collapse, Modal } from 'antd';
 import { useState, type FC } from 'react';
 import type { Instance, TemplateJob } from '../../../../utils';
 import JobForm from './JobForm';
 import JobList from './JobList';
-import { isJobFinished, type CrownJob } from './jobsUtils';
+import { inQueueOrder, isJobFinished, type CrownJob } from './jobsUtils';
 
 export interface IJobsModalProps {
   instance: Instance;
@@ -15,19 +15,17 @@ export interface IJobsModalProps {
   refetch: () => Promise<unknown>;
 }
 
-// The jobs of an instance: "New job" opens the form; the active jobs are
-// listed, the finished ones only on request.
+// The jobs of an instance: "New job" opens the form; the active jobs are listed
+// in the order of the queue, the finished ones in a section that opens.
 const JobsModal: FC<IJobsModalProps> = ({ ...props }) => {
   const { instance, job, open, onClose, jobs, refetch } = props;
   const [creating, setCreating] = useState(false);
-  const [showFinished, setShowFinished] = useState(false);
 
-  const active = jobs.filter(item => !isJobFinished(item));
+  const active = inQueueOrder(jobs.filter(item => !isJobFinished(item)));
   const finished = jobs.filter(isJobFinished);
 
   const close = () => {
     setCreating(false);
-    setShowFinished(false);
     onClose();
   };
 
@@ -37,7 +35,8 @@ const JobsModal: FC<IJobsModalProps> = ({ ...props }) => {
       width={720}
       open={open}
       onCancel={close}
-      footer={<Button onClick={close}>Close</Button>}
+      // The form has its own buttons.
+      footer={creating ? null : <Button onClick={close}>Close</Button>}
       centered
       destroyOnHidden
     >
@@ -53,38 +52,44 @@ const JobsModal: FC<IJobsModalProps> = ({ ...props }) => {
         />
       ) : (
         <>
-          <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
-            <Button
-              type="primary"
-              shape="round"
-              icon={<PlusOutlined />}
-              onClick={() => setCreating(true)}
-            >
-              New job
-            </Button>
-            <Space size="small">
-              <Switch
-                size="small"
-                checked={showFinished}
-                disabled={finished.length === 0}
-                onChange={setShowFinished}
-                aria-label="Show finished jobs"
-              />
-              <Typography.Text>
-                Show finished jobs ({finished.length})
-              </Typography.Text>
-            </Space>
-          </div>
+          <Button
+            type="primary"
+            shape="round"
+            icon={<PlusOutlined />}
+            className="mb-2"
+            onClick={() => setCreating(true)}
+          >
+            New job
+          </Button>
           <JobList
             tenantNamespace={instance.tenantNamespace}
-            jobs={showFinished ? [...active, ...finished] : active}
+            jobs={active}
             emptyText={
-              finished.length > 0 && !showFinished
+              finished.length > 0
                 ? 'No active jobs'
                 : 'No jobs for this instance yet'
             }
             onDeleted={refetch}
           />
+          {finished.length > 0 && (
+            <Collapse
+              ghost
+              items={[
+                {
+                  key: 'finished',
+                  label: `Finished jobs (${finished.length})`,
+                  children: (
+                    <JobList
+                      tenantNamespace={instance.tenantNamespace}
+                      jobs={finished}
+                      emptyText="No finished jobs"
+                      onDeleted={refetch}
+                    />
+                  ),
+                },
+              ]}
+            />
+          )}
         </>
       )}
     </Modal>

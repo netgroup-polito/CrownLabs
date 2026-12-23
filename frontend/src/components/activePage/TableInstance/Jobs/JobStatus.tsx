@@ -4,47 +4,50 @@ import {
   CloseCircleOutlined,
   LoadingOutlined,
 } from '@ant-design/icons';
-import { Space, Tooltip, Typography } from 'antd';
+import { Avatar, Tooltip } from 'antd';
 import type { FC } from 'react';
 import { CrownJobStatusPhase } from '../../../../generated-types';
 
 export interface IJobStatusProps {
   phase?: CrownJobStatusPhase | null;
-  reason?: string | null;
+  queuePosition?: number | null;
 }
 
-const font16px = { fontSize: '16px' };
+const font20px = { fontSize: '20px' };
 
 // The phase of a job, with the icons and colours of the instance status.
 const statusIcon = {
   [CrownJobStatusPhase.Waiting]: (
-    <ClockCircleOutlined className="warning-color-fg" style={font16px} />
+    <ClockCircleOutlined className="warning-color-fg" style={font20px} />
   ),
   [CrownJobStatusPhase.Starting]: (
-    <LoadingOutlined className="warning-color-fg" style={font16px} />
+    <LoadingOutlined className="warning-color-fg" style={font20px} />
   ),
   [CrownJobStatusPhase.Running]: (
-    <LoadingOutlined className="primary-color-fg" style={font16px} />
+    <LoadingOutlined className="primary-color-fg" style={font20px} />
   ),
   [CrownJobStatusPhase.Succeeded]: (
-    <CheckCircleOutlined className="success-color-fg" style={font16px} />
+    <CheckCircleOutlined className="success-color-fg" style={font20px} />
   ),
   [CrownJobStatusPhase.Failed]: (
-    <CloseCircleOutlined className="danger-color-fg" style={font16px} />
+    <CloseCircleOutlined className="danger-color-fg" style={font20px} />
   ),
 };
 
-const JobStatus: FC<IJobStatusProps> = ({ phase, reason }) => (
-  <Tooltip title={reason}>
-    <Space size={4} align="center">
+// The left of a job's line: its position in the queue, if known, or its phase.
+const JobStatus: FC<IJobStatusProps> = ({ phase, queuePosition }) =>
+  queuePosition != null ? (
+    <Tooltip title={`Number ${queuePosition} in the queue of the workspace`}>
+      <Avatar size={24}>{queuePosition}</Avatar>
+    </Tooltip>
+  ) : (
+    <Tooltip title={phase ?? 'Created'}>
       {phase ? (
         statusIcon[phase]
       ) : (
-        <ClockCircleOutlined className="warning-color-fg" style={font16px} />
+        <ClockCircleOutlined className="warning-color-fg" style={font20px} />
       )}
-      <Typography.Text strong>{phase ?? 'Created'}</Typography.Text>
-    </Space>
-  </Tooltip>
-);
+    </Tooltip>
+  );
 
 export default JobStatus;
