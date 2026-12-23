@@ -65,7 +65,7 @@ const (
 // The messages of the status of a CrownJob: plain sentences, for a student.
 const (
 	msgInQueue          = "Your job is waiting in the queue of workspace %s."
-	msgQuotaReached     = "The workspace is using all the resources its job queue allows: your job will start when some are free."
+	msgQuotaReached     = "Job enqueued, waiting for a free execution slot."
 	msgInstanceNotReady = "The instance %s is not ready yet: the job will be created when it is."
 	msgInstanceDeleting = "The instance %s is being deleted."
 	msgInstanceGone     = "The instance %s does not exist."
