@@ -176,8 +176,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 		// The Job was created before: the cache may not have seen it yet, so check with a live read. Without the Job,
 		// its pods can no longer be read, so the message has no sentence about the log.
 		if err = r.APIReader.Get(ctx, req.NamespacedName, &job); kerrors.IsNotFound(err) {
-			setStatus(&crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonError, msgJobDeleted)
-			return ctrl.Result{}, nil
+			return ctrl.Result{}, r.jobDeleted(ctx, &crownJob)
 		} else if err != nil {
 			log.Error(err, "failed retrieving the job")
 			return ctrl.Result{}, err
@@ -199,6 +198,25 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 	crownJob.Status.RunFolder = forge.CrownJobRunFolder(crownJob.Name)
 
 	return r.observeJob(ctx, &crownJob, &job)
+}
+
+// jobDeleted sets the final status of a CrownJob whose Job was deleted before it ended. If the CrownJob was waiting and
+// its Instance is being deleted, it is canceled: the instance controller deletes the Job right before it writes this
+// same status (see InstanceReconciler.cancel).
+func (r *Reconciler) jobDeleted(ctx context.Context, crownJob *clv1alpha2.CrownJob) error {
+	if crownJob.Status.Phase == clv1alpha2.CrownJobPhaseWaiting {
+		var instance clv1alpha2.Instance
+		key := client.ObjectKey{Namespace: crownJob.Namespace, Name: crownJob.Spec.Instance}
+		if found, err := r.read(ctx, key, &instance); err != nil {
+			ctrl.LoggerFrom(ctx).Error(err, "failed retrieving the instance")
+			return err
+		} else if !found || !instance.DeletionTimestamp.IsZero() {
+			setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonCanceled, fmt.Sprintf(msgCanceled, crownJob.Spec.Instance))
+			return nil
+		}
+	}
+	setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonError, msgJobDeleted)
+	return nil
 }
 
 // isLeftover returns whether the given Job, which the given CrownJob does not own, is about to disappear: it is being

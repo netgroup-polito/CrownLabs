@@ -129,7 +129,7 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		if !instance.GetDeletionTimestamp().IsZero() && crownJob.Status.Phase == clv1alpha2.CrownJobPhaseWaiting {
 			canceled, err := r.cancel(ctx, crownJob, instance.GetName())
 			if kerrors.IsConflict(err) {
-				log.Info("the crownjob changed while it was canceled, retrying", "crownjob", klog.KObj(crownJob))
+				log.Info("the crownjob or its job changed while it was canceled, retrying", "crownjob", klog.KObj(crownJob))
 				return ctrl.Result{RequeueAfter: requeueConflict}, nil
 			} else if err != nil {
 				return ctrl.Result{}, err
@@ -162,19 +162,26 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	return ctrl.Result{}, nil
 }
 
-// cancel sets a Waiting CrownJob to Failed/Canceled and deletes its Job, unless Kueue has already admitted the Job
-// (un-suspended it): then the job runs, and the CrownJob reconciler will report it as Starting. It returns whether
-// the CrownJob was canceled.
+// cancel deletes the Job of a Waiting CrownJob and sets the CrownJob to Failed/Canceled, unless Kueue has already
+// admitted the Job (un-suspended it): then the job runs, and the CrownJob reconciler will report it as Starting. It
+// returns whether the CrownJob was canceled. The Job is deleted first, and only as it was read: if Kueue admits it
+// meanwhile, the deletion fails with a conflict and nothing is canceled. If the CrownJob reconciler sees the deletion
+// before the status is written, it writes the same one (see Reconciler.jobDeleted).
 func (r *InstanceReconciler) cancel(ctx context.Context, crownJob *clv1alpha2.CrownJob, instanceName string) (bool, error) {
 	var job batchv1.Job
-	jobFound := true
-	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(crownJob), &job); kerrors.IsNotFound(err) {
-		jobFound = false
-	} else if err != nil {
+	err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(crownJob), &job)
+	if client.IgnoreNotFound(err) != nil {
 		return false, err
 	}
-	if jobFound && metav1.IsControlledBy(&job, crownJob) && !ptr.Deref(job.Spec.Suspend, false) {
-		return false, nil
+	if err == nil && metav1.IsControlledBy(&job, crownJob) {
+		if !ptr.Deref(job.Spec.Suspend, false) {
+			return false, nil
+		}
+		err = r.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground),
+			client.Preconditions{UID: &job.UID, ResourceVersion: &job.ResourceVersion})
+		if client.IgnoreNotFound(err) != nil {
+			return false, err
+		}
 	}
 
 	original := crownJob.DeepCopy()
@@ -185,12 +192,6 @@ func (r *InstanceReconciler) cancel(ctx context.Context, crownJob *clv1alpha2.Cr
 	}
 	r.EventsRecorder.Event(crownJob, corev1.EventTypeWarning, ReasonCanceled, message)
 	ctrl.LoggerFrom(ctx).Info("crownjob canceled: its instance is being deleted", "crownjob", klog.KObj(crownJob))
-
-	if jobFound && metav1.IsControlledBy(&job, crownJob) {
-		if err := r.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground)); err != nil && !kerrors.IsNotFound(err) {
-			return true, err
-		}
-	}
 	return true, nil
 }
 

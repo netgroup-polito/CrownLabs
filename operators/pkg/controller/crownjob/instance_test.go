@@ -15,6 +15,7 @@
 package crownjob_test
 
 import (
+	"context"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -27,6 +28,7 @@ import (
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -173,6 +175,142 @@ var _ = Describe("The instance controller of the CrownJobs (crownjob-instance)",
 		reconcileInstanceUntil("inst-del", func() bool {
 			_, err := getInstance("inst-del")
 			return kerrors.IsNotFound(err)
+		})
+	})
+
+	Describe("Canceling a job while another controller acts on it", func() {
+		// racingInstanceReconciler returns an instance reconciler that calls the given functions right before and right
+		// after it deletes a Job. It lists the CrownJobs from the cache, through their field index, as in the operator.
+		racingInstanceReconciler := func(before, after func(job *batchv1.Job)) *crownjob.InstanceReconciler {
+			withWatch, err := client.NewWithWatch(testEnv.Config, client.Options{Scheme: k8sClient.Scheme()})
+			ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			reconciler := instanceReconciler
+			reconciler.Client = interceptor.NewClient(withWatch, interceptor.Funcs{
+				List: func(ctx context.Context, _ client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					return instanceReconciler.List(ctx, list, opts...)
+				},
+				Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+					job, ok := obj.(*batchv1.Job)
+					Expect(ok).To(BeTrue())
+					before(job.DeepCopy())
+					if err := c.Delete(ctx, obj, opts...); err != nil {
+						return err
+					}
+					after(job.DeepCopy())
+					return nil
+				},
+			})
+			return &reconciler
+		}
+		nothing := func(*batchv1.Job) {}
+
+		// queuedJob returns a CrownJob in the queue of an instance that is being deleted, once the cache has seen it.
+		queuedJob := func(name string) (*clv1alpha2.CrownJob, ctrl.Request) {
+			createInstance(tenantNamespace, name, "tpl", tenantName, true)
+			cj := newCrownJob(name, sh, "")
+			reconcileCrownJob(cj)
+			ExpectWithOffset(1, crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonInQueue))
+			inst, err := getInstance(name)
+			ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			ExpectWithOffset(1, k8sClient.Delete(ctx, inst)).To(Succeed())
+			EventuallyWithOffset(1, func() clv1alpha2.CrownJobPhase {
+				var cached clv1alpha2.CrownJob
+				_ = instanceReconciler.Get(ctx, client.ObjectKeyFromObject(cj), &cached)
+				return cached.Status.Phase
+			}, timeout, interval).Should(Equal(clv1alpha2.CrownJobPhaseWaiting))
+			drainEvents()
+			return cj, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: tenantNamespace, Name: name}}
+		}
+
+		It("Should not cancel a job that Kueue admits right before its Job is deleted", func() {
+			cj, req := queuedJob("inst-race-admit")
+			admitted := 0
+			reconciler := racingInstanceReconciler(func(job *batchv1.Job) { admit(job); admitted++ }, nothing)
+			Expect(reconciler.Reconcile(ctx, req)).To(Equal(ctrl.Result{RequeueAfter: time.Second}))
+			Expect(admitted).To(Equal(1), "the race happened")
+
+			job, err := getJob(cj.Name)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(job.DeletionTimestamp).To(BeNil())
+			Expect(job.Spec.Suspend).To(HaveValue(BeFalse()))
+			expectPhase(cj, clv1alpha2.CrownJobPhaseWaiting, crownjob.ReasonInQueue, "Your job is waiting in the queue of workspace ws.")
+			Expect(drainEvents()).To(BeEmpty())
+
+			By("The next reconcile leaves the job, and the CrownJob controller reports it as Starting")
+			Expect(reconciler.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+			Expect(admitted).To(Equal(1), "no other deletion")
+			reconcileCrownJob(cj)
+			expectPhase(cj, clv1alpha2.CrownJobPhaseStarting, crownjob.ReasonAdmitted, "Your job is starting.")
+			Expect(hasFinalizer("inst-race-admit")()).To(BeTrue())
+		})
+
+		It("Should read as Canceled, once, when the CrownJob controller sees the deletion of the Job first", func() {
+			cj, req := queuedJob("inst-race-seen")
+			message := "The instance inst-race-seen was deleted before your job started."
+			seen := 0
+			reconciler := racingInstanceReconciler(nothing, func(*batchv1.Job) {
+				reconcileCrownJob(cj)
+				expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCanceled, message)
+				seen++
+			})
+			Expect(reconciler.Reconcile(ctx, req)).To(Equal(ctrl.Result{RequeueAfter: time.Second}))
+			Expect(seen).To(Equal(1), "the race happened")
+			reconcileInstanceUntil("inst-race-seen", func() bool {
+				_, err := getInstance("inst-race-seen")
+				return kerrors.IsNotFound(err)
+			})
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCanceled, message)
+			Expect(drainEvents()).To(ConsistOf("Warning Canceled " + message))
+		})
+
+		DescribeTable("Should read as Error when its Job is deleted by hand",
+			func(name string, prepare func(cj *clv1alpha2.CrownJob), phase clv1alpha2.CrownJobPhase, deleteInstance bool) {
+				createInstance(tenantNamespace, name, "tpl", tenantName, true)
+				cj := newCrownJob(name, sh, "")
+				reconcileCrownJob(cj)
+				prepare(cj)
+				Expect(crownJobStatus(cj).Phase).To(Equal(phase))
+				if deleteInstance {
+					inst, err := getInstance(name)
+					Expect(err).ToNot(HaveOccurred())
+					Expect(k8sClient.Delete(ctx, inst)).To(Succeed())
+				}
+				job, err := getJob(cj.Name)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+				reconcileCrownJob(cj)
+				expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonError, "The job was deleted before it ended.")
+			},
+			Entry("while it waits, and its instance is not being deleted", "inst-hand-waiting",
+				func(*clv1alpha2.CrownJob) {}, clv1alpha2.CrownJobPhaseWaiting, false),
+			Entry("while it starts, and its instance is being deleted", "inst-hand-starting", func(cj *clv1alpha2.CrownJob) {
+				job, err := getJob(cj.Name)
+				Expect(err).ToNot(HaveOccurred())
+				admit(job)
+				reconcileCrownJob(cj)
+			}, clv1alpha2.CrownJobPhaseStarting, true),
+			Entry("while it runs, and its instance is being deleted", "inst-hand-running", func(cj *clv1alpha2.CrownJob) {
+				job, err := getJob(cj.Name)
+				Expect(err).ToNot(HaveOccurred())
+				admit(job)
+				updateJobStatus(job, func(status *batchv1.JobStatus) {
+					status.StartTime, status.Active, status.Ready = ptr.To(metav1.Now()), 1, ptr.To[int32](1)
+				})
+				reconcileCrownJob(cj)
+			}, clv1alpha2.CrownJobPhaseRunning, true),
+		)
+
+		It("Should read as Canceled when its instance no longer exists", func() {
+			cj, _ := queuedJob("inst-race-gone")
+			inst, err := getInstance("inst-race-gone")
+			Expect(err).ToNot(HaveOccurred())
+			inst.Finalizers = nil
+			Expect(k8sClient.Update(ctx, inst)).To(Succeed())
+			job, err := getJob(cj.Name)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+			reconcileCrownJob(cj)
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCanceled, "The instance inst-race-gone was deleted before your job started.")
 		})
 	})
 
