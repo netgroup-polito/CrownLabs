@@ -18,6 +18,7 @@ import {
   InstanceSnapshotStatusPhase,
 } from '../../../generated-types';
 import { WorkspaceImagesContext } from '../../../contexts/WorkspaceImagesContext';
+import { ArgPills } from '../../common/ArgsEditor';
 import { SharedVolumeList } from './SharedVolumeList';
 import type { SharedVolume } from '../../../utils';
 import type {
@@ -31,6 +32,7 @@ import {
   formItemLayout,
   getImageNameNoVer,
   getSnapshotDateTime,
+  isContainer,
   isInImageList,
   volumeSizeToGiB,
 } from './utils';
@@ -841,6 +843,24 @@ export const Environment: FC<EnvironmentProps> = ({
             />
           </Form.Item>
         </>
+      )}
+
+      {isContainer(currentEnvironmentType) && (
+        <Form.Item
+          {...restField}
+          label={
+            <>
+              Arguments
+              <Tooltip title="The arguments given to the image when an instance starts, added one by one. If there are none, the default command of the image runs.">
+                <InfoCircleOutlined className="ml-1" />
+              </Tooltip>
+            </>
+          }
+          name={[name, 'containerStartupOptions', 'startupArgs']}
+          {...formItemLayout}
+        >
+          <ArgPills />
+        </Form.Item>
       )}
 
       <Flex

@@ -67,10 +67,10 @@ export type TemplateFormEnv = {
 };
 
 export type ContainerStartupOptionsForm = {
-  sourceArchive: string;
-  contentPath: string;
-  startupArgs: string[];
-  EnforceWorkDir: boolean;
+  sourceArchiveURL?: string;
+  contentPath?: string;
+  startupArgs?: string[];
+  enforceWorkdir?: boolean;
 };
 
 export type ChildFormItem = {

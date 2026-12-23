@@ -6,6 +6,7 @@ import {
 import {
   EnvironmentType,
   useImageListQuery,
+  type ContainerStartupOptionsInput,
   type ImageListQuery,
   type ImageListQueryVariables,
 } from '../../../generated-types';
@@ -89,6 +90,30 @@ export const getDefaultTemplateEnvironment = (
     sharedVolumeMounts: [],
     rewriteUrl: false,
   };
+};
+
+/** Whether an environment is a container, which takes arguments. */
+export const isContainer = (type?: EnvironmentType | ''): boolean =>
+  type === EnvironmentType.Container || type === EnvironmentType.Standalone;
+
+/**
+ * The startup options of an environment, from the form: the arguments as they
+ * were edited (only a container has them), the other options as they were read.
+ * Undefined if none is set. The __typename and the null values that GraphQL
+ * returns are not valid input.
+ */
+export const startupOptionsFromForm = ({
+  environmentType,
+  containerStartupOptions,
+}: Pick<TemplateFormEnv, 'environmentType' | 'containerStartupOptions'>):
+  | ContainerStartupOptionsInput
+  | undefined => {
+  const { startupArgs, ...others } = containerStartupOptions ?? {};
+  const options = Object.entries({
+    ...others,
+    ...(isContainer(environmentType) && startupArgs?.length && { startupArgs }),
+  }).filter(([key, value]) => key !== '__typename' && value != null);
+  return options.length > 0 ? Object.fromEntries(options) : undefined;
 };
 
 // Get images from selected image list

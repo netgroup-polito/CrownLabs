@@ -43,6 +43,7 @@ import {
   getImageNameNoVer,
   isInImageList,
   useImageLists,
+  startupOptionsFromForm,
 } from '../../ModalCreateTemplate/utils';
 import {
   templateFormJob,
@@ -280,7 +281,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
           },
           image: env.image,
           disableControls: env.disableControls,
-          containerStartupOptions: env.containerStartupOptions,
+          containerStartupOptions: startupOptionsFromForm(env),
           storageClassName: env.storageClassName,
           rewriteURL: env.rewriteUrl,
           sharedVolumeMounts: (env.sharedVolumeMounts ?? []).map(

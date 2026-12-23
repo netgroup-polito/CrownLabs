@@ -23,6 +23,7 @@ import Box from '../../common/Box';
 import ModalCreateTemplate from '../ModalCreateTemplate';
 import type { Template } from '../ModalCreateTemplate/ModalCreateTemplate';
 import { templateJobFromForm } from '../ModalCreateTemplate/templateJob';
+import { startupOptionsFromForm } from '../ModalCreateTemplate/utils';
 import { TemplatesTableLogic } from '../Templates/TemplatesTableLogic';
 import QuotaDisplay from '../QuotaDisplay';
 import WorkspaceImagesContextProvider from '../../../contexts/WorkspaceImagesContextProvider';
@@ -76,6 +77,11 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
         // preserve rewriteUrl flag from the form (matches old modal behaviour)
         rewriteURL: formEnv.rewriteUrl ?? false,
       };
+
+      const containerStartupOptions = startupOptionsFromForm(formEnv);
+      if (containerStartupOptions) {
+        env.containerStartupOptions = containerStartupOptions;
+      }
 
       // Handle persistent environments
       if (formEnv.persistent) {
