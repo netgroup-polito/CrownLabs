@@ -56,6 +56,13 @@ query ownedInstances($tenantNamespace: String!) {
                 prettyName
                 description
                 allowPublicExposure
+                job {
+                  environmentName
+                  editable
+                  args
+                  maxRunTime
+                  resources
+                }
                 cleanup {
                   deleteAfterCreation
                   stopAfterInactivity

@@ -18,6 +18,7 @@ import {
   InstanceSnapshotStatusPhase,
 } from '../../../generated-types';
 import { WorkspaceImagesContext } from '../../../contexts/WorkspaceImagesContext';
+import ArgsEditor from '../../common/ArgsEditor';
 import { SharedVolumeList } from './SharedVolumeList';
 import type { SharedVolume } from '../../../utils';
 import type {
@@ -31,6 +32,7 @@ import {
   formItemLayout,
   getImageNameNoVer,
   getSnapshotDateTime,
+  isContainer,
   isInImageList,
   volumeSizeToGiB,
 } from './utils';
@@ -843,6 +845,26 @@ export const Environment: FC<EnvironmentProps> = ({
         </>
       )}
 
+      {isContainer(currentEnvironmentType) && (
+        <Form.Item
+          {...restField}
+          label={
+            <>
+              Arguments
+              <Tooltip title="The arguments given to the image when an instance starts. If they are not overridden, the default command of the image runs.">
+                <InfoCircleOutlined className="ml-1" />
+              </Tooltip>
+            </>
+          }
+          name={[name, 'containerStartupOptions', 'startupArgs']}
+          {...formItemLayout}
+        >
+          {/* Keyed by name: the next environment takes the place of a removed
+              one, but not the list that its box remembers. */}
+          <ArgsEditor key={environments?.[name]?.name} />
+        </Form.Item>
+      )}
+
       <Flex
         vertical={!isVM(name)}
         // When vertical, center the items instead of stretching them to the
@@ -903,25 +925,25 @@ export const Environment: FC<EnvironmentProps> = ({
           </div>
         </Tooltip>
 
-        {/* Rewrite URL toggle - only for Standalone */}
-        {/* {getEnvironmentType(name) === EnvironmentType.Standalone && (
-        <Form.Item label="Rewrite URL" className="mb-0">
-          <div className="flex items-center gap-2">
-            <Form.Item
-              {...restField}
-              name={[name, 'rewriteUrl']}
-              valuePropName="checked"
-              className="mb-0"
-            >
-              <Checkbox disabled />
-            </Form.Item>
-
-            <div className="ant-form-item-extra text-xs">
-              Rewrite incoming URLs to the application URL (required for Standalone).
+        {/* Compatibility mode (the Rewrite URL flag) - only for Standalone */}
+        {getEnvironmentType(name) === EnvironmentType.Standalone && (
+          <Tooltip title="On, the path of the instance is removed from the requests, so the application is reached at /. Turn it off for images that serve under the path given in CROWNLABS_BASE_PATH themselves, such as the JupyterLab of CrownLabs.">
+            <div>
+              <Form.Item label="Compatibility mode" className="mb-0">
+                <div className="flex items-center">
+                  <Form.Item
+                    {...restField}
+                    name={[name, 'rewriteUrl']}
+                    valuePropName="checked"
+                    className="mb-0"
+                  >
+                    <Checkbox />
+                  </Form.Item>
+                </div>
+              </Form.Item>
             </div>
-          </div>
-        </Form.Item>
-      )} */}
+          </Tooltip>
+        )}
       </Flex>
 
       <Space direction="horizontal" className="ml-2 mb-4">

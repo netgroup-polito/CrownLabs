@@ -8,6 +8,7 @@ import { type Dispatch, type SetStateAction } from 'react';
 import type {
   ApplyInstanceMutation,
   Exact,
+  Job,
   ItPolitoCrownlabsV1alpha1Workspace,
   ItPolitoCrownlabsV1alpha2Instance,
   ItPolitoCrownlabsV1alpha2SharedVolume,
@@ -25,6 +26,7 @@ import {
   InstanceStatusPhase,
   SharedVolumeStatusPhase,
   Role,
+  Status3,
   UpdateType,
 } from './generated-types';
 import { getInstancePatchJson } from './graphql-components/utils';
@@ -40,6 +42,7 @@ import type {
   PortListItem,
   SharedVolume,
   Template,
+  TemplateJob,
   Workspace,
   WorkspacesAvailable,
   PublicExposure,
@@ -344,6 +347,31 @@ const buildPublicExposureObject = (
   };
 };
 
+// The job section of a Template, with absent args kept apart from an empty list,
+// and the resource names as Kubernetes writes them (qlkube camelCases the keys).
+export const makeTemplateJob = (
+  job?: Nullable<DeepPartial<Job>>,
+): TemplateJob | undefined => {
+  if (!job?.environmentName) return undefined;
+  const resources = (job.resources ?? {}) as Record<string, unknown>;
+  return {
+    environmentName: job.environmentName,
+    editable: job.editable ?? false,
+    ...(job.args && {
+      args: job.args.filter((arg): arg is string => arg != null),
+    }),
+    ...(job.maxRunTime && { maxRunTime: job.maxRunTime }),
+    ...(Object.keys(resources).length > 0 && {
+      resources: Object.fromEntries(
+        Object.entries(resources).map(([name, value]) => [
+          getOriginalK8sKey(name),
+          String(value),
+        ]),
+      ),
+    }),
+  };
+};
+
 export const makeGuiInstance = (
   instance?: Nullable<DeepPartial<ItPolitoCrownlabsV1alpha2Instance>>,
 ): Instance => {
@@ -494,6 +522,7 @@ export const makeGuiInstance = (
       deleteAfterInactivity:
         templateSpec?.cleanup?.deleteAfterInactivity ?? 'never',
     },
+    job: makeTemplateJob(templateSpec?.job),
   };
 };
 
@@ -507,6 +536,9 @@ export const makeWorkspace = (
   const { name, role, workspaceWrapperTenantV1alpha2 } = workspace;
   const { spec, status } =
     workspaceWrapperTenantV1alpha2?.itPolitoCrownlabsV1alpha1Workspace ?? {};
+  const queueReady = status?.conditions?.find(
+    condition => condition?.type === 'QueueReady',
+  );
 
   return {
     name: name,
@@ -514,6 +546,12 @@ export const makeWorkspace = (
     prettyName: spec?.prettyName,
     role: safeWorkspaceRoleConversion(role),
     templates: [],
+    ...(queueReady && {
+      jobQueue: {
+        ready: queueReady.status === Status3.True,
+        message: queueReady.message ?? '',
+      },
+    }),
   } as Workspace;
 };
 interface InstancesSubscriptionData {

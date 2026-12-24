@@ -1,0 +1,19 @@
+# The job options of a Workspace: without them it has no job queue, and the
+# operator refuses its jobs; jobLimits bound each job.
+query workspaceJobOptions($name: String!) {
+  workspace: itPolitoCrownlabsV1alpha1Workspace(name: $name) {
+    metadata {
+      name
+    }
+    spec {
+      jobOptions {
+        queueLimits {
+          jobLimits {
+            maxRunTime
+            resources
+          }
+        }
+      }
+    }
+  }
+}

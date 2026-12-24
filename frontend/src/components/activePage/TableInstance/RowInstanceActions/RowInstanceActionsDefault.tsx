@@ -17,17 +17,21 @@ import {
 import { type Instance, WorkspaceRole } from '../../../../utils';
 import { ModalAlert } from '../../../common/ModalAlert';
 import type { InstanceEnvironment } from '../../../../utils';
+import { JobsButton } from '../Jobs';
 export interface IRowInstanceActionsDefaultProps {
   extended: boolean;
   instance: Instance;
   viewMode: WorkspaceRole;
   setSshModal: React.Dispatch<SetStateAction<boolean>>;
+  onOpenJobs?: () => void;
+  activeJobs?: number;
 }
 
 const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
   ...props
 }) => {
-  const { extended, instance, viewMode, setSshModal } = props;
+  const { extended, instance, viewMode, setSshModal, onOpenJobs, activeJobs } =
+    props;
   const {
     prettyName,
     url,
@@ -202,6 +206,13 @@ const RowInstanceActionsDefault: FC<IRowInstanceActionsDefaultProps> = ({
           }
         />
       </Tooltip>
+      {onOpenJobs && (
+        <JobsButton
+          extended={extended}
+          activeJobs={activeJobs ?? 0}
+          onClick={onOpenJobs}
+        />
+      )}
       <Tooltip placement="top" title={titleFromStatus()}>
         <div
           className={`hidden ${

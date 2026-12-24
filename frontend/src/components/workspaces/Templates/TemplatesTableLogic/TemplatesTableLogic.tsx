@@ -24,11 +24,12 @@ import {
   type Template,
   WorkspaceRole,
 } from '../../../../utils';
-import { ErrorTypes } from '../../../../errorHandling/utils';
+import { ErrorTypes, withApiMessage } from '../../../../errorHandling/utils';
 import {
   makeGuiTemplate,
   joinInstancesAndTemplates,
   makeSharedVolumeId,
+  makeTemplateJob,
   parseSharedVolumeId,
 } from '../../../../utilsLogic';
 import { TemplatesEmpty } from '../TemplatesEmpty';
@@ -42,7 +43,13 @@ import {
   getImageNameNoVer,
   isInImageList,
   useImageLists,
+  startupOptionsFromForm,
 } from '../../ModalCreateTemplate/utils';
+import {
+  templateFormJob,
+  templateJobFromForm,
+  templateJobPatch,
+} from '../../ModalCreateTemplate/templateJob';
 import { OwnedInstancesContext } from '../../../../contexts/OwnedInstancesContext';
 
 export interface ITemplateTableLogicProps {
@@ -240,7 +247,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
   const [editingTemplate, setEditingTemplate] = useState<TemplateForm>();
 
   const [applyTemplateJsonPatchMutation] = useApplyTemplateJsonPatchMutation({
-    onError: apolloErrorCatcher,
+    onError: error => apolloErrorCatcher(withApiMessage(error)),
   });
 
   const [usedTemplate, setUsedTemplate] = useState<Template | null>(null);
@@ -274,7 +281,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
           },
           image: env.image,
           disableControls: env.disableControls,
-          containerStartupOptions: env.containerStartupOptions,
+          containerStartupOptions: startupOptionsFromForm(env),
           storageClassName: env.storageClassName,
           rewriteURL: env.rewriteUrl,
           sharedVolumeMounts: (env.sharedVolumeMounts ?? []).map(
@@ -327,6 +334,10 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
           value: t.nodeSelector,
         });
       }
+
+      patches.push(
+        ...templateJobPatch(t.savedJob, templateJobFromForm(t.job, t.savedJob)),
+      );
 
       return await applyTemplateJsonPatchMutation({
         variables: {
@@ -404,8 +415,13 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                       t => t?.metadata?.name === template.id,
                     );
 
+                  const savedJob =
+                    makeTemplateJob(rawTemplate?.spec?.job) ?? null;
+
                   const templateForm: TemplateForm = {
                     name: template.name,
+                    job: templateFormJob(savedJob),
+                    savedJob,
                     nodeSelector: template.nodeSelector,
                     description: template.description ?? template.name,
                     cleanup: template.cleanup,
@@ -516,6 +532,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                 submitHandler={submitPatchHandler}
                 loading={false}
                 isPersonal={isPersonal}
+                workspaceName={workspaceName}
               />
             </div>
           ) : (

@@ -1,4 +1,4 @@
-import type { ApolloError } from '@apollo/client';
+import { ApolloError } from '@apollo/client';
 import type { ErrorContext } from 'react-oidc-context';
 
 export enum ErrorTypes {
@@ -49,3 +49,29 @@ export class CustomError {
 
 export const hasRenderingError = (errorsQueue: CustomError[]) =>
   errorsQueue.map(e => e.getType()).includes(ErrorTypes.RenderError);
+
+/**
+ * The error with the words of the Kubernetes API as its message: qlkube's own
+ * message names only the operation that failed, while the API's Status (e.g.
+ * the CEL message of a refused object) is in extensions.responseBody.
+ */
+export const withApiMessage = (error: ApolloError): ApolloError => {
+  const words = error.graphQLErrors
+    .map(graphQLError => {
+      const body = graphQLError.extensions?.responseBody as
+        | { message?: unknown }
+        | string
+        | undefined;
+      if (typeof body === 'string') return body;
+      return typeof body?.message === 'string' ? body.message : '';
+    })
+    .filter(text => text !== '');
+  if (words.length === 0) return error;
+  return new ApolloError({
+    graphQLErrors: error.graphQLErrors,
+    protocolErrors: error.protocolErrors,
+    clientErrors: error.clientErrors,
+    networkError: error.networkError,
+    errorMessage: words.join(' '),
+  });
+};

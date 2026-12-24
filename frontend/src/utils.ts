@@ -23,6 +23,8 @@ export type Workspace = {
   role: WorkspaceRole;
   templates?: Array<Template>;
   waitingTenants?: number;
+  /** the QueueReady condition, set by the operator only if the workspace has a job queue */
+  jobQueue?: { ready: boolean; message: string };
 };
 export type Resources = {
   cpu: number;
@@ -91,6 +93,18 @@ export type Template = {
   otherResources?: Record<string, number> | null;
 };
 
+/** The job section of a Template: jobs can be started only if it is set. */
+export type TemplateJob = {
+  /** the persistent Container or Standalone environment a job copies */
+  environmentName: string;
+  /** whether a job may set its own arguments */
+  editable: boolean;
+  /** absent (undefined) and empty are different: absent keeps the arguments of the environment */
+  args?: string[];
+  maxRunTime?: string;
+  resources?: Record<string, string>;
+};
+
 export type Instance = {
   id: string;
   gui: boolean;
@@ -127,6 +141,8 @@ export type Instance = {
     stopAfterInactivity?: string;
     deleteAfterInactivity?: string;
   };
+  /** the job section of the Template of the instance */
+  job?: TemplateJob;
 };
 
 export type SharedVolume = {

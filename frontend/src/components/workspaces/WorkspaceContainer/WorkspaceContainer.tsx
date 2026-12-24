@@ -1,9 +1,15 @@
-import { PlusOutlined, UserSwitchOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  ExclamationCircleOutlined,
+  PlusOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons';
 import { Badge, Modal, Tooltip } from 'antd';
 import { Button } from 'antd';
 import type { FC } from 'react';
 import { useContext, useState } from 'react';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
+import { withApiMessage } from '../../../errorHandling/utils';
 import type {
   EnvironmentListListItemInput,
   SharedVolumeMountsListItemInput,
@@ -16,6 +22,8 @@ import UserListLogic from '../../accountPage/UserListLogic/UserListLogic';
 import Box from '../../common/Box';
 import ModalCreateTemplate from '../ModalCreateTemplate';
 import type { Template } from '../ModalCreateTemplate/ModalCreateTemplate';
+import { templateJobFromForm } from '../ModalCreateTemplate/templateJob';
+import { startupOptionsFromForm } from '../ModalCreateTemplate/utils';
 import { TemplatesTableLogic } from '../Templates/TemplatesTableLogic';
 import QuotaDisplay from '../QuotaDisplay';
 import WorkspaceImagesContextProvider from '../../../contexts/WorkspaceImagesContextProvider';
@@ -39,7 +47,7 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
   // No configured disk quota means disk-backed environments cannot be started.
   const diskMax = workspaceDiskQuota ?? 0;
   const [createTemplateMutation, { loading }] = useCreateTemplateMutation({
-    onError: apolloErrorCatcher,
+    onError: error => apolloErrorCatcher(withApiMessage(error)),
   });
 
   const [show, setShow] = useState(false);
@@ -70,6 +78,11 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
         rewriteURL: formEnv.rewriteUrl ?? false,
       };
 
+      const containerStartupOptions = startupOptionsFromForm(formEnv);
+      if (containerStartupOptions) {
+        env.containerStartupOptions = containerStartupOptions;
+      }
+
       // Handle persistent environments
       if (formEnv.persistent) {
         env.persistent = formEnv.persistent;
@@ -98,6 +111,8 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
       environmentList.push(env);
     }
 
+    const job = templateJobFromForm(t.job);
+
     return createTemplateMutation({
       variables: {
         workspaceId: workspace.name,
@@ -112,6 +127,8 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
           t.cleanup?.deleteAfterInactivity ?? 'never',
         allowPublicExposure: t.allowPublicExposure,
         ...(t.nodeSelector !== null && { nodeSelector: t.nodeSelector }),
+        // Only when jobs are on: otherwise the Template has no job section.
+        ...(job && { job }),
       },
     }).catch(error => {
       console.error('WorkspaceContainer createTemplateMutation error:', error);
@@ -131,6 +148,7 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
         submitHandler={submitHandler}
         loading={loading}
         isPersonal={isPersonal}
+        workspaceName={workspace.name}
       />
       <Box
         header={{
@@ -165,6 +183,27 @@ const WorkspaceContainer: FC<IWorkspaceContainerProps> = ({ ...props }) => {
                 <div className="h-full flex-grow flex flex-col justify-center items-center px-5">
                   <p className="md:text-4xl text-2xl text-center mb-0">
                     <b>{workspace.prettyName}</b>
+                    {workspace.jobQueue && (
+                      <Tooltip
+                        title={
+                          workspace.jobQueue.ready
+                            ? 'The job queue is ready'
+                            : `The job queue is not ready: ${workspace.jobQueue.message}`
+                        }
+                      >
+                        {workspace.jobQueue.ready ? (
+                          <CheckCircleOutlined
+                            className="success-color-fg ml-3 text-xl align-middle"
+                            aria-label="Job queue ready"
+                          />
+                        ) : (
+                          <ExclamationCircleOutlined
+                            className="warning-color-fg ml-3 text-xl align-middle"
+                            aria-label="Job queue not ready"
+                          />
+                        )}
+                      </Tooltip>
+                    )}
                   </p>
                 </div>
 

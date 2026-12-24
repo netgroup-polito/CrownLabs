@@ -1,4 +1,5 @@
 import type { EnvironmentType } from '../../../generated-types';
+import type { TemplateJob } from '../../../utils';
 
 export type Interval = {
   max: number;
@@ -22,6 +23,26 @@ export type TemplateForm = {
   };
   allowPublicExposure: boolean;
   nodeSelector?: Record<string, string> | null;
+  /** the job section as the form edits it */
+  job?: TemplateFormJob;
+  /** on edit, the job section as it was read */
+  savedJob?: TemplateJob | null;
+};
+
+export type TemplateFormJob = {
+  enabled: boolean;
+  environmentName?: string;
+  editable: boolean;
+  /** undefined: the jobs run with the arguments of the instance */
+  args?: string[];
+  maxRunTime?: string;
+  /** empty keeps the value of the instance */
+  resources?: {
+    cpu?: number | null;
+    memory?: number | null;
+    nvidiaComGpu?: number | null;
+    amdComGpu?: number | null;
+  };
 };
 
 export type TemplateFormEnv = {
@@ -45,10 +66,10 @@ export type TemplateFormEnv = {
 };
 
 export type ContainerStartupOptionsForm = {
-  sourceArchive: string;
-  contentPath: string;
-  startupArgs: string[];
-  EnforceWorkDir: boolean;
+  sourceArchiveURL?: string;
+  contentPath?: string;
+  startupArgs?: string[];
+  enforceWorkdir?: boolean;
 };
 
 export type ChildFormItem = {

@@ -54,6 +54,14 @@ const subscriptionsRemote = [
     type: 'itPolitoCrownlabsV1alpha2Template',
     listMapping: 'itPolitoCrownlabsV1alpha2TemplateList',
   },
+  {
+    api: 'apis',
+    group: 'crownlabs.polito.it',
+    version: 'v1alpha2',
+    resource: 'crownjobs',
+    type: 'itPolitoCrownlabsV1alpha2CrownJob',
+    listMapping: 'itPolitoCrownlabsV1alpha2CrownJobList',
+  },
 ];
 
 // `subscriptionsFull` represents the full set of resources that

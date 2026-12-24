@@ -1,0 +1,30 @@
+# The CrownJobs of a tenant: a CrownJob has no label nor selectable field
+# naming its instance, so the jobs of an instance are picked by spec.instance.
+query crownJobs($tenantNamespace: String!) {
+  crownJobList: listCrownlabsPolitoItV1alpha2NamespacedCrownJob(
+    namespace: $tenantNamespace
+  ) {
+    crownJobs: items {
+      metadata {
+        name
+        namespace
+        creationTimestamp
+        deletionTimestamp
+      }
+      spec {
+        instance
+        prettyName
+        args
+        maxRunTime
+      }
+      status {
+        phase
+        reason
+        message
+        queuePosition
+        deadline
+        runFolder
+      }
+    }
+  }
+}
