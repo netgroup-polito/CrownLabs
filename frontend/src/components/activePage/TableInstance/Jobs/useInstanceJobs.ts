@@ -20,6 +20,8 @@ export const useInstanceJobs = (instance: Instance, skip: boolean) => {
     variables: { tenantNamespace },
     skip,
     onError: apolloErrorCatcher,
+    // The jobs may have changed while no instance was shown.
+    fetchPolicy: 'cache-and-network',
   });
 
   useEffect(() => {
