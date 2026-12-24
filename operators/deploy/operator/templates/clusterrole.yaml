@@ -29,6 +29,10 @@ rules:
   resources: ["persistentvolumeclaims", "persistentvolumes", "events"]
   verbs: ["get", "list", "watch", "create", "patch", "update", "delete"]
 
+- apiGroups: ["events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create", "patch", "update"]
+
 - apiGroups: ["batch"]
   resources: ["jobs", "jobs/status"]
   verbs: ["get", "list", "watch", "create", "patch", "update"]
