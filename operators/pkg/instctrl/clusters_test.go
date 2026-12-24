@@ -120,6 +120,81 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 	}
 }
 
+func TestClusterWorkerLifecycle(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clv1alpha2.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	flavor := &clv1alpha2.ClusterFlavor{
+		ObjectMeta: metav1.ObjectMeta{Name: "basic", Namespace: "catalog"},
+		Spec: clv1alpha2.ClusterFlavorSpec{
+			Version: "v1.30.1",
+			Workers: clv1alpha2.WorkerSpec{WorkerImage: "worker:v1"},
+		},
+	}
+	instance := &clv1alpha2.Instance{
+		ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "tenant", UID: "instance-uid"},
+		Status:     clv1alpha2.InstanceStatus{Environments: []clv1alpha2.InstanceStatusEnv{{Name: "cluster"}}},
+	}
+	environment := &clv1alpha2.Environment{
+		Name: "cluster", Image: "catalog/basic",
+		Cluster: &clv1alpha2.ClusterSpec{WorkersCount: 3},
+		Resources: clv1alpha2.EnvironmentResources{
+			ResourceSpec:          apicommon.ResourceSpec{CPU: 2, Memory: resource.MustParse("2Gi")},
+			ReservedCPUPercentage: 50,
+		},
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(flavor).Build()
+	r := &InstanceReconciler{Client: c, Scheme: scheme}
+	ctx, _ := clctx.InstanceInto(context.Background(), instance)
+	ctx, _ = clctx.EnvironmentInto(ctx, environment)
+	ctx = clctx.EnvironmentIndexInto(ctx, 0)
+	names := forge.ClusterNamesFromInstance(instance, environment)
+
+	for _, step := range []struct {
+		name    string
+		running bool
+		exists  bool
+		want    int64
+		phase   clv1alpha2.EnvironmentPhase
+	}{
+		{name: "initially paused", running: false, phase: clv1alpha2.EnvironmentPhaseOff},
+		{name: "still paused", running: false, phase: clv1alpha2.EnvironmentPhaseOff},
+		{name: "start", running: true, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseImporting},
+		{name: "pause", running: false, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseOff},
+		{name: "resume", running: true, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseImporting},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			instance.Spec.Running = step.running
+			if err := r.EnforceClusterEnvironment(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got := instance.Status.Environments[0].Phase; got != step.phase {
+				t.Fatalf("phase: got %q, want %q", got, step.phase)
+			}
+			deployment := forge.NewClusterAPIObject(forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace)
+			err := c.Get(ctx, client.ObjectKeyFromObject(deployment), deployment)
+			if !step.exists {
+				if !kerrors.IsNotFound(err) {
+					t.Fatalf("expected no worker deployment, got err=%v", err)
+				}
+				controlPlane := forge.NewClusterAPIObject(forge.GVKKamajiControlPlane, names.ControlPlane, instance.Namespace)
+				if err := c.Get(ctx, client.ObjectKeyFromObject(controlPlane), controlPlane); err != nil {
+					t.Fatalf("expected control plane to exist: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, found, err := unstructured.NestedInt64(deployment.Object, "spec", "replicas")
+			if err != nil || !found || got != step.want {
+				t.Fatalf("replicas: got %d (found=%t, err=%v), want %d", got, found, err, step.want)
+			}
+		})
+	}
+}
+
 func TestClusterSpecToUnstructured(t *testing.T) {
 	names := forge.ClusterResourceNames{
 		Cluster: "cluster", ControlPlane: "control-plane",
@@ -231,6 +306,33 @@ func TestRetrievePhaseFromCluster(t *testing.T) {
 			},
 			"workers": map[string]interface{}{"desiredReplicas": int64(1), "availableReplicas": int64(0)},
 		}, clv1alpha2.EnvironmentPhaseRunning},
+		{"workers status missing", map[string]interface{}{
+			"phase": "Provisioned",
+			"initialization": map[string]interface{}{
+				"controlPlaneInitialized": true, "infrastructureProvisioned": true,
+			},
+		}, clv1alpha2.EnvironmentPhaseRunning},
+		{"desired replicas missing", map[string]interface{}{
+			"phase": "Provisioned",
+			"initialization": map[string]interface{}{
+				"controlPlaneInitialized": true, "infrastructureProvisioned": true,
+			},
+			"workers": map[string]interface{}{"availableReplicas": int64(1)},
+		}, clv1alpha2.EnvironmentPhaseRunning},
+		{"available replicas missing", map[string]interface{}{
+			"phase": "Provisioned",
+			"initialization": map[string]interface{}{
+				"controlPlaneInitialized": true, "infrastructureProvisioned": true,
+			},
+			"workers": map[string]interface{}{"desiredReplicas": int64(1)},
+		}, clv1alpha2.EnvironmentPhaseRunning},
+		{"stale desired replicas", map[string]interface{}{
+			"phase": "Provisioned",
+			"initialization": map[string]interface{}{
+				"controlPlaneInitialized": true, "infrastructureProvisioned": true,
+			},
+			"workers": map[string]interface{}{"desiredReplicas": int64(0), "availableReplicas": int64(1)},
+		}, clv1alpha2.EnvironmentPhaseRunning},
 		{"provisioned and initialized", map[string]interface{}{
 			"phase": "Provisioned",
 			"initialization": map[string]interface{}{
@@ -242,11 +344,23 @@ func TestRetrievePhaseFromCluster(t *testing.T) {
 	r := &InstanceReconciler{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := r.RetrievePhaseFromCluster(cluster(tt.status)); got != tt.want {
+			if got := r.RetrievePhaseFromCluster(cluster(tt.status), 1); got != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
+	t.Run("available workers below configured count", func(t *testing.T) {
+		status := map[string]interface{}{
+			"phase": "Provisioned",
+			"initialization": map[string]interface{}{
+				"controlPlaneInitialized": true, "infrastructureProvisioned": true,
+			},
+			"workers": map[string]interface{}{"desiredReplicas": int64(2), "availableReplicas": int64(1)},
+		}
+		if got := r.RetrievePhaseFromCluster(cluster(status), 2); got != clv1alpha2.EnvironmentPhaseRunning {
+			t.Fatalf("got %q, want Running", got)
+		}
+	})
 }
 
 func TestMergeSpecPreservesProviderFields(t *testing.T) {

@@ -74,8 +74,10 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 		return err
 	}
 
-	if _, err := r.enforceClusterAPIObject(ctx, forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace, labels, forge.MachineDeploymentSpec(names.Cluster, names, flavor.Spec.Version, environment.Cluster.WorkersCount), nil); err != nil {
-		return err
+	if instance.Spec.Running {
+		if _, err := r.enforceClusterAPIObject(ctx, forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace, labels, forge.MachineDeploymentSpec(names.Cluster, names, flavor.Spec.Version, environment.Cluster.WorkersCount), nil); err != nil {
+			return err
+		}
 	}
 
 	machineTemplateSpec, err := forge.KubevirtMachineTemplateSpec(instance.Namespace, &flavor.Spec.Workers, environment)
@@ -98,7 +100,11 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 		}
 	}
 
-	instance.Status.Environments[envIndex].Phase = r.RetrievePhaseFromCluster(cluster)
+	if !instance.Spec.Running {
+		instance.Status.Environments[envIndex].Phase = clv1alpha2.EnvironmentPhaseOff
+	} else {
+		instance.Status.Environments[envIndex].Phase = r.RetrievePhaseFromCluster(cluster, environment.Cluster.WorkersCount)
+	}
 	return nil
 }
 
@@ -211,7 +217,7 @@ func clusterSpecToUnstructured(spec interface{}) (map[string]interface{}, error)
 
 // RetrievePhaseFromCluster converts the status of a Cluster API Cluster resource to the corresponding
 // EnvironmentPhase of the instance.
-func (r *InstanceReconciler) RetrievePhaseFromCluster(cluster *unstructured.Unstructured) clv1alpha2.EnvironmentPhase {
+func (r *InstanceReconciler) RetrievePhaseFromCluster(cluster *unstructured.Unstructured, workersCount int32) clv1alpha2.EnvironmentPhase {
 	if !cluster.GetDeletionTimestamp().IsZero() {
 		return clv1alpha2.EnvironmentPhaseStopping
 	}
@@ -229,9 +235,11 @@ func (r *InstanceReconciler) RetrievePhaseFromCluster(cluster *unstructured.Unst
 		// Cluster API v1beta2 replaced status.controlPlaneReady/infrastructureReady with status.initialization.
 		controlPlaneInitialized, _, _ := unstructured.NestedBool(cluster.Object, "status", "initialization", "controlPlaneInitialized")
 		infrastructureProvisioned, _, _ := unstructured.NestedBool(cluster.Object, "status", "initialization", "infrastructureProvisioned")
-		desiredWorkers, _, _ := unstructured.NestedInt64(cluster.Object, "status", "workers", "desiredReplicas")
-		availableWorkers, _, _ := unstructured.NestedInt64(cluster.Object, "status", "workers", "availableReplicas")
-		if controlPlaneInitialized && infrastructureProvisioned && availableWorkers >= desiredWorkers {
+		desiredWorkers, desiredFound, _ := unstructured.NestedInt64(cluster.Object, "status", "workers", "desiredReplicas")
+		availableWorkers, availableFound, _ := unstructured.NestedInt64(cluster.Object, "status", "workers", "availableReplicas")
+		if controlPlaneInitialized && infrastructureProvisioned &&
+			desiredFound && availableFound &&
+			desiredWorkers >= int64(workersCount) && availableWorkers >= int64(workersCount) {
 			return clv1alpha2.EnvironmentPhaseReady
 		}
 		return clv1alpha2.EnvironmentPhaseRunning
