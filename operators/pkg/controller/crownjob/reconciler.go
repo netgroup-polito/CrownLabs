@@ -63,6 +63,9 @@ type Reconciler struct {
 	RuntimeClasses map[string]string
 	// DefaultMaxRunTime is the maximum run time of a job when neither its Template nor its Workspace set one.
 	DefaultMaxRunTime time.Duration
+	// DefaultMaxResources is the most that one job may ask for of each resource that the jobLimits of its Workspace do not
+	// list (empty: no bound).
+	DefaultMaxResources corev1.ResourceList
 	// ContainerEnvOpts are the image and the tag of the content-tools image, which runs the log helper, the sidecar of
 	// each job pod that saves its log into the run folder.
 	ContainerEnvOpts forge.ContainerEnvOpts
@@ -270,7 +273,7 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 		// 7. The resources of the job, against the limits in force now (see checkJobLimits).
 		err = inputs.limitErr
 		if err == nil {
-			err = checkJobLimits(inputs.workspace.Name, &inputs.limits, &job.Spec.Template.Spec)
+			err = r.checkJobLimits(inputs.workspace.Name, &inputs.limits, &job.Spec.Template.Spec)
 		}
 		// A job that the limits in force do not allow, but those of an override window do, waits for the window: its
 		// Job is created when the window starts, with the limits in force then (its time limit included).
@@ -281,7 +284,7 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 					r.DefaultMaxRunTime); err != nil {
 					return false
 				}
-				return checkJobLimits(inputs.workspace.Name, limits, &job.Spec.Template.Spec) == nil
+				return r.checkJobLimits(inputs.workspace.Name, limits, &job.Spec.Template.Spec) == nil
 			}
 			if next, found := forge.JobNextTimeAllowing(inputs.workspace.Spec.JobOptions, now, allows); found {
 				setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonWaitingForWindow,

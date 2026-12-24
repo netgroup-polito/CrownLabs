@@ -247,22 +247,22 @@ var _ = Describe("Kueue objects forging", func() {
 		// cmpQ compares a quantity (copied, so a map value can be given) with the given one.
 		cmpQ := func(a resource.Quantity, b string) int { return a.Cmp(q(b)) }
 
-		Describe("The forge.CrownJobCapacity function", func() {
+		Describe("The forge.CrownJobResourceList function", func() {
 			It("Should parse resource=quantity pairs", func() {
-				parsed, err := forge.CrownJobCapacity("cpu=64, memory=256Gi,nvidia.com/gpu=8")
+				parsed, err := forge.CrownJobResourceList("cpu=64, memory=256Gi,nvidia.com/gpu=8")
 				Expect(err).ToNot(HaveOccurred())
 				Expect(parsed).To(HaveLen(3))
 				Expect(cmpQ(parsed[corev1.ResourceCPU], "64")).To(Equal(0))
 				Expect(cmpQ(parsed[corev1.ResourceMemory], "256Gi")).To(Equal(0))
 				Expect(cmpQ(parsed["nvidia.com/gpu"], "8")).To(Equal(0))
 			})
-			It("Should return no capacity for an empty string", func() {
-				parsed, err := forge.CrownJobCapacity("")
+			It("Should return no resource for an empty string", func() {
+				parsed, err := forge.CrownJobResourceList("")
 				Expect(err).ToNot(HaveOccurred())
 				Expect(parsed).To(BeEmpty())
 			})
 			DescribeTable("Should refuse a bad value", func(raw, contains string) {
-				_, err := forge.CrownJobCapacity(raw)
+				_, err := forge.CrownJobResourceList(raw)
 				Expect(err).To(MatchError(ContainSubstring(contains)))
 			},
 				Entry("a quantity that cannot be parsed", "cpu=four", `invalid quantity "four" of cpu`),

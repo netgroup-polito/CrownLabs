@@ -203,11 +203,13 @@ func (r *Reconciler) gatherJobInputs(ctx context.Context, crownJob *clv1alpha2.C
 }
 
 // checkJobLimits checks the forged pod of a job against one set of limits of the job queue of its Workspace: the
-// resources of the student's containers, without the log helper, must be within what one job may ask for (jobLimits);
+// resources of the student's containers, without the log helper, must be within what one job may ask for (jobLimits, or
+// the defaults of the operator for the resources that they do not list);
 // then every resource the whole pod requests, the log helper included, must be covered by the queue, within limits;
 // last, the job alone must be within the per-user limits (perUser.resources).
-func checkJobLimits(workspace string, limits *clv1alpha1.QueueLimits, spec *corev1.PodSpec) error {
-	if err := forge.CrownJobCheckJobResources(workspace, limits.JobLimits, spec); err != nil {
+func (r *Reconciler) checkJobLimits(workspace string, limits *clv1alpha1.QueueLimits, spec *corev1.PodSpec) error {
+	jobLimits := forge.CrownJobJobLimits(limits.JobLimits, r.DefaultMaxResources)
+	if err := forge.CrownJobCheckJobResources(workspace, jobLimits, spec); err != nil {
 		return err
 	}
 	if err := forge.CrownJobCheckQueueLimits(workspace, limits, forge.PodEffectiveRequests(spec)); err != nil {

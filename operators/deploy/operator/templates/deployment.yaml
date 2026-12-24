@@ -86,6 +86,7 @@ spec:
             - "--crownjob-runtime-classes={{ .Values.configurations.crownJob.runtimeClasses }}"
             - "--crownjob-capacity={{ .Values.configurations.crownJob.capacity }}"
             - "--crownjob-default-max-run-time={{ .Values.configurations.crownJob.defaultMaxRunTime }}"
+            - "--crownjob-default-max-resources={{ .Values.configurations.crownJob.defaultMaxResources }}"
             - "--crownjob-finished-job-ttl={{ .Values.configurations.crownJob.finishedJobTTL }}"
             - "--container-env-sidecars-tag={{ include "operator.containerEnvironmentSidecarsTag" . }}"
             - "--container-env-content-tools-img={{ .Values.configurations.containerEnvironmentOptions.contentToolsImg }}"

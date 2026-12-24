@@ -856,7 +856,7 @@ The args of a job are chosen as the `editable` table of the [Job API](#job-api) 
 The resources of a job are checked before its Job is created, and a failed check is final (`CannotStart`):
 
 - In the `job.resources` of the Template, a negative quantity is refused, and so is 0 of a standard resource (a name without a `/`, e.g., `cpu`, `memory`). 0 of an extended resource means that the job does not ask for it.
-- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has no bound for one job, and no resource has one when `jobLimits` is absent. A negative quantity there is refused too. This bound counts the student's containers only, without the log helper: a Template that asks for exactly the bound runs.
+- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has the bound that `--crownjob-default-max-resources` gives it in every Workspace (e.g., `nvidia.com/gpu=1`, where a container cannot use more than one GPU), or none. A negative quantity there is refused too. This bound counts the student's containers only, without the log helper: a Template that asks for exactly the bound runs.
 - Every resource the job requests must be covered by the job queue, within `limits`: otherwise the job could never start. This check counts the whole pod, the log helper included, as Kueue and the scheduler do: the requests of the sidecars are added to those of the app container.
 
 These checks use the limits in force when the Job is created: the defaults of `queueLimits`, or those of the override window in force. A job that they do not allow, but the limits of a window do, waits for that window (`WaitingForWindow`); a job that no set of limits allows is `CannotStart`. Before the Job is created, the per-user limits are checked too (`UserLimitReached`). See [Queue policies](#queue-policies).
@@ -968,6 +968,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 | `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
 | `--crownjob-capacity` | Empty (nothing shared) | `operator.configurations.crownJob.capacity` (e.g. `cpu=64,memory=256Gi,nvidia.com/gpu=8`) |
 | `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
+| `--crownjob-default-max-resources` | Empty (no bound) | `operator.configurations.crownJob.defaultMaxResources` (e.g. `nvidia.com/gpu=1`) |
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
 | `--container-env-content-tools-img` | `crownlabs/content-tools` | `operator.configurations.containerEnvironmentOptions.contentToolsImg` |
 | `--container-env-sidecars-tag` | `latest` | `operator.configurations.containerEnvironmentOptions.tag` (empty: the version of the operator) |
@@ -979,7 +980,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 - `null` (the default): they are enabled if the cluster serves `kueue.x-k8s.io/v1beta2`, read from `.Capabilities.APIVersions` when the chart is rendered. `helm install`, `helm upgrade` and ArgoCD give Helm the APIs of the cluster; `helm template` alone does not, unless it is run with `--api-versions kueue.x-k8s.io/v1beta2/LocalQueue`. If Kueue is installed or removed later, the change takes effect at the next render.
 - `true` or `false`: they are enabled or disabled, whatever the cluster serves. Any other value stops the rendering.
 
-When they are disabled, the chart passes none of the operator flags above. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less. The capacity is read with the same parser as the runtime classes, then each quantity as a Kubernetes quantity: the operator does not start with a value it cannot read, or with a negative quantity.
+When they are disabled, the chart passes none of the operator flags above. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less. The capacity and the default bounds of one job are read with the same parser as the runtime classes, then each quantity as a Kubernetes quantity: the operator does not start with a value it cannot read, or with a negative quantity.
 
 ### Changes in other components
 

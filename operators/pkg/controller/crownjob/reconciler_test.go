@@ -278,6 +278,28 @@ var _ = Describe("The CrownJob controller", func() {
 				message: "The job asks for resources that need different runtimes (fpga, nvidia): it cannot run."}),
 		)
 
+		It("Should refuse a job above the default bound of a resource that the jobLimits of its Workspace do not list", func() {
+			reconciler := crownJobReconciler
+			reconcile := func(cj *clv1alpha2.CrownJob, defaults corev1.ResourceList) {
+				reconciler.DefaultMaxResources = defaults
+				_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(cj)})
+				ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			}
+			cj := newCrownJob("inst-gpu", []string{"true"}, "")
+			reconcile(cj, corev1.ResourceList{gpu: resource.MustParse("0")})
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart,
+				"The job asks for 1 of nvidia.com/gpu, but one job of workspace ws may ask for at most 0.")
+
+			// Within the default, and above it where the jobLimits of the Workspace list the resource.
+			cj = newCrownJob("inst-gpu", []string{"true"}, "")
+			reconcile(cj, corev1.ResourceList{gpu: resource.MustParse("1")})
+			Expect(crownJobStatus(cj).Phase).To(Equal(clv1alpha2.CrownJobPhaseWaiting))
+			cj = newCrownJob("inst-perjob-at", []string{"true"}, "")
+			reconcile(cj, corev1.ResourceList{"cpu": resource.MustParse("1")})
+			Expect(crownJobStatus(cj).Phase).To(Equal(clv1alpha2.CrownJobPhaseWaiting))
+			drainEvents()
+		})
+
 		It("Should refuse when a Job with the same name, not owned by the CrownJob, already exists", func() {
 			crownJobCounter++
 			name := fmt.Sprintf("cj-%d", crownJobCounter)

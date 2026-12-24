@@ -47,21 +47,25 @@ func TestSetupCrownJobRefusesNonPositiveDurations(t *testing.T) {
 	}
 }
 
-// TestSetupCrownJobRefusesABadCapacity checks that the operator refuses, at start, a value of --crownjob-capacity
-// that cannot be parsed, before it uses the manager.
-func TestSetupCrownJobRefusesABadCapacity(t *testing.T) {
-	defer func(capacity string) { crownJobCapacity = capacity }(crownJobCapacity)
-
-	for raw, reason := range map[string]string{
-		"cpu=four":     `invalid quantity "four" of cpu`,
-		"cpu=-1":       "negative quantity -1 of cpu",
-		"cpu=4,memory": "invalid annotation format",
+// TestSetupCrownJobRefusesBadResources checks that the operator refuses, at start, a value of --crownjob-capacity or of
+// --crownjob-default-max-resources that cannot be parsed, before it uses the manager.
+func TestSetupCrownJobRefusesBadResources(t *testing.T) {
+	for name, value := range map[string]*string{
+		"--crownjob-capacity":              &crownJobCapacity,
+		"--crownjob-default-max-resources": &crownJobDefaultMaxResources,
 	} {
-		crownJobCapacity = raw
-		err := setupCrownJob(nil, ctrlcommon.KVLabel{})
-		if err == nil || !strings.Contains(err.Error(), "invalid value of --crownjob-capacity") || !strings.Contains(err.Error(), reason) {
-			t.Errorf("capacity %q: expected the refusal of --crownjob-capacity (%s), got %v", raw, reason, err)
+		for raw, reason := range map[string]string{
+			"cpu=four":     `invalid quantity "four" of cpu`,
+			"cpu=-1":       "negative quantity -1 of cpu",
+			"cpu=4,memory": "invalid annotation format",
+		} {
+			*value = raw
+			err := setupCrownJob(nil, ctrlcommon.KVLabel{})
+			if err == nil || !strings.Contains(err.Error(), "invalid value of "+name) || !strings.Contains(err.Error(), reason) {
+				t.Errorf("%s=%q: expected its refusal (%s), got %v", name, raw, reason, err)
+			}
 		}
+		*value = ""
 	}
 }
 
@@ -76,6 +80,7 @@ func TestCrownJobFlags(t *testing.T) {
 		"crownjob-default-max-run-time":      "2h0m0s",
 		"crownjob-finished-job-ttl":          "10m0s",
 		"crownjob-capacity":                  "",
+		"crownjob-default-max-resources":     "",
 	} {
 		f := flag.Lookup(name)
 		if f == nil {

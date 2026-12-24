@@ -34,6 +34,7 @@ var (
 	crownJobRuntimeClasses          string
 	crownJobCapacity                string
 	crownJobDefaultMaxRunTime       time.Duration
+	crownJobDefaultMaxResources     string
 	crownJobFinishedJobTTL          time.Duration
 	maxConcurrentCrownJobReconciles int
 	crownJobContainerEnvOpts        forge.ContainerEnvOpts
@@ -50,6 +51,8 @@ func init() {
 		"The job capacity, shared by the job queues of all the Workspaces, as a comma-separated list of resource=quantity (e.g., cpu=64,memory=256Gi,nvidia.com/gpu=8); empty: nothing is shared")
 	flag.DurationVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", 2*time.Hour,
 		"The maximum run time of a job when neither its Template nor its Workspace set one (a positive Go duration, e.g., 2h, 90m)")
+	flag.StringVar(&crownJobDefaultMaxResources, "crownjob-default-max-resources", "",
+		"The most that one job may ask for of the resources that the jobLimits of its Workspace do not list, as a comma-separated list of resource=quantity (e.g., nvidia.com/gpu=1); empty: no bound")
 	flag.StringVar(&crownJobContainerEnvOpts.ImagesTag, "container-env-sidecars-tag", "latest",
 		"The tag of the content-tools image, which runs the log helper of the jobs")
 	flag.StringVar(&crownJobContainerEnvOpts.ContentToolsImg, "container-env-content-tools-img", "crownlabs/content-tools",
@@ -67,9 +70,13 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 	if err != nil {
 		return fmt.Errorf("invalid value of --crownjob-runtime-classes: %w", err)
 	}
-	capacity, err := forge.CrownJobCapacity(crownJobCapacity)
+	capacity, err := forge.CrownJobResourceList(crownJobCapacity)
 	if err != nil {
 		return fmt.Errorf("invalid value of --crownjob-capacity: %w", err)
+	}
+	defaultMaxResources, err := forge.CrownJobResourceList(crownJobDefaultMaxResources)
+	if err != nil {
+		return fmt.Errorf("invalid value of --crownjob-default-max-resources: %w", err)
 	}
 	if crownJobDefaultMaxRunTime <= 0 {
 		return fmt.Errorf("invalid value of --crownjob-default-max-run-time: %s, it must be a positive duration", crownJobDefaultMaxRunTime)
@@ -89,15 +96,16 @@ func setupCrownJob(mgr manager.Manager, targetLabel ctrlcommon.KVLabel) error {
 	}
 
 	if err := (&crownjob.Reconciler{
-		Client:            mgr.GetClient(),
-		APIReader:         mgr.GetAPIReader(),
-		TargetLabel:       targetLabel,
-		EventsRecorder:    mgr.GetEventRecorderFor(crownJobCtrl),
-		RuntimeClasses:    runtimeClasses,
-		DefaultMaxRunTime: crownJobDefaultMaxRunTime,
-		ContainerEnvOpts:  crownJobContainerEnvOpts,
-		FinishedJobTTL:    crownJobFinishedJobTTL,
-		Visibility:        kueueClient.VisibilityV1beta2(),
+		Client:              mgr.GetClient(),
+		APIReader:           mgr.GetAPIReader(),
+		TargetLabel:         targetLabel,
+		EventsRecorder:      mgr.GetEventRecorderFor(crownJobCtrl),
+		RuntimeClasses:      runtimeClasses,
+		DefaultMaxRunTime:   crownJobDefaultMaxRunTime,
+		DefaultMaxResources: defaultMaxResources,
+		ContainerEnvOpts:    crownJobContainerEnvOpts,
+		FinishedJobTTL:      crownJobFinishedJobTTL,
+		Visibility:          kueueClient.VisibilityV1beta2(),
 	}).SetupWithManager(mgr, maxConcurrentCrownJobReconciles); err != nil {
 		return err
 	}

@@ -68,14 +68,15 @@ type KueueQueueQuota struct {
 	Quota resource.Quantity
 }
 
-// CrownJobCapacity parses the job capacity, written as resource=quantity,... (e.g., cpu=64,memory=256Gi,nvidia.com/gpu=8),
-// with MapFromKVString: an empty string is no capacity. A quantity that cannot be parsed, or that is negative, is an error.
-func CrownJobCapacity(raw string) (corev1.ResourceList, error) {
+// CrownJobResourceList parses the job capacity, or the default bounds of one job, written as resource=quantity,... (e.g.,
+// cpu=64,memory=256Gi,nvidia.com/gpu=8), with MapFromKVString: an empty string is no resource. A quantity that cannot be
+// parsed, or that is negative, is an error.
+func CrownJobResourceList(raw string) (corev1.ResourceList, error) {
 	pairs, err := MapFromKVString(raw)
 	if err != nil {
 		return nil, err
 	}
-	capacity := corev1.ResourceList{}
+	resources := corev1.ResourceList{}
 	for name, value := range pairs {
 		quantity, err := resource.ParseQuantity(value)
 		if err != nil {
@@ -84,9 +85,9 @@ func CrownJobCapacity(raw string) (corev1.ResourceList, error) {
 		if quantity.Sign() < 0 {
 			return nil, fmt.Errorf("negative quantity %s of %s", value, name)
 		}
-		capacity[corev1.ResourceName(name)] = quantity
+		resources[corev1.ResourceName(name)] = quantity
 	}
-	return capacity, nil
+	return resources, nil
 }
 
 // CrownJobQueueName returns the name of the ClusterQueue and of the LocalQueues of the given Workspace.

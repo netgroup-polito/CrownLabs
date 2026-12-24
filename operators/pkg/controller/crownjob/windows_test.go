@@ -215,6 +215,18 @@ var _ = Describe("The override windows", func() {
 			drainEvents()
 		})
 
+		It("Should apply the default bounds of one job to the limits of the windows too", func() {
+			cj := newCrownJob("inst-win", []string{"true"}, "")
+			reconciler := crownJobReconciler
+			reconciler.Clock = clocktesting.NewFakePassiveClock(monday)
+			reconciler.DefaultMaxResources = corev1.ResourceList{"cpu": q("500m")}
+			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(cj)})
+			Expect(err).ToNot(HaveOccurred())
+			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart,
+				"The job asks for 1 of cpu, but one job of workspace ws-win may ask for at most 500m. No job window of workspace ws-win allows it either.")
+			drainEvents()
+		})
+
 		It("Should create the Job of a job that the window in force allows", func() {
 			cj := newCrownJob("inst-win-big", []string{"true"}, "")
 			reconcileJobAt(cj, saturdayStart.Add(time.Minute))

@@ -911,6 +911,41 @@ var _ = Describe("CrownJobs forging", func() {
 		)
 	})
 
+	Describe("The forge.CrownJobJobLimits function", func() {
+		defaults := corev1.ResourceList{gpu: resource.MustParse("1")}
+
+		It("Should return the jobLimits as they are without defaults", func() {
+			jobLimits := &apicommon.JobLimits{MaxRunTime: "1h"}
+			Expect(forge.CrownJobJobLimits(jobLimits, nil)).To(BeIdenticalTo(jobLimits))
+			Expect(forge.CrownJobJobLimits(nil, corev1.ResourceList{})).To(BeNil())
+		})
+
+		It("Should add the default of each resource that the jobLimits do not list, also when they are absent", func() {
+			quantity := func(limits *apicommon.JobLimits, name string) string {
+				value, found := limits.Resources[name]
+				ExpectWithOffset(1, found).To(BeTrue(), name)
+				return value.String()
+			}
+			Expect(quantity(forge.CrownJobJobLimits(nil, defaults), gpu)).To(Equal("1"))
+
+			jobLimits := &apicommon.JobLimits{MaxRunTime: "1h", Resources: map[string]resource.Quantity{"cpu": resource.MustParse("8")}}
+			bounds := forge.CrownJobJobLimits(jobLimits, defaults)
+			Expect(bounds.MaxRunTime).To(Equal("1h"))
+			Expect(bounds.Resources).To(HaveLen(2))
+			Expect(quantity(bounds, "cpu")).To(Equal("8"))
+			Expect(quantity(bounds, gpu)).To(Equal("1"))
+			Expect(jobLimits.Resources).To(HaveLen(1), "the Workspace is not changed")
+		})
+
+		It("Should keep what the jobLimits list, above or below the default", func() {
+			for _, value := range []string{"4", "0"} {
+				jobLimits := &apicommon.JobLimits{Resources: map[string]resource.Quantity{gpu: resource.MustParse(value)}}
+				bound := forge.CrownJobJobLimits(jobLimits, defaults).Resources[gpu]
+				Expect(bound.String()).To(Equal(value))
+			}
+		})
+	})
+
 	Describe("The forge.CrownJobCheckJobResources function", func() {
 		var (
 			jobLimits apicommon.JobLimits

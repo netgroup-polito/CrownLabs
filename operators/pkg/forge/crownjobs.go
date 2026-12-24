@@ -17,6 +17,7 @@ package forge
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"path"
 	"sort"
@@ -371,6 +372,23 @@ func CrownJobCheckTemplateResources(template string, resources map[string]resour
 		}
 	}
 	return nil
+}
+
+// CrownJobJobLimits returns the bounds of one job of a Workspace: its jobLimits (nil if absent), and the given default
+// bound of each resource that they do not list.
+func CrownJobJobLimits(jobLimits *apicommon.JobLimits, defaults corev1.ResourceList) *apicommon.JobLimits {
+	if len(defaults) == 0 {
+		return jobLimits
+	}
+	bounds := &apicommon.JobLimits{Resources: map[string]resource.Quantity{}}
+	for name, bound := range defaults {
+		bounds.Resources[name.String()] = bound
+	}
+	if jobLimits != nil {
+		bounds.MaxRunTime = jobLimits.MaxRunTime
+		maps.Copy(bounds.Resources, jobLimits.Resources)
+	}
+	return bounds
 }
 
 // CrownJobCheckJobResources checks the pod of a job against the resources of the jobLimits of the queue limits of the

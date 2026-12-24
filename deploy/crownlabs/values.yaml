@@ -126,6 +126,8 @@ operator:
       capacity: ""
       # The maximum run time of a job when neither its Template nor its Workspace sets one: a Go duration (e.g., 2h, 90m).
       defaultMaxRunTime: "2h"
+      # The most that one job may ask for of the resources that the jobLimits of its Workspace do not list, as resource=quantity,... (e.g. nvidia.com/gpu=1). Empty: no bound.
+      defaultMaxResources: ""
       # How long a finished Job is kept with its pods (the CrownJob is kept): a Go duration (e.g., 2h, 90m).
       finishedJobTTL: "10m"
       maxConcurrentReconciles: 1
