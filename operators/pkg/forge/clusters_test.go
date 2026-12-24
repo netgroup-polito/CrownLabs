@@ -21,6 +21,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 
@@ -30,17 +31,20 @@ import (
 )
 
 var _ = Describe("KubeVirt worker machine templates", func() {
-	resources := &clv1alpha2.EnvironmentResources{
-		ResourceSpec: apicommon.ResourceSpec{
-			CPU:    2,
-			Memory: resource.MustParse("2Gi"),
+	environment := &clv1alpha2.Environment{
+		Resources: clv1alpha2.EnvironmentResources{
+			ResourceSpec: apicommon.ResourceSpec{
+				CPU:    2,
+				Memory: resource.MustParse("2Gi"),
+			},
+			ReservedCPUPercentage: 50,
 		},
 	}
 
 	It("supports a container disk", func() {
 		spec, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{
 			WorkerImage: "registry.example/worker:latest",
-		}, resources)
+		}, environment)
 		Expect(err).NotTo(HaveOccurred())
 		vmSpec := spec.Template.Spec.VirtualMachineTemplate.Spec
 		Expect(vmSpec.DataVolumeTemplates).To(BeEmpty())
@@ -48,8 +52,46 @@ var _ = Describe("KubeVirt worker machine templates", func() {
 	})
 
 	It("rejects a missing worker image", func() {
-		_, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{}, resources)
+		_, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{}, environment)
 		Expect(err).To(MatchError("workers.workerImage is required"))
+	})
+
+	It("sets VM resource requests and limits for each worker", func() {
+		env := environment.DeepCopy()
+		env.Resources.OtherResources = map[string]resource.Quantity{
+			"example.com/device": resource.MustParse("2"),
+		}
+		for _, test := range []struct {
+			percentage uint32
+			cpuRequest string
+		}{
+			{25, "500m"},
+			{100, "2"},
+		} {
+			env.Resources.ReservedCPUPercentage = test.percentage
+			spec, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{
+				WorkerImage: "registry.example/worker:latest",
+			}, env)
+			Expect(err).NotTo(HaveOccurred())
+
+			domain := spec.Template.Spec.VirtualMachineTemplate.Spec.Template.Spec.Domain
+			Expect(domain.CPU.Cores).To(Equal(uint32(2)))
+			Expect(domain.Memory.Guest.Cmp(resource.MustParse("2Gi"))).To(BeZero())
+			for _, requirement := range []struct {
+				resources corev1.ResourceList
+				cpu       string
+			}{
+				{domain.Resources.Requests, test.cpuRequest},
+				{domain.Resources.Limits, "2500m"},
+			} {
+				cpu := requirement.resources[corev1.ResourceCPU]
+				memory := requirement.resources[corev1.ResourceMemory]
+				Expect(requirement.resources).To(HaveLen(2))
+				Expect(cpu.Cmp(resource.MustParse(requirement.cpu))).To(BeZero())
+				Expect(memory.Cmp(resource.MustParse("2647483648"))).To(BeZero())
+				Expect(requirement.resources).NotTo(HaveKey(corev1.ResourceName("example.com/device")))
+			}
+		}
 	})
 })
 
@@ -74,8 +116,11 @@ func TestTypedClusterSpecs(t *testing.T) {
 			},
 		},
 	}
-	resources := &clv1alpha2.EnvironmentResources{
-		ResourceSpec: apicommon.ResourceSpec{CPU: 2, Memory: resource.MustParse("2Gi")},
+	environment := &clv1alpha2.Environment{
+		Resources: clv1alpha2.EnvironmentResources{
+			ResourceSpec:          apicommon.ResourceSpec{CPU: 2, Memory: resource.MustParse("2Gi")},
+			ReservedCPUPercentage: 50,
+		},
 	}
 	addon := &clv1alpha2.AddonSpec{
 		Name: "cni", RepoURL: "https://charts.example.org", ChartName: "cni",
@@ -83,7 +128,7 @@ func TestTypedClusterSpecs(t *testing.T) {
 	}
 	workerSpec, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{
 		WorkerImage: "registry.example.org/worker:v1",
-	}, resources)
+	}, environment)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +173,7 @@ func TestTypedClusterSpecs(t *testing.T) {
 				"virtualMachineBootstrapCheck":{"checkStrategy":"ssh"},
 				"virtualMachineTemplate":{"metadata":{"namespace":"tenant"},"spec":{
 					"runStrategy":"Always","template":{"spec":{
-						"domain":{"cpu":{"cores":2},"memory":{"guest":"2Gi"},"devices":{"disks":[{"name":"containervolume","disk":{"bus":"virtio"}}]}},
+						"domain":{"cpu":{"cores":2},"memory":{"guest":"2Gi"},"resources":{"requests":{"cpu":"1"},"limits":{"cpu":"2500m"}},"devices":{"disks":[{"name":"containervolume","disk":{"bus":"virtio"}}]}},
 						"volumes":[{"name":"containervolume","containerDisk":{"image":"registry.example.org/worker:v1"}}]
 					}}
 				}}

@@ -21,6 +21,7 @@ import (
 	kamajicpv1alpha2 "github.com/clastix/cluster-api-control-plane-provider-kamaji/api/v1alpha2"
 	kamajiv1alpha1 "github.com/clastix/kamaji/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -52,6 +53,9 @@ const (
 	ClusterContainerVolumeName = "containervolume"
 	// ClusterCRISocket is the CRI socket configured on the workload cluster worker nodes.
 	ClusterCRISocket = "unix:///var/run/containerd/containerd.sock"
+
+	workerCPUOverheadMilli = 500
+	workerMemoryOverheadMB = 500
 )
 
 // Group/Version/Kind of the Cluster API (and related providers) resources composing a CrownLabs Cluster environment.
@@ -225,7 +229,7 @@ func MachineDeploymentSpec(clusterName string, names ClusterResourceNames, versi
 // KubevirtMachineTemplateSpec returns the spec of the KubevirtMachineTemplate resource describing the VM
 // hosting each worker node of the Cluster environment. The worker image comes from the ClusterFlavor, while
 // the amount of CPU/Memory assigned to each worker node comes from the Environment resources.
-func KubevirtMachineTemplateSpec(namespace string, worker *clv1alpha2.WorkerSpec, resources *clv1alpha2.EnvironmentResources) (*infrav1alpha1.KubevirtMachineTemplateSpec, error) {
+func KubevirtMachineTemplateSpec(namespace string, worker *clv1alpha2.WorkerSpec, environment *clv1alpha2.Environment) (*infrav1alpha1.KubevirtMachineTemplateSpec, error) {
 	if worker.WorkerImage == "" {
 		return nil, fmt.Errorf("workers.workerImage is required")
 	}
@@ -241,8 +245,9 @@ func KubevirtMachineTemplateSpec(namespace string, worker *clv1alpha2.WorkerSpec
 						Template: &virtv1.VirtualMachineInstanceTemplateSpec{
 							Spec: virtv1.VirtualMachineInstanceSpec{
 								Domain: virtv1.DomainSpec{
-									CPU:    &virtv1.CPU{Cores: Int64ToUint32(resources.CPU)},
-									Memory: &virtv1.Memory{Guest: ptr.To(resources.Memory.DeepCopy())},
+									CPU:       &virtv1.CPU{Cores: Int64ToUint32(environment.Resources.CPU)},
+									Memory:    &virtv1.Memory{Guest: ptr.To(environment.Resources.Memory.DeepCopy())},
+									Resources: clusterWorkerResources(environment),
 									Devices: virtv1.Devices{
 										Disks: []virtv1.Disk{{
 											Name:       ClusterContainerVolumeName,
@@ -263,6 +268,26 @@ func KubevirtMachineTemplateSpec(namespace string, worker *clv1alpha2.WorkerSpec
 			},
 		},
 	}, nil
+}
+
+func clusterWorkerResources(environment *clv1alpha2.Environment) virtv1.ResourceRequirements {
+	resources := &environment.Resources
+	cpuRequest := resource.NewScaledQuantity(10*resources.CPU*int64(resources.ReservedCPUPercentage), resource.Milli)
+	cpuLimit := resource.NewQuantity(resources.CPU, resource.DecimalSI)
+	cpuLimit.Add(*resource.NewScaledQuantity(workerCPUOverheadMilli, resource.Milli))
+	memory := resources.Memory.DeepCopy()
+	memory.Add(*resource.NewScaledQuantity(workerMemoryOverheadMB, resource.Mega))
+
+	return virtv1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    *cpuRequest,
+			corev1.ResourceMemory: memory.DeepCopy(),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    *cpuLimit,
+			corev1.ResourceMemory: memory,
+		},
+	}
 }
 
 // KubeadmConfigTemplateSpec returns the spec of the KubeadmConfigTemplate resource used to join the worker

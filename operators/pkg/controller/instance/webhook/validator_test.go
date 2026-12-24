@@ -49,6 +49,121 @@ var _ = Describe("InstanceValidator", func() {
 		ctx = context.Background()
 	})
 
+	Context("cluster worker quota", func() {
+		var (
+			ws       *clv1alpha1.Workspace
+			template *clv1alpha2.Template
+			instance *clv1alpha2.Instance
+			existing *clv1alpha2.Instance
+		)
+
+		BeforeEach(func() {
+			ws = &clv1alpha1.Workspace{
+				ObjectMeta: metav1.ObjectMeta{Name: testWorkspace},
+				Spec: clv1alpha1.WorkspaceSpec{Quota: apicommon.WorkspaceResourceQuota{
+					Instances: 2,
+					ResourceSpec: apicommon.ResourceSpec{
+						CPU: 7, Memory: resource.MustParse("13Gi"), Disk: resource.MustParse("31Gi"),
+						OtherResources: map[string]resource.Quantity{"example.com/device": resource.MustParse("4")},
+					},
+				}},
+			}
+			template = &clv1alpha2.Template{
+				ObjectMeta: metav1.ObjectMeta{Name: testTemplate, Namespace: testWorkspaceNamespace},
+				Spec: clv1alpha2.TemplateSpec{
+					WorkspaceRef: clv1alpha2.GenericRef{Name: testWorkspace},
+					EnvironmentList: []clv1alpha2.Environment{
+						{
+							Name: "cluster", EnvironmentType: clv1alpha2.ClassCluster,
+							Cluster: &clv1alpha2.ClusterSpec{WorkersCount: 3},
+							Resources: clv1alpha2.EnvironmentResources{ResourceSpec: apicommon.ResourceSpec{
+								CPU: 2, Memory: resource.MustParse("4Gi"), Disk: resource.MustParse("10Gi"),
+								OtherResources: map[string]resource.Quantity{"example.com/device": resource.MustParse("1")},
+							}},
+						},
+						{
+							Name: "container", EnvironmentType: clv1alpha2.ClassContainer,
+							Resources: clv1alpha2.EnvironmentResources{ResourceSpec: apicommon.ResourceSpec{
+								CPU: 1, Memory: resource.MustParse("1Gi"), Disk: resource.MustParse("1Gi"),
+								OtherResources: map[string]resource.Quantity{"example.com/device": resource.MustParse("1")},
+							}},
+						},
+					},
+				},
+			}
+			instance = &clv1alpha2.Instance{
+				ObjectMeta: metav1.ObjectMeta{Name: testNewInstance, Namespace: testTenantNamespace},
+				Spec: clv1alpha2.InstanceSpec{
+					Template: clv1alpha2.GenericRef{Name: testTemplate, Namespace: testWorkspaceNamespace},
+					Running:  true,
+				},
+			}
+			existing = instance.DeepCopy()
+			existing.Name = testExistingInstance
+			existing.Labels = map[string]string{forge.LabelWorkspaceKey: testWorkspace}
+		})
+
+		It("counts each worker and other environments once at the exact quota", func() {
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, template).Build()
+			warnings, err := (&webhook.InstanceValidator{Client: c}).ValidateCreate(ctx, instance)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(warnings).To(BeEmpty())
+		})
+
+		It("counts a single worker once", func() {
+			template.Spec.EnvironmentList[0].Cluster.WorkersCount = 1
+			ws.Spec.Quota.CPU = 3
+			ws.Spec.Quota.Memory = resource.MustParse("5Gi")
+			ws.Spec.Quota.Disk = resource.MustParse("11Gi")
+			ws.Spec.Quota.OtherResources["example.com/device"] = resource.MustParse("2")
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, template).Build()
+			_, err := (&webhook.InstanceValidator{Client: c}).ValidateCreate(ctx, instance)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("rejects each resource when the total exceeds its quota", func() {
+			for _, limit := range []struct {
+				name  string
+				apply func()
+			}{
+				{"CPU", func() { ws.Spec.Quota.CPU = 6 }},
+				{"Memory", func() { ws.Spec.Quota.Memory = resource.MustParse("12Gi") }},
+				{"Disk", func() { ws.Spec.Quota.Disk = resource.MustParse("30Gi") }},
+				{"example.com/device", func() {
+					ws.Spec.Quota.OtherResources["example.com/device"] = resource.MustParse("3")
+				}},
+			} {
+				original := ws.Spec.Quota.DeepCopy()
+				limit.apply()
+				c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, template).Build()
+				_, err := (&webhook.InstanceValidator{Client: c}).ValidateCreate(ctx, instance)
+				Expect(err).To(MatchError(ContainSubstring("quota exceeded: " + limit.name)))
+				ws.Spec.Quota = *original
+			}
+		})
+
+		It("counts existing workers when creating and restarting another instance", func() {
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, template, existing).Build()
+			validator := &webhook.InstanceValidator{Client: c}
+			_, err := validator.ValidateCreate(ctx, instance)
+			Expect(err).To(MatchError(ContainSubstring("CPU (14 > 7)")))
+			stopped := instance.DeepCopy()
+			stopped.Spec.Running = false
+			_, err = validator.ValidateUpdate(ctx, stopped, instance)
+			Expect(err).To(MatchError(ContainSubstring("CPU (14 > 7)")))
+		})
+
+		It("does not count the same instance twice when restarting it", func() {
+			stopped := instance.DeepCopy()
+			stopped.Spec.Running = false
+			stopped.Labels = map[string]string{forge.LabelWorkspaceKey: testWorkspace}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(ws, template, stopped).Build()
+			_, err := (&webhook.InstanceValidator{Client: c}).ValidateUpdate(ctx, stopped, instance)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+	})
+
 	It("should allow creation when under quota", func() {
 		ws := &clv1alpha1.Workspace{
 			ObjectMeta: metav1.ObjectMeta{Name: testWorkspace},
