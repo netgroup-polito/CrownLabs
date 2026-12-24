@@ -96,10 +96,9 @@ func (r *Reconciler) checkPerUser(ctx context.Context, crownJob *clv1alpha2.Crow
 		fit := forge.CrownJobPerUserFits(&inputs.limits, forge.CrownJobPerUserRequests(&job.Spec.Template.Spec), count, used)
 		switch {
 		case !fit.Fits && fit.Resource == "":
-			return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserJobsReached, workspace.Name, fit.MaxActiveJobs)}, nil
+			return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserJobsReached, fit.MaxActiveJobs)}, nil
 		case !fit.Fits:
-			return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserLimitReached, workspace.Name,
-				fit.Used.String(), fit.Resource, fit.Limit.String())}, nil
+			return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserLimitReached, fit.Limit.String(), fit.Resource)}, nil
 		}
 	}
 
@@ -108,7 +107,7 @@ func (r *Reconciler) checkPerUser(ctx context.Context, crownJob *clv1alpha2.Crow
 		return nil, err
 	}
 	if older != "" {
-		return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserLimitOlder, older, workspace.Name)}, nil
+		return &perUserHold{requeue: requeue, message: fmt.Sprintf(msgUserLimitOlder, older)}, nil
 	}
 	return nil, nil
 }

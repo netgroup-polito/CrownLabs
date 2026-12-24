@@ -938,8 +938,8 @@ The `perUser` limits in force are held by the operator, outside Kueue, for each 
 
 While its Job waits in Kueue, the reason of a job is computed from the state of the job queues: the quotas of its ClusterQueue (nominal `n`, borrowing limit `b`), what its admitted Workloads reserve (`u`, from the status of the ClusterQueue), and, in the root Cohort, what is free in the pool (the Cohort, plus the nominal quotas of its members, minus what they reserve). For the first resource of the job (`q`) that gives one:
 
-1. `u + q > n + b`: `QuotaReached` ("The workspace is using all the resources its job queue allows: …"), or `WaitingForWindow` if the job alone is above the limits in force and a window allows it;
-2. free `< q` and `u + q <= n`: `GuaranteeInUse` ("Other workspaces are using the share reserved for workspace …");
+1. `u + q > n + b`: `QuotaReached` ("Job enqueued, waiting for a free execution slot."), or `WaitingForWindow` if the job alone is above the limits in force and a window allows it;
+2. free `< q` and `u + q <= n`: `GuaranteeInUse` ("Job enqueued, waiting for a job of another workspace to end.");
 3. free `< q` and nothing free: `CapacityReached`;
 4. free `< q`: `LargerThanFree` (the message gives what the job needs and what is free);
 5. else `InQueue`: the job waits for its turn.

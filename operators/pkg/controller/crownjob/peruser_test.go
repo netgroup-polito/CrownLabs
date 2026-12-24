@@ -41,7 +41,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 	const (
 		wsCPU, wsJobs  = "ws-pu", "ws-pu-n"
 		member, other  = "tenant-pu", "tenant-pu-other"
-		limitCPU       = "1"
+		limitCPU       = "1500m"
 		jobCPU, bigCPU = "1", "2"
 	)
 
@@ -118,8 +118,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		}
 		drainEvents()
 	}
-	fullMessage := "In workspace ws-pu you already have 1 of cpu in the queue or running, and your own limit is 1: " +
-		"your job will join the queue when one of your jobs ends."
+	fullMessage := "Waiting for another job of the same user to end (at most 1500m of cpu at a time)."
 
 	It("Should create the Job of the first job, hold the others without a Job, and release the oldest one when a job ends", func() {
 		a, b, c := named(tenantNamespace, "pu-a", "inst-pu"), named(tenantNamespace, "pu-b", "inst-pu"), named(tenantNamespace, "pu-c", "inst-pu")
@@ -135,7 +134,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		// The first job ends: the youngest held job is reconciled first, and stays held behind the oldest one.
 		endJob(a)
 		reconcileCrownJob(c)
-		held(c, "Your job pu-b, sent before this one, is waiting for your own limit in workspace ws-pu: this job will join the queue after it.")
+		held(c, "Waiting for job pu-b of the same user, sent before this one.")
 		reconcileCrownJob(b)
 		Expect(hasJob(b)).To(BeTrue())
 		Expect(crownJobStatus(b).Reason).To(Equal(crownjob.ReasonInQueue))
@@ -158,8 +157,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		reconcileCrownJob(a)
 		Expect(hasJob(a)).To(BeTrue())
 		reconcileCrownJob(b)
-		held(b, "In workspace ws-pu-n you already have as many jobs in the queue or running as your own limit allows (1): "+
-			"your job will join the queue when one of them ends.")
+		held(b, "Waiting for another job of the same user to end (at most 1 at a time).")
 		endJob(a)
 		reconcileCrownJob(b)
 		Expect(hasJob(b)).To(BeTrue())
@@ -170,7 +168,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		DeferCleanup(deleteAll, big)
 		reconcileCrownJob(big)
 		expectPhase(big, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonCannotStart,
-			"The job asks for 2 of cpu, but one member of workspace ws-pu may use at most 1 of it at once.")
+			"The job asks for 2 of cpu, but one member of workspace ws-pu may use at most 1500m of it at once.")
 		Expect(hasJob(big)).To(BeFalse())
 	})
 

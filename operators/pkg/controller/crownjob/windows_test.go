@@ -173,7 +173,7 @@ var _ = Describe("The override windows", func() {
 			_, err := getJob(cj.Name)
 			ExpectWithOffset(1, kerrors.IsNotFound(err)).To(BeTrue(), "the Job must not exist")
 		}
-		waitingMessage := "Workspace ws-win allows a job like this only during a job window: it will join the queue when the next one starts (Sat 20:00 UTC)."
+		waitingMessage := "Waiting for the next job window (Sat 20:00 UTC)."
 
 		It("Should make a job whose time limit only a window allows wait for it, and create its Job then, with that time limit", func() {
 			cj := newCrownJob("inst-win", []string{"true"}, "3h")

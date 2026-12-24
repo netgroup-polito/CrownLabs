@@ -59,13 +59,12 @@ func (r *Reconciler) waitingStatus(ctx context.Context, job *batchv1.Job, worksp
 	case forge.CrownJobWaitingQuotaReached:
 		if result.AboveMaximum {
 			if start, found := r.nextWindowAllowing(ctx, workspace, requests); found {
-				return ReasonWaitingForWindow, fmt.Sprintf(msgWindowResources, result.Requested.String(), result.Resource,
-					workspace, forge.FormatJobWindowTime(start))
+				return ReasonWaitingForWindow, fmt.Sprintf(msgWaitingForWindow, forge.FormatJobWindowTime(start))
 			}
 		}
 		return ReasonQuotaReached, msgQuotaReached
 	case forge.CrownJobWaitingGuaranteeInUse:
-		return ReasonGuaranteeInUse, fmt.Sprintf(msgGuaranteeInUse, workspace)
+		return ReasonGuaranteeInUse, msgGuaranteeInUse
 	case forge.CrownJobWaitingCapacityReached:
 		return ReasonCapacityReached, msgCapacityReached
 	case forge.CrownJobWaitingLargerThanFree:

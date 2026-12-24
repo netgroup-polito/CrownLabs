@@ -106,11 +106,11 @@ var _ = Describe("Why a job waits, and its queue position", func() {
 				Expect(gotMessage).To(Equal(message))
 			},
 			Entry("GuaranteeInUse: A borrowed B's reservation", "4", "0", "1", crownjob.ReasonGuaranteeInUse,
-				"Other workspaces are using the share reserved for workspace wait-b: your job will start as soon as one of their jobs ends. No job is stopped."),
+				"Job enqueued, waiting for a job of another workspace to end."),
 			Entry("CapacityReached: nothing is free, and B uses its reservation", "3", "1", "1", crownjob.ReasonCapacityReached,
-				"All the resources for jobs are in use: your job will start when another job ends."),
+				"Job enqueued, all the resources for jobs are in use."),
 			Entry("LargerThanFree", "2", "0", "3", crownjob.ReasonLargerThanFree,
-				"Your job needs 3 of cpu at the same time, and only 2 is free now: smaller jobs may start before it."),
+				"Job enqueued, it needs 3 of cpu and only 2 is free now."),
 			Entry("QuotaReached: B at its limits", "0", "3", "1", crownjob.ReasonQuotaReached,
 				"Job enqueued, waiting for a free execution slot."),
 			Entry("InQueue: it fits, and waits for its turn", "0", "0", "1", crownjob.ReasonInQueue,
@@ -139,8 +139,7 @@ var _ = Describe("Why a job waits, and its queue position", func() {
 		reconcileQueue("wait-win", nil, monday)
 		reason, message := waiting(suspended("wait-win", "2"), "wait-win", monday)
 		Expect(reason).To(Equal(crownjob.ReasonWaitingForWindow))
-		Expect(message).To(Equal("Your job needs 2 of cpu at the same time, which workspace wait-win allows only during a job window: " +
-			"it can start from the next one (Sat 20:00 UTC)."))
+		Expect(message).To(Equal("Waiting for the next job window (Sat 20:00 UTC)."))
 	})
 
 	It("Should fall back to InQueue when the ClusterQueue cannot be read", func() {

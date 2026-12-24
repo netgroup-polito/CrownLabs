@@ -67,7 +67,7 @@ var _ = Describe("The per-user limits", func() {
 			result := forge.CrownJobPerUserFits(limits, cpuList("1500m"), 1, cpuList("1"))
 			Expect(result.Fits).To(BeFalse())
 			Expect(result.Resource).To(Equal(corev1.ResourceCPU))
-			Expect(result.Used.String()).To(Equal("1"))
+			Expect(result.Requested.String()).To(Equal("1500m"))
 			Expect(result.Limit.String()).To(Equal("2"))
 		})
 		It("Should ignore the resources the limit does not name, and fit without perUser", func() {

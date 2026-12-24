@@ -113,17 +113,14 @@ const (
 	msgJobDeleted       = "The job was deleted before it ended."
 	msgJobNameTaken     = "Another job named %s already exists in this namespace."
 	msgJobInvalid       = "The job could not be created: %s."
-	// The Workspace, what the member has in the queue, the resource, the per-user limit.
-	msgUserLimitReached = "In workspace %s you already have %s of %s in the queue or running, and your own limit is %s: your job will join the queue when one of your jobs ends."
-	// The Workspace, the limit of active jobs.
-	msgUserJobsReached = "In workspace %s you already have as many jobs in the queue or running as your own limit allows (%d): your job will join the queue when one of them ends."
-	// The older held job, the Workspace.
-	msgUserLimitOlder   = "Your job %s, sent before this one, is waiting for your own limit in workspace %s: this job will join the queue after it."
-	msgGuaranteeInUse   = "Other workspaces are using the share reserved for workspace %s: your job will start as soon as one of their jobs ends. No job is stopped."
-	msgCapacityReached  = "All the resources for jobs are in use: your job will start when another job ends."
-	msgLargerThanFree   = "Your job needs %s of %s at the same time, and only %s is free now: smaller jobs may start before it."
-	msgWindowResources  = "Your job needs %s of %s at the same time, which workspace %s allows only during a job window: it can start from the next one (%s)."
-	msgWaitingForWindow = "Workspace %s allows a job like this only during a job window: it will join the queue when the next one starts (%s)."
+	msgGuaranteeInUse   = "Job enqueued, waiting for a job of another workspace to end."
+	msgCapacityReached  = "Job enqueued, all the resources for jobs are in use."
+	msgLargerThanFree   = "Job enqueued, it needs %s of %s and only %s is free now."
+	msgWaitingForWindow = "Waiting for the next job window (%s)."
+	// The jobs held by the per-user limits, which are not in the queue yet: the messages also fit a manager who reads them.
+	msgUserLimitReached = "Waiting for another job of the same user to end (at most %s of %s at a time)."
+	msgUserJobsReached  = "Waiting for another job of the same user to end (at most %d at a time)."
+	msgUserLimitOlder   = "Waiting for job %s of the same user, sent before this one."
 	// The CannotStart message of the limits in force, and the Workspace.
 	msgNoWindowAllows = "%s No job window of workspace %s allows it either."
 )

@@ -67,12 +67,10 @@ func jobFinished(job *batchv1.Job) bool {
 }
 
 // CrownJobPerUserResult tells whether a job fits in the per-user limits; if not, either the first resource by name that
-// does not fit, with what the member uses, what the job requests and the limit, or the limit of active jobs reached
-// (Resource empty).
+// does not fit, with what the job requests and the limit, or the limit of active jobs reached (Resource empty).
 type CrownJobPerUserResult struct {
 	Fits      bool
 	Resource  corev1.ResourceName
-	Used      resource.Quantity
 	Requested resource.Quantity
 	Limit     resource.Quantity
 	// MaxActiveJobs is the limit of active jobs, when it is the one reached.
@@ -99,7 +97,7 @@ func CrownJobPerUserFits(limits *clv1alpha1.QueueLimits, requests corev1.Resourc
 		after := used[name].DeepCopy()
 		after.Add(requested)
 		if after.Cmp(limit) > 0 {
-			return CrownJobPerUserResult{Resource: name, Used: used[name].DeepCopy(), Requested: requested.DeepCopy(), Limit: limit.DeepCopy()}
+			return CrownJobPerUserResult{Resource: name, Requested: requested.DeepCopy(), Limit: limit.DeepCopy()}
 		}
 	}
 	return CrownJobPerUserResult{Fits: true}

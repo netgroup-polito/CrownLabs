@@ -285,7 +285,7 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 			}
 			if next, found := forge.JobNextTimeAllowing(inputs.workspace.Spec.JobOptions, now, allows); found {
 				setStatus(crownJob, clv1alpha2.CrownJobPhaseWaiting, ReasonWaitingForWindow,
-					fmt.Sprintf(msgWaitingForWindow, inputs.workspace.Name, forge.FormatJobWindowTime(next)))
+					fmt.Sprintf(msgWaitingForWindow, forge.FormatJobWindowTime(next)))
 				return ctrl.Result{RequeueAfter: next.Sub(now) + requeueWindowMargin}, nil
 			}
 			err = forge.NewCannotStartError(msgNoWindowAllows, cannotStart.Error(), inputs.workspace.Name)
