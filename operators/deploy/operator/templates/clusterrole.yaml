@@ -6,6 +6,10 @@ metadata:
     {{- include "operator.labels" . | nindent 4 }}
 rules:
 - apiGroups: ["crownlabs.polito.it"]
+  resources: ["clusterflavors"]
+  verbs: ["get", "list", "watch"]
+
+- apiGroups: ["crownlabs.polito.it"]
   resources: ["workspaces", "workspaces/status", "tenants", "tenants/status", "instances", "instances/status", "instancesnapshots", "instancesnapshots/status", "templates", "templates/status", "imagelists", "imagelists/status", "sharedvolumes", "sharedvolumes/status"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"]
   
@@ -24,6 +28,10 @@ rules:
 - apiGroups: [""]
   resources: ["persistentvolumeclaims", "persistentvolumes", "events"]
   verbs: ["get", "list", "watch", "create", "patch", "update", "delete"]
+
+- apiGroups: ["events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create", "patch", "update"]
 
 - apiGroups: ["batch"]
   resources: ["jobs", "jobs/status"]

@@ -213,8 +213,7 @@ func setupTenantWebhook(
 		BypassGroups: strings.Split(tenantWebhookBypassGroups, ","),
 	}
 
-	if err := ctrl.NewWebhookManagedBy(mgr).
-		For(&clv1alpha2.Tenant{}).
+	if err := ctrl.NewWebhookManagedBy(mgr, &clv1alpha2.Tenant{}).
 		WithValidator(&webhook.TenantValidator{
 			TenantWebhook:  tnWh,
 			BaseWorkspaces: baseWorkspaces,

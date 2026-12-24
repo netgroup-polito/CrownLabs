@@ -37,6 +37,7 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.golangci-lint-version.outputs.GOLANGCI_LINT_VERSION }}
+          install-mode: goinstall
           working-directory: operators
 
   gomodtidy:

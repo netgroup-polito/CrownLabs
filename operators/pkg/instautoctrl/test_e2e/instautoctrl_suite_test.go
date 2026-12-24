@@ -160,7 +160,7 @@ var _ = BeforeSuite(func() {
 	err = (&instautoctrl.InstanceInactiveTerminationReconciler{
 		Client:                        k8sManager.GetClient(),
 		Scheme:                        k8sManager.GetScheme(),
-		EventsRecorder:                k8sManager.GetEventRecorderFor("instance-termination"),
+		EventsRecorder:                k8sManager.GetEventRecorder("instance-termination"),
 		NamespaceWhitelist:            metav1.LabelSelector{MatchLabels: whiteListMap, MatchExpressions: []metav1.LabelSelectorRequirement{}},
 		MailClient:                    nil,
 		Prometheus:                    delegatingPrometheusClient{},
@@ -175,7 +175,7 @@ var _ = BeforeSuite(func() {
 	err = (&instautoctrl.InstanceExpirationReconciler{
 		Client:                        k8sManager.GetClient(),
 		Scheme:                        k8sManager.GetScheme(),
-		EventsRecorder:                k8sManager.GetEventRecorderFor("instance-expiration"),
+		EventsRecorder:                k8sManager.GetEventRecorder("instance-expiration"),
 		NamespaceWhitelist:            metav1.LabelSelector{MatchLabels: whiteListMap, MatchExpressions: []metav1.LabelSelectorRequirement{}},
 		MailClient:                    nil,
 		NotificationInterval:          1 * time.Second,

@@ -132,9 +132,8 @@ var _ = Describe("Validator webhook", func() {
 			BaseWorkspaces: []string{testBaseWorkspace},
 		}
 
-		tnWebhook = admission.WithCustomValidator(
+		tnWebhook = admission.WithValidator(
 			scheme,
-			&clv1alpha2.Tenant{},
 			tnValidator,
 		)
 	})
