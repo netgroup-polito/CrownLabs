@@ -49,7 +49,14 @@ type InstanceValidator struct {
 // accumulateEnvResources aggregates the resource footprints from a list of environments into the running totals.
 func accumulateEnvResources(envList []clv1alpha2.Environment, total *apicommon.ResourceSpec) {
 	for i := range envList {
-		total.Accumulate(&envList[i].Resources.ResourceSpec)
+		env := &envList[i]
+		count := int32(1)
+		if env.EnvironmentType == clv1alpha2.ClassCluster {
+			count = env.Cluster.WorkersCount
+		}
+		for range count {
+			total.Accumulate(&env.Resources.ResourceSpec)
+		}
 	}
 }
 

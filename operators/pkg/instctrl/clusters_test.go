@@ -125,12 +125,15 @@ func TestClusterSpecToUnstructured(t *testing.T) {
 		Cluster: "cluster", ControlPlane: "control-plane",
 		Infrastructure: "infrastructure", MachineDeployment: "workers",
 	}
-	resources := &clv1alpha2.EnvironmentResources{
-		ResourceSpec: apicommon.ResourceSpec{CPU: 2, Memory: resource.MustParse("2Gi")},
+	environment := &clv1alpha2.Environment{
+		Resources: clv1alpha2.EnvironmentResources{
+			ResourceSpec:          apicommon.ResourceSpec{CPU: 2, Memory: resource.MustParse("2Gi")},
+			ReservedCPUPercentage: 50,
+		},
 	}
 	workerVM, err := forge.KubevirtMachineTemplateSpec("tenant", &clv1alpha2.WorkerSpec{
 		WorkerImage: "worker:v1",
-	}, resources)
+	}, environment)
 	if err != nil {
 		t.Fatal(err)
 	}
