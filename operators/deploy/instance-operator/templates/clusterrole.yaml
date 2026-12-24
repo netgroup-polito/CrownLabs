@@ -25,6 +25,10 @@ rules:
   resources: ["secrets","events","persistentvolumeclaims"]
   verbs: ["get","list","watch","create","patch","update"]
 
+- apiGroups: ["events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create","patch","update"]
+
 - apiGroups: [""]
   resources: ["services"]
   verbs: ["get","list","watch","create","patch","update", "delete"]
@@ -36,10 +40,6 @@ rules:
 - apiGroups: ["batch"]
   resources: ["jobs", "jobs/status"]
   verbs: ["get", "list", "watch", "create", "update", "patch"]
-
-- apiGroups: ["networking.k8s.io"]
-  resources: ["ingresses"]
-  verbs: ["get","list","watch","create","patch","update","delete"]
 
 - apiGroups: ["gateway.networking.k8s.io"]
   resources: ["httproutes"]
