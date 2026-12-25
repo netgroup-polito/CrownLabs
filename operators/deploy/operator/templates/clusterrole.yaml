@@ -76,7 +76,8 @@ rules:
   resources: ["crownjobs/finalizers", "workspaces/finalizers"]
   verbs: ["update"]
 
-# The Job of each CrownJob: watched, created, and deleted when a job is canceled.
+# The Job of each CrownJob: watched, created, patched (its deadline, when its pod starts late), and deleted when a job
+# is canceled.
 - apiGroups: ["batch"]
   resources: ["jobs"]
   verbs: ["get", "list", "watch", "create", "patch", "delete"]

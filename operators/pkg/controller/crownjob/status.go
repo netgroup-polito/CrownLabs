@@ -85,6 +85,9 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 		if pod == nil || pod.Status.StartTime == nil || job.Spec.Template.Spec.ActiveDeadlineSeconds == nil {
 			return ctrl.Result{RequeueAfter: requeueWaiting}, nil
 		}
+		if err := r.extendJobDeadline(ctx, job, pod); err != nil {
+			return ctrl.Result{}, err
+		}
 		deadline := pod.Status.StartTime.Add(time.Duration(*job.Spec.Template.Spec.ActiveDeadlineSeconds) * time.Second)
 		crownJob.Status.Deadline = ptr.To(metav1.NewTime(deadline))
 		return ctrl.Result{}, nil
@@ -100,10 +103,38 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 		// the job is not starting again. A new pod that replaces it (e.g., after an eviction) is starting instead.
 		return ctrl.Result{RequeueAfter: requeueWaiting}, nil
 	}
+	if err := r.extendJobDeadline(ctx, job, pod); err != nil {
+		return ctrl.Result{}, err
+	}
 	reason, message := r.startingStatus(ctx, crownJob, pod)
 	setStatus(crownJob, clv1alpha2.CrownJobPhaseStarting, reason, message)
 	crownJob.Status.Deadline = nil
 	return ctrl.Result{RequeueAfter: requeueWaiting}, nil
+}
+
+// extendJobDeadline moves the deadline of the given Job if its pod started late: it waited for a free node, or it
+// replaces an evicted one. The deadline of the Job counts from its admission, to end a job whose pod never starts, but
+// the time limit of the job counts from the start of its pod: a late pod would be stopped before its time limit. A pod
+// that starts within half of the margin changes nothing.
+func (r *Reconciler) extendJobDeadline(ctx context.Context, job *batchv1.Job, pod *corev1.Pod) error {
+	timeLimit := job.Spec.Template.Spec.ActiveDeadlineSeconds
+	if timeLimit == nil || job.Spec.ActiveDeadlineSeconds == nil || job.Status.StartTime == nil || pod == nil || pod.Status.StartTime == nil {
+		return nil
+	}
+	margin := int64(forge.CrownJobDeadlineMargin / time.Second)
+	delay := int64(pod.Status.StartTime.Sub(job.Status.StartTime.Time) / time.Second)
+	deadline := delay + *timeLimit + margin
+	if deadline-*job.Spec.ActiveDeadlineSeconds <= margin/2 {
+		return nil
+	}
+	original := job.DeepCopy()
+	job.Spec.ActiveDeadlineSeconds = &deadline
+	if err := r.Patch(ctx, job, client.MergeFrom(original)); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "failed to extend the deadline of the job")
+		return err
+	}
+	ctrl.LoggerFrom(ctx).Info("job deadline extended: its pod started late", "delay", time.Duration(delay)*time.Second)
+	return nil
 }
 
 // startingStatus returns the reason and the message of an admitted job, given its pod, which is not ready yet (nil if

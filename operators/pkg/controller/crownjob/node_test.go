@@ -15,6 +15,8 @@
 package crownjob_test
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -25,9 +27,11 @@ import (
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/controller/crownjob"
+	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 )
 
 var _ = Describe("An admitted job that no node has room for", func() {
@@ -175,6 +179,100 @@ var _ = Describe("An admitted job that no node has room for", func() {
 			failJob(job, batchv1.JobReasonBackoffLimitExceeded, "Job has reached the specified backoff limit")
 			reconcileCrownJob(cj)
 			expectPhase(cj, clv1alpha2.CrownJobPhaseFailed, crownjob.ReasonError, "The job failed: Job has reached the specified backoff limit.")
+		})
+	})
+
+	Describe("Its time limit, when its pod starts late", func() {
+		// The time limit of the jobs of "inst" is 1h, and the deadline of their Job is 10 minutes more.
+		const hour, margin = int64(3600), int64(600)
+
+		// startPod admits the Job and starts its pod the given seconds later.
+		startPod := func(job *batchv1.Job, delay int64, ready int32) *corev1.Pod {
+			admitted := metav1.NewTime(time.Now().Add(-3 * time.Hour).Truncate(time.Second))
+			updateJobStatus(job, func(status *batchv1.JobStatus) {
+				status.StartTime, status.Active, status.Ready = &admitted, 1, ptr.To(ready)
+			})
+			return createPod(job, &corev1.PodStatus{Phase: corev1.PodPending, Conditions: scheduled(corev1.ConditionTrue, "", ""),
+				StartTime: ptr.To(metav1.NewTime(admitted.Add(time.Duration(delay) * time.Second)))})
+		}
+		jobDeadline := func(job *batchv1.Job) int64 {
+			current, err := getJob(job.Name)
+			ExpectWithOffset(1, err).ToNot(HaveOccurred())
+			return *current.Spec.ActiveDeadlineSeconds
+		}
+
+		DescribeTable("Moving the deadline of the Job after that of its pod",
+			func(delay int64, ready int32, expected int64) {
+				cj, job := startJob("inst", sh)
+				Expect(jobDeadline(job)).To(Equal(hour + margin))
+				pod := startPod(job, delay, ready)
+				reconcileCrownJob(cj)
+				Expect(jobDeadline(job)).To(Equal(expected))
+				if ready > 0 {
+					Expect(crownJobStatus(cj).Deadline.Time).To(BeTemporally("==", pod.Status.StartTime.Add(time.Hour)))
+				}
+
+				By("Reconciled again: the Job is not written again")
+				before, err := getJob(job.Name)
+				Expect(err).ToNot(HaveOccurred())
+				reconcileCrownJob(cj)
+				after, err := getJob(job.Name)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(after.ResourceVersion).To(Equal(before.ResourceVersion))
+			},
+			Entry("a pod that starts at once, running", int64(2), int32(1), hour+margin),
+			Entry("within half of the margin, running", margin/2, int32(1), hour+margin),
+			Entry("later, running", margin/2+1, int32(1), margin/2+1+hour+margin),
+			Entry("two hours later, running", 2*hour, int32(1), 2*hour+hour+margin),
+			Entry("two hours later, and not ready yet (e.g., downloading its image)", 2*hour, int32(0), 2*hour+hour+margin),
+		)
+
+		It("Should not move it while the pod has not started", func() {
+			cj, job := startJob("inst", sh)
+			pod := startPod(job, 2*hour, 0)
+			pod.Status.StartTime = nil
+			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+			reconcileCrownJob(cj)
+			Expect(jobDeadline(job)).To(Equal(hour + margin))
+		})
+
+		It("Should move it again for a pod that replaces the first one (e.g., after an eviction)", func() {
+			cj, job := startJob("inst", sh)
+			first := startPod(job, hour, 1)
+			reconcileCrownJob(cj)
+			Expect(jobDeadline(job)).To(Equal(hour + hour + margin))
+
+			Expect(k8sClient.Delete(ctx, first, client.GracePeriodSeconds(0))).To(Succeed())
+			startPod(job, 2*hour, 0)
+			reconcileCrownJob(cj)
+			expectPhase(cj, clv1alpha2.CrownJobPhaseStarting, crownjob.ReasonAdmitted, "Your job is starting.")
+			Expect(jobDeadline(job)).To(Equal(2*hour + hour + margin))
+		})
+
+		It("Should try again when the Job cannot be written", func() {
+			cj, job := startJob("inst", sh)
+			startPod(job, 2*hour, 1)
+			reconciler := crownJobReconciler
+			reconciler.Client = interceptor.NewClient(fakeWatchClient{k8sClient}, interceptor.Funcs{
+				Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if _, ok := obj.(*batchv1.Job); ok {
+						return errors.New("refused by the test")
+					}
+					return c.Patch(ctx, obj, patch, opts...)
+				},
+			})
+			_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(cj)})
+			Expect(err).To(MatchError(ContainSubstring("refused by the test")))
+			Expect(jobDeadline(job)).To(Equal(hour + margin))
+			Expect(crownJobStatus(cj).Deadline).To(BeNil())
+
+			reconcileCrownJob(cj)
+			Expect(jobDeadline(job)).To(Equal(2*hour + hour + margin))
+			Expect(crownJobStatus(cj).Deadline).ToNot(BeNil())
+		})
+
+		It("Should have the margin that these specs expect", func() {
+			Expect(forge.CrownJobDeadlineMargin).To(Equal(time.Duration(margin) * time.Second))
 		})
 	})
 })
