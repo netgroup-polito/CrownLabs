@@ -440,7 +440,7 @@ function decorateLabelsSubscription(
                 return false;
               }
 
-              if (!checkLabelSelector(variables, payload.apiObj.metadata, ruid)) {
+              if (!checkLabelSelector(variables, payload, ruid)) {
                 logger.error({
                   ruid, fieldName, variables, labels: payload.apiObj.metadata.labels,
                 }, 'Labels check not passed');
