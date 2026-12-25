@@ -23,6 +23,11 @@ configurations:
     tag: ""
     contentToolsImg: crownlabs/content-tools
   maxConcurrentReconciles: 1
+  # The storage class of the disk of the environments that run jobs (job.environmentName of a Template), when the
+  # environment sets none. It must serve ReadWriteMany filesystem volumes (e.g. CephFS or NFS).
+  # Empty: these disks are the same as those of the other instances (ReadWriteOnce, with the storage class of the
+  # environment or the default one), and their jobs are refused, since a job needs a ReadWriteMany disk.
+  jobStorageClass: ""
 
   monitoring:
     prometheusURL: http://monitoring-kube-prometheus-prometheus.monitoring:9090

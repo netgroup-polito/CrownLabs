@@ -563,7 +563,7 @@ For a deeper definition go to
 
 ### Job API
 
-The job API lets a user run a batch job from one of their Instances ("Run job"): the job copies the environment of the Instance, runs once, and ends. It consists of optional fields in Workspace and Template, and of the namespaced `CrownJob` resource (`crownlabs.polito.it/v1alpha2`), one object per run. The controller that runs the jobs follows in a later change: for now, the API server only stores and validates these resources.
+The job API lets a user run a batch job from one of their Instances ("Run job"): the job copies the environment of the Instance, runs once, and ends. It consists of optional fields in Workspace and Template, and of the namespaced `CrownJob` resource (`crownlabs.polito.it/v1alpha2`), one object per run. The controllers that run the jobs are described in [CrownLabs CrownJob controllers](#crownlabs-crownjob-controllers).
 
 A Workspace runs jobs only if it has `jobOptions`:
 - `priority`, from 0 to 10000 (default 100), the priority of all the jobs of the Workspace: when jobs of several Workspaces wait for the same shared resources, the job with the higher value is admitted first. The operator creates one Kueue `WorkloadPriorityClass` per Workspace, named `workspace-<name of the Workspace>`, with this value: it orders the jobs in the queues of Kueue, and does not change the priority of their pods.
@@ -574,7 +574,7 @@ A Workspace runs jobs only if it has `jobOptions`:
   - `perUser`: the limits of each member.
 - `overrideWindows`: each window changes some limits during given hours of given days. Every field set in `overrides` (`limits`, `requests`, `jobLimits`, `perUser`) replaces the default of `queueLimits` as a whole, without merging the content, and the omitted fields keep the default. `limits` is required only in `queueLimits`, not in `overrides`.
 
-The days and times of a window are in UTC, so a window does not follow daylight saving time (e.g., 20:00 in Rome is 19:00 UTC in winter and 18:00 UTC in summer). A window covers `[start, end)` within one day: `start` is included, `end` is excluded, and `end` may be `"24:00"`. A window cannot cross midnight (UTC), so a night needs two windows (`"20:00"`-`"24:00"` and `"00:00"`-`"06:00"`); quote the times in YAML. Durations are a positive number of at most four digits followed by `m`, `h` or `d` (e.g., `30m`, `6h`, `2d`), the format read by `ParseDurationWithDays`; `never` is not allowed.
+The days and times of a window are in UTC, so a window does not follow daylight saving time (e.g., 20:00 in Rome is 19:00 UTC in winter and 18:00 UTC in summer). A window covers `[start, end)` within one day: `start` is included, `end` is excluded, and `end` may be `"24:00"`. A window cannot cross midnight (UTC), so a night needs two windows (`"20:00"`-`"24:00"` and `"00:00"`-`"06:00"`); quote the times in YAML. Durations are a positive number of at most four digits followed by `m`, `h` or `d` (e.g., `30m`, `6h`, `2d`), the format read by `utils.ParseDurationWithDays` (shared with instance-automation); `never` is not allowed.
 
 ```yaml
 apiVersion: crownlabs.polito.it/v1alpha1
@@ -615,7 +615,7 @@ spec:
             nvidia.com/gpu: "4"
 ```
 
-The operator will report the state of the job queue of a Workspace in `status.conditions`, as the condition of type `QueueReady`, also shown in the `Queue Ready` column of `kubectl get workspaces`: `True` if the job queue exists and its requests fit in the job capacity; `False`, with a reason and a message, if it could not be created or grown (e.g., the requests of all the queues would exceed the job capacity). In that case the Workspace itself is still created.
+The operator reports the state of the job queue of a Workspace in `status.conditions`, as the condition of type `QueueReady`, also shown in the `Queue Ready` column of `kubectl get workspaces`: `True` if the job queue exists and its requests fit in the job capacity; `False`, with a reason and a message, if it could not be created or grown (e.g., the requests of all the queues would exceed the job capacity). In that case the Workspace itself is still created. How the operator applies `queueLimits` and `overrideWindows` is described in [Queue policies](#queue-policies).
 
 `maxRunTime` and `resources` have one type, `JobLimits`: the `jobLimits` of a `queueLimits` in a Workspace, and inline in the `job` section of a Template, with the same validation in both. A `maxRunTime` is counted from the start of the pod of the job, so its set-up (mounting the disk, downloading the image) is included. In a Template they are the time limit and the resources of its jobs: the operator applies the smaller of its `maxRunTime` and that of the Workspace; a resource listed in `resources` (e.g., `cpu`, `memory`, `nvidia.com/gpu`) replaces the value of the Instance for the job, with requests equal to limits, the resources not listed keep the values of the Instance, and a quantity of 0 of an extended resource (e.g., `nvidia.com/gpu: 0`) means that the job does not ask for it, even if the Instance does.
 
@@ -670,7 +670,7 @@ A CrownJob is created in the namespace of its Instance, whose name is in `spec.i
 | `[]` | none, so Kubernetes uses the CMD of the image |
 | a list | that list, as it is |
 
-`spec.args` may be set, `[]` included, only if the `job` section of the Template is `editable`; the operator checks this. Like that of InstanceSnapshot, its `spec` is immutable: to change a run, delete it and create a new one. `spec.maxRunTime`, like the `maxRunTime` of a Template, is counted from the start of the pod of the job, so its set-up is included. The operator will report the progress of the run in `status` (`phase`, `reason`, `message`, `queuePosition`, `deadline` and `runFolder`); `deadline` is the start of the pod of the job plus its maximum run time.
+`spec.args` may be set, `[]` included, only if the `job` section of the Template is `editable`; the operator checks this. Like that of InstanceSnapshot, its `spec` is immutable: to change a run, delete it and create a new one. `spec.maxRunTime`, like the `maxRunTime` of a Template, is counted from the start of the pod of the job, so its set-up is included. The operator reports the progress of the run in `status` (`phase`, `reason`, `message`, `queuePosition`, `deadline` and `runFolder`); `deadline` is the start of the pod of the job plus its maximum run time. `runFolder` is set when the Job of the run exists, and written again by every reconcile that finds it: a job refused before its Job is created has none.
 
 ```yaml
 apiVersion: crownlabs.polito.it/v1alpha2
@@ -830,6 +830,191 @@ kubectl get datavolume,pvc ubuntu-lab-snapshot -n crownlabs-public-snapshots
 | `SnapshotFailed` / `SnapshotCompleted` | CDI reported failure, or the clone succeeded and the artifact PVC was labeled. |
 
 `status.conditions` is part of the API but is not populated by the current controller; use `status.phase`, Kubernetes events and operator logs to diagnose progress.
+
+## CrownLabs CrownJob controllers
+
+The CrownJob controllers run each `CrownJob` (see the [Job API](#job-api)) as a batch Job queued by [Kueue](https://kueue.sigs.k8s.io/). They run in the main `operator` process, behind the flag `--enable-crownjob`. The Helm charts enable them where the cluster serves the Kueue API that they use (`features.crownJob: null`, the default), while the default of the flag itself is `false`:
+
+- `crownjob` ([reconciler.go](pkg/controller/crownjob/reconciler.go)) checks a new CrownJob, creates its Job and keeps its `status` up to date;
+- `crownjob-queue` ([queue.go](pkg/controller/crownjob/queue.go)) turns the `jobOptions` of each Workspace into the Kueue ClusterQueue `crownlabs-<workspace>` and the Kueue WorkloadPriorityClass `workspace-<workspace>` and, with a job capacity, keeps the root Kueue Cohort `crownlabs-jobs` that the ClusterQueues share (see [Queue policies](#queue-policies)); it reports them in the condition `QueueReady` of the Workspace;
+- `crownjob-instance` ([instance.go](pkg/controller/crownjob/instance.go)) keeps an Instance while its jobs run.
+
+The Job is forged in [crownjobs.go](pkg/forge/crownjobs.go), and the Kueue objects in [kueue.go](pkg/forge/kueue.go) with the Go types of Kueue (`sigs.k8s.io/kueue`, `apis/kueue/v1beta2`) and their apply configurations, so that a change of the Kueue API is checked by the compiler. The ClusterQueue, the root Cohort, the WorkloadPriorityClass, the LocalQueues and the ServiceAccount, Role and RoleBinding of the log helpers are written with server-side apply, with the field manager `crownlabs-crownjob`; the ResourceFlavor is created if missing.
+
+### How a job runs
+
+1. The controller checks the CrownJob: its Instance (named by `spec.instance` and read in the namespace of the CrownJob, not being deleted), the Template (with a `job` section), the Workspace (with `jobOptions`), the Tenant (a user or manager of the Workspace), the args, `maxRunTime` and the resources. A failed check is final: `Failed`/`CannotStart`.
+2. It waits, without creating anything, while the Deployment or the disk of the instance does not exist yet (`InstanceNotReady`), or while the ClusterQueue of the Workspace, or the priority class of its jobs, does not exist (`QueueNotReady`). It also waits while the Job of a deleted CrownJob with the same name still exists (`NameInUse`), e.g. after a `kubectl delete` and a `kubectl apply` of the same file; any other Job with that name gives `CannotStart`. A change of the instance's Deployment wakes up its waiting jobs. Jobs run only on a ReadWriteMany disk: a disk without that access mode gives `CannotStart` ("Jobs need a disk that can be shared (ReadWriteMany), but the disk of the instance … is ReadWriteOnce.").
+3. It adds the finalizer `crownlabs.polito.it/crownjobs` to the Instance, applies the LocalQueue `crownlabs-<workspace>` in the namespace and creates the Job, suspended. The Job copies the pod template of the Deployment of the instance: only the app container, with the chosen args (see below), after an init container that creates `runs/<name>` and the log helper, a native sidecar (see [Logs and retention](#logs-and-retention)). Each resource listed in the `job.resources` of the Template replaces the request and the limit of the instance, with the request equal to the limit; the resources not listed keep the values of the instance. Zero requests of extended resources (e.g., `nvidia.com/gpu: 0`, which the Template editor of the dashboard writes in an environment, or a Template lists in `job.resources` so that its jobs do not ask for it) are ignored: they are left out of the Job, and neither checked against the job queue nor mapped to a runtime class. Its pods carry an `activeDeadlineSeconds` equal to `maxRunTime` (the smaller of the values of the Template and of the Workspace, which the CrownJob can only lower), which the kubelet counts from the start of the pod: the time limit includes the job's set-up (mounting the disk, downloading the image). The Job names the LocalQueue and the WorkloadPriorityClass of its Workspace (see [Priority](#priority)).
+4. Kueue admits the Job when the job queue of the Workspace has room, and the scheduler looks for a node for its pod. Kueue counts the jobs only: while the instances use what the job needs (e.g., the GPUs), the job waits for a free node (`WaitingForNode`) and keeps its quota. The Job has a deadline of its own, `maxRunTime` plus 10 minutes from its admission: a job that still has no node then ends `CannotStart` ("The job could not start: no node was free in time."). When the pod starts more than 5 minutes after the admission, the controller moves this deadline by as much, so that the job still has its whole `maxRunTime`.
+5. The log helper, which starts before the app container, saves the log of the app container into `runs/<name>/log.txt`.
+6. The job ends: it succeeds or fails, or it reaches its time limit. The pod ends once the log helper has saved the last lines.
+7. The finished Job, with its pods, is deleted after `--crownjob-finished-job-ttl`. The CrownJob is kept, with its final status.
+
+The args of a job are chosen as the `editable` table of the [Job API](#job-api) says; a CrownJob that sets `args` when its Template is not `editable` ends `CannotStart`: "The arguments of this job are fixed by its template: the job cannot set its own arguments.". The controller sets only `args`: the entrypoint and the working directory of the instance's container are kept. An image runs its args in a job only if its entrypoint does; it can detect a job through `CROWNLABS_JOB=true`.
+
+The resources of a job are checked before its Job is created, and a failed check is final (`CannotStart`):
+
+- In the `job.resources` of the Template, a negative quantity is refused, and so is 0 of a standard resource (a name without a `/`, e.g., `cpu`, `memory`). 0 of an extended resource means that the job does not ask for it.
+- The `queueLimits.jobLimits.resources` of the Workspace are the most that one job may ask for. For each resource they list, neither the request of the pod of the job nor the limit of its container may exceed it, e.g. "The job asks for 16 of cpu, but one job of workspace ml may ask for at most 8.". A resource they do not list has the bound that `--crownjob-default-max-resources` gives it in every Workspace (e.g., `nvidia.com/gpu=1`, where a container cannot use more than one GPU), or none. A negative quantity there is refused too. This bound counts the student's containers only, without the log helper: a Template that asks for exactly the bound runs.
+- Every resource the job requests must be covered by the job queue, within `limits`: otherwise the job could never start. This check counts the whole pod, the log helper included, as Kueue and the scheduler do: the requests of the sidecars are added to those of the app container.
+
+These checks use the limits in force when the Job is created: the defaults of `queueLimits`, or those of the override window in force. A job that they do not allow, but the limits of a window do, waits for that window (`WaitingForWindow`); a job that no set of limits allows is `CannotStart`. Before the Job is created, the per-user limits are checked too (`UserLimitReached`). See [Queue policies](#queue-policies).
+
+### Status
+
+| `phase` | `reason` | meaning |
+| --- | --- | --- |
+| `Waiting` | `InQueue`, `QuotaReached` | In the queue; the queue uses all its resources. |
+| `Waiting` | `GuaranteeInUse`, `CapacityReached`, `LargerThanFree` | With a job capacity: other Workspaces use the `requests` of this one (they borrowed them while it was idle; no job is stopped); nothing is free in the shared capacity; something is free, but less than the job needs (the message gives both). |
+| `Waiting` | `InstanceNotReady`, `QueueNotReady`, `NameInUse` | The Job does not exist yet (step 2). |
+| `Waiting` | `UserLimitReached` | The jobs of the member in the queue of the Workspace (waiting or running), plus this one, exceed the per-user limits in force (`perUser.resources`, `perUser.maxActiveJobs`), or an older job of the member is held: the job is held, without a Job, and joins the queue at the back when one of the member's jobs ends (the held jobs of a member go oldest first). A job above `perUser.resources` on its own is `CannotStart`. |
+| `Waiting` | `WaitingForWindow` | The limits in force do not allow the job, but those of an override window do: the Job is created when the next such window starts (the message names it, in UTC), with the limits in force then. A job that no set of limits allows is `CannotStart`. |
+| `Starting` | `Admitted` | Admitted, and the pod is not running yet; the message says when the image is being downloaded (a `Pulling` event of the kubelet with no later `Pulled`). |
+| `Starting` | `WaitingForNode` | Admitted, but no node has room for its pod (step 4). What is missing is in the condition `PodScheduled` of the pod, written by the scheduler. |
+| `Running` | `Running` | The pod runs; `deadline` is the start of its pod plus `maxRunTime` (the set-up is included). |
+| `Succeeded` | `Completed` | The job succeeded. |
+| `Failed` | `ExitCode`, `TimeLimit`, `CannotStart`, `Canceled`, `Error` | The job ended with a non-zero exit code; the time limit was reached; the job was refused, its pod was rejected or evicted, or no node was free for it in time; the Instance was deleted before the job started; any other failure. |
+
+`message` is a sentence for the user, e.g. "Your job ended with exit code 3. The output is saved in runs/train-1/log.txt.". Each phase change is also an event of the CrownJob. A final status is written once, when the Job ends, and never changes: its message ends with a sentence about the log, read from the log helper of the pod that ran last: " The output is saved in runs/<name>/log.txt." if it ended with exit code 0, " The output is saved in runs/<name>/log.txt, but its last lines may be missing." if it was stopped before it ended, or else " The output could not be saved." (see [Logs and retention](#logs-and-retention)). `queuePosition` is the position of the Job in the ClusterQueue of its Workspace, from 1, while it waits in Kueue (see [Queue positions](#queue-positions)); `conditions` is not set yet.
+
+The reason of a job waiting in Kueue is computed from the state of the job queues (see [Why a job waits](#why-a-job-waits)), not from the Kueue Workload of the job: Kueue gives one message for several causes, and no condition at all to identical waiting Workloads after the first, so identical waiting jobs read the same reason. A change of any job queue (its reservation included) updates the waiting jobs at once, and a waiting job is read again every 30 s. Events are recorded on phase changes only, so a change from `InQueue` to `QuotaReached` has no event.
+
+### Priority
+
+For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue WorkloadPriorityClass `workspace-<workspace>`, next to the ClusterQueue: its value is `jobOptions.priority` (100 if unset). The class is owned by the Workspace, and it is restored if it is changed or deleted by hand. It is deleted when `jobOptions` is removed, and by the garbage collector when the Workspace is deleted.
+
+- Every Job names the class of its Workspace, so all the jobs of a Workspace have the same priority.
+- A Job is never created before its class exists: meanwhile the CrownJob waits (`QueueNotReady`). Kueue would hold a Job that names a missing class without a Workload and without an event.
+- Without a job capacity, each Workspace has its own ClusterQueue, with no cohort: the jobs of different Workspaces never wait for the same resources, so the priority has no effect. With a job capacity, the ClusterQueues share the pool of the root Cohort, and the priority orders the jobs of different Workspaces that wait for the same shared resources.
+- There is no preemption: a running job is never stopped for a job with a higher priority.
+- The class orders the jobs in the queues of Kueue only: the pods of the jobs keep their scheduling priority.
+
+### The condition QueueReady
+
+`crownjob-queue` reports the job queue of each Workspace with `jobOptions` in its `status.conditions`, as the condition `QueueReady`, also shown in the `Queue Ready` column of `kubectl get workspaces`:
+
+| `status` | `reason` | when |
+| --- | --- | --- |
+| `True` | `QueueCreated` | The priority class and the ClusterQueue of the Workspace were applied. |
+| `False` | `NameTooLong` | The name of the Workspace is too long for the label values of its Jobs, which name its job queue and its priority class: both are applied, but every CrownJob is refused (`CannotStart`). This reason takes precedence over `ApplyFailed`. |
+| `False` | `ApplyFailed` | The priority class, the ClusterQueue or the root Cohort could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
+| `False` | `RequestsAboveLimits` | The `requests` of the job queue exceed its `limits` (a resource other than cpu and memory that `limits` does not list cannot be requested): the message names the resource and both values. The ClusterQueue keeps its quotas, or is not created. |
+| `False` | `RequestsDoNotFit` | With a job capacity, the `requests` of the job queue grow beyond what the other job queues leave free (the nominal quotas of their ClusterQueues, as they are): the message names the resource, the amount asked, the amount free and the capacity. The ClusterQueue keeps its quotas, or is not created; the Workspace is reconciled again when another job queue changes. |
+| `False` | `WindowDoesNotFit` | The override window in force grows the `requests` of the job queue beyond what the other job queues leave free: the message names the window and the resource. Windows are best effort: the ClusterQueue keeps its quotas until the window ends, and the defaults apply again then. |
+
+- The condition is removed with `jobOptions`.
+- `NameTooLong` takes precedence over `RequestsAboveLimits` and `RequestsDoNotFit`; `ApplyFailed` is reported as soon as an apply fails.
+- When the job capacity is lowered below what the job queues already request, they keep their quotas (and `True`): only a new queue, or larger requests, are refused.
+- It is written only when it changes: `lastTransitionTime` changes only with `status`, and `observedGeneration` is the generation of the Workspace.
+- It is written through the status subresource with a merge patch from the Workspace as read, as the instance and shared volume controllers write their statuses: the patch holds only the conditions, so the fields written by another client meanwhile are kept. The workspace controller writes the rest of the status with an update.
+
+### Queue policies
+
+#### The shared job capacity
+
+`--crownjob-capacity` (e.g., `cpu=64,memory=256Gi,nvidia.com/gpu=8`; Helm `operator.configurations.crownJob.capacity`) is the job capacity: the resources that the jobs of all the Workspaces share. Empty, the default, nothing is shared: each ClusterQueue has the `limits` of its Workspace as nominal quota, with no Cohort, and the `requests` are only checked against the `limits`. With a capacity, the job queues share one pool, the root Kueue Cohort `crownlabs-jobs`, and for each resource of the capacity:
+
+- the nominal quota of the Cohort is the capacity minus the `requests` in force of all the job queues;
+- the ClusterQueue of each Workspace is a member of the Cohort, with its `requests` in force as nominal quota (0 if absent) and `limits - requests` as borrowing limit (unset when `limits` does not list cpu or memory); its lending limit is unset, so an idle reservation is lent to the other Workspaces;
+- a resource outside the capacity is not shared: its nominal quota is the `limits`, with a borrowing limit of 0.
+
+The ClusterQueues admit in `BestEffortFIFO` order, with no preemption: a running job is never stopped, and a reservation that another Workspace borrowed comes back as its jobs end. The quotas change in two phases, so that the pool never holds more than the capacity: first what goes down (the Cohort when the `requests` of a Workspace grow, its ClusterQueue when they shrink), then what goes up. The requests of the other queues are read from their ClusterQueues, as they are, under one lock, so that two Workspaces never take the same free part of the capacity; a change of any ClusterQueue, or of the Cohort, reconciles every job queue. Without a capacity, a Cohort `crownlabs-jobs` with the managed-by label of the job queues is deleted.
+
+For example, with `cpu=8`, Workspace A with `requests: {cpu: 2}` and `limits: {cpu: 6}`, and Workspace B with `requests: {cpu: 3}` and `limits: {cpu: 4}`: the Cohort has `8 - 2 - 3 = 3`; A's ClusterQueue has a nominal quota of 2 and a borrowing limit of 4, B's 3 and 1. While B is idle, A can run 6 cpu of jobs (its 2, plus 4 borrowed from the pool and from B's idle reservation); a job of B then waits (`GuaranteeInUse`) until enough of A's jobs end. A third Workspace asking for `requests: {cpu: 4}` does not fit (`RequestsDoNotFit`: 3 are free); with `requests: {cpu: 3}` it fits, and the Cohort goes to 0.
+
+The `requests` of a job queue are checked before its ClusterQueue is applied, on the values in force: above its `limits` (`RequestsAboveLimits`), or, with a capacity, growing beyond what the other queues leave free (`RequestsDoNotFit`, or `WindowDoesNotFit` during an override window). The ClusterQueue then keeps its quotas, or is not created, and the Workspace is still created (see [The condition QueueReady](#the-condition-queueready)).
+
+#### Override windows
+
+The limits in force at an instant (in UTC) are the defaults of `queueLimits`, with each field set in the `overrides` of the first window, in list order, that covers the instant replacing the default as a whole; windows are never merged with each other. `crownjob-queue` reconciles each Workspace again one second after the next start or end of one of its windows, and applies the limits in force through the checks of the `requests`. Windows are best effort: a window whose `requests` do not fit in the capacity leaves the job queue as it is, with `QueueReady=False` (`WindowDoesNotFit`), until it ends; there is no check of the calendar when a window is defined.
+
+A job is checked against the limits in force when its Job is created (its time limit is set then). A job that they do not allow, but those of a window do, waits without a Job (`WaitingForWindow`, the message names the start of the next such window in UTC), and its Job is created when that window starts. A job created during a window that still waits in Kueue when the window ends waits for the next one (`WaitingForWindow`).
+
+#### Per-user limits
+
+The `perUser` limits in force are held by the operator, outside Kueue, for each member of a Workspace (the tenant of the namespace of the CrownJob): the Job is created only while the member's jobs in the queue of the Workspace, waiting in Kueue or running, plus this one, fit in `perUser.resources` and in `perUser.maxActiveJobs`. A job counts the requests of its containers, without the log helper, as for `jobLimits`. A job that does not fit is held, without a Job (`UserLimitReached`); when one of the member's Jobs ends or is deleted, the oldest held job of the member in that Workspace is released first, and its Job joins the queue at the back. A held job is also checked again every 30 s. A job that `perUser.resources` never allows on its own is `CannotStart`. The count and the creation of the Job are serialized for each member and Workspace.
+
+#### Why a job waits
+
+While its Job waits in Kueue, the reason of a job is computed from the state of the job queues: the quotas of its ClusterQueue (nominal `n`, borrowing limit `b`), what its admitted Workloads reserve (`u`, from the status of the ClusterQueue), and, in the root Cohort, what is free in the pool (the Cohort, plus the nominal quotas of its members, minus what they reserve). For the first resource of the job (`q`) that gives one:
+
+1. `u + q > n + b`: `QuotaReached` ("Job enqueued, waiting for a free execution slot."), or `WaitingForWindow` if the job alone is above the limits in force and a window allows it;
+2. free `< q` and `u + q <= n`: `GuaranteeInUse` ("Job enqueued, waiting for a job of another workspace to end.");
+3. free `< q` and nothing free: `CapacityReached`;
+4. free `< q`: `LargerThanFree` (the message gives what the job needs and what is free);
+5. else `InQueue`: the job waits for its turn.
+
+A ClusterQueue without a Cohort borrows nothing (`b = 0`). If the state of the queue cannot be read, the condition of the Kueue Workload is read instead.
+
+#### Queue positions
+
+`status.queuePosition` is the position of a waiting Job in the ClusterQueue of its Workspace, from 1: the summary of the waiting Workloads of the ClusterQueue, read from the visibility API of Kueue (`visibility.kueue.x-k8s.io/v1beta2`, with the typed clientset of Kueue) and mapped to the Job by the owner of each Workload. It is set only while the job waits in Kueue, read again when a job queue changes and every 30 s, and cleared otherwise. It is shown as it is, with no promise: a job that needs more than what is free can stay first while smaller jobs start before it. If the visibility API cannot be read (e.g., without its RBAC rule), the position stays empty and the operator logs the error of the API server once per ClusterQueue, until a read succeeds.
+
+#### Known limits
+
+- Kueue does not count the instances: an admitted job can still wait for a node (`WaitingForNode`). The capacity, or the `limits`, should be what the instances leave free.
+- The `requests` are a reservation of quota in Kueue, not a promise to start at once: a reservation lent to other Workspaces comes back only as their jobs end.
+- When the capacity is lowered below what the job queues already request, they keep their quotas; only new queues and larger `requests` are refused.
+- When a capacity is first set, the existing ClusterQueues join the pool as their Workspaces are reconciled: the first ones take the free capacity first.
+- A job queue is in the Cohort only through its own ClusterQueue: a ClusterQueue changed by hand is applied again with the operator's quotas.
+- Kueue changes the priority of the waiting Workloads of a Workspace when its `priority` changes.
+
+### Requirements and configuration
+
+The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is built with the Go module `sigs.k8s.io/kueue` v0.16.9; tested on a cluster with Kueue v0.18.3) with the `batch/job` integration, and `manageJobsWithoutQueueName: false` (the default). With `--enable-crownjob`, the operator stops at startup if the cluster does not serve the ClusterQueue, LocalQueue, ResourceFlavor, WorkloadPriorityClass, Workload and Cohort kinds. The queue positions need the visibility API of Kueue (`visibility.kueue.x-k8s.io/v1beta2`): without it, the positions stay empty.
+
+| CLI flag | Default | Helm value (umbrella chart) |
+| --- | --- | --- |
+| `--enable-crownjob` | `false` | `operator.configurations.features.crownJob` (`null` by default: detected) |
+| `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
+| `--crownjob-capacity` | Empty (nothing shared) | `operator.configurations.crownJob.capacity` (e.g. `cpu=64,memory=256Gi,nvidia.com/gpu=8`) |
+| `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
+| `--crownjob-default-max-resources` | Empty (no bound) | `operator.configurations.crownJob.defaultMaxResources` (e.g. `nvidia.com/gpu=1`) |
+| `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
+| `--container-env-content-tools-img` | `crownlabs/content-tools` | `operator.configurations.containerEnvironmentOptions.contentToolsImg` |
+| `--container-env-sidecars-tag` | `latest` | `operator.configurations.containerEnvironmentOptions.tag` (empty: the version of the operator) |
+| `--max-concurrent-reconciles-crownjob` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
+| `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
+
+`features.crownJob` decides whether the chart enables the controllers:
+
+- `null` (the default): they are enabled if the cluster serves `kueue.x-k8s.io/v1beta2`, read from `.Capabilities.APIVersions` when the chart is rendered. `helm install`, `helm upgrade` and ArgoCD give Helm the APIs of the cluster; `helm template` alone does not, unless it is run with `--api-versions kueue.x-k8s.io/v1beta2/LocalQueue`. If Kueue is installed or removed later, the change takes effect at the next render.
+- `true` or `false`: they are enabled or disabled, whatever the cluster serves. Any other value stops the rendering.
+
+When they are disabled, the chart passes none of the operator flags above. The two durations are positive Go durations (e.g., `2h`, `90m`): the operator does not start with a value of 0 or less. The capacity and the default bounds of one job are read with the same parser as the runtime classes, then each quantity as a Kubernetes quantity: the operator does not start with a value it cannot read, or with a negative quantity.
+
+### Changes in other components
+
+- **Tenant quotas.** The tenant namespace has two ResourceQuotas: `crownlabs-resource-quota` (the number of instances and the storage) and `crownlabs-resource-quota-instances` (scope `NotTerminating`: CPU, memory and the extended resources). The pods of the instances have no `activeDeadlineSeconds` and are counted as before; the pods of the jobs have one, and are limited by the job queue instead.
+- **Disks for jobs.** Jobs need a ReadWriteMany disk, so set `--job-storage-class`: the instance operator then creates the disk of the environment named by `job.environmentName` ReadWriteMany, with the storage class of the environment if set, or else the flag's, and a job can run on another node while the instance runs. Without the flag, this disk is the same as that of any other instance (ReadWriteOnce, with the storage class of the environment or the default one): the instance works, and its jobs end with `CannotStart`. The default class is not tried with ReadWriteMany, because many classes cannot serve it for a filesystem (e.g. Ceph RBD): the disk would stay pending, and the instance would not start. Existing disks keep their access mode: an instance created before (with a ReadWriteOnce disk) must be created again to run jobs, and its jobs end with `CannotStart`. The reason `DiskInUse` is no longer used.
+- **Deleting an instance.** An Instance with jobs not yet final keeps the finalizer: its container is stopped (0 replicas) and its disk kept. Its jobs still waiting are canceled (`Canceled`): the Job of each is deleted first, and only as it was read, so that a job that Kueue admits meanwhile is not canceled. Those admitted run until they end, then the finalizer is removed and the Instance is deleted. Deleting its CrownJobs removes it at once. The expiration and inactivity controllers of instance-automation skip an Instance being deleted.
+
+### Logs and retention
+
+The log of each job pod is saved in its run folder by the log helper `save-log`, a native sidecar of the pod (an init container with `restartPolicy: Always`, after the one that creates the run folder), so that Kueue and the scheduler count it with the job, and it never waits for a node of its own:
+
+- It runs the script `save-log` of the content-tools image ([provisioning/containers/utils/content-tools](../provisioning/containers/utils/content-tools/scripts/save-log), next to `download` and `upload`), set by `--container-env-content-tools-img` and `--container-env-sidecars-tag` as in the instance operator: its args are `save-log`, and its environment gives the pod (`POD_NAME` and `POD_NAMESPACE`, from the Downward API), the app container (`CONTAINER_NAME`) and the log file (`LOG_FILE`). It is a shell loop around `curl`, with a few lines of Perl. It follows the log of the app container from its start through the API server (`follow=true`) into `runs/<name>/log.txt`, so nothing is lost when the kubelet rotates the log files. Until the app container starts, the API server answers 400 and the loop retries every second; the kubelet starts the app container once the helper runs. A stream that ends before the app container does goes on from the last line saved: the kubelet closes each stream after 4 hours, and a restart of the kubelet or of the API server cuts it. The lines are read with their time (`timestamps=true`), which is not saved, and the next request asks for those after it (`sinceTime`). Lines are lost only if the kubelet rotates them away before they are read, during an interruption or because the app writes faster than the helper reads: a new request reads only the current log file (`containerLogMaxSize`, 10Mi by default). A `log.txt` left by an earlier pod (a replacement pod, or a restart of the helper) is kept as `log-1.txt`, `log-2.txt`, ...: `log.txt` is always the output of the newest pod.
+- The stop signal of the kubelet, which reaches a sidecar only after the app container has ended, tells it that the log is complete: it ends with the first stream that it opens after the signal, within the `terminationGracePeriodSeconds` of the pod (copied from the instance).
+- The pod runs with the ServiceAccount `crownjob-log-reader` of the namespace, which can only read pods and their logs, and `automountServiceAccountToken: false`: its token, the CA and the namespace are mounted only in the helper, at `/var/run/secrets/kubernetes.io/serviceaccount`. The app container gets no token. The controller applies the ServiceAccount, its Role and its RoleBinding before it creates the Job.
+- It mounts the disk of the job at the path of the app container, and runs with the user and group of the pod.
+- It requests 50m of CPU and 64Mi of memory, equal to its limits. They are added to the requests of the job in the job queue (Kueue) and in the check against `limits`, but not in the bound of one job (`jobLimits.resources`).
+
+When the Job ends, the final message says " The output is saved in runs/<name>/log.txt." if the helper of the pod that ran last ended with exit code 0. If the helper was stopped before it ended (e.g., the job wrote tens of MB in its last seconds), it says " The output is saved in runs/<name>/log.txt, but its last lines may be missing.", and " The output could not be saved." in the other cases, both with a `LogsNotSaved` event; if that pod can no longer be read, it says neither. The helper never changes the phase.
+
+Finished Jobs are deleted after `--crownjob-finished-job-ttl`, with their pods and Kueue Workloads: until then, their finished pods keep the disk of an instance in use (`pvc-protection`), and a deleted instance keeps counting against `requests.storage`. CrownJobs are not deleted automatically.
+
+### Access control
+
+- The operator ClusterRole has a CrownJob section, rendered only when the controllers are enabled: the Jobs (including `delete`), the pods (`list`; `get` and `pods/log` are needed to create the Role of the log helpers), the events, the Deployments (read, and watched: `list` and `watch`) and disks (read), the ServiceAccount, Role and RoleBinding of the log helpers, and the Kueue objects (the ClusterQueues, the WorkloadPriorityClasses and the root Cohort are created, patched, watched and deleted; the LocalQueues are created and patched; `get` on `clusterqueues/pendingworkloads` of `visibility.kueue.x-k8s.io` reads the queue positions). Without the `cohorts` rule the operator cannot start its watch, and exits. Its `crownjobs` rule is always rendered, since the operator binds `crownlabs-manage-instances`. The condition `QueueReady` is written through `workspaces/status` (`patch`), which the Workspace rule of the ClusterRole already grants.
+- `crownlabs-manage-instances` lets tenants `get`, `list`, `watch`, `create`, `delete` and `deletecollection` CrownJobs; neither `update` nor `patch` (the `spec` is immutable), nor the `status`. Workspace managers get it in every namespace, as for instances. `crownlabs-view-instances` reads CrownJobs and their status.
+
+### Operational notes
+
+- Before disabling the controllers, delete the CrownJobs that are not final, or their Instances keep the finalizer, which no other component removes.
+- A job and its instance can run at the same time on a ReadWriteMany disk: two nodes appending to the same file on NFS lost lines in our tests, so they should write different files.
+- The log helper needs a content-tools image with the script `save-log`, added with the CrownJob controllers: the tag defaults to the version of the operator, as for the instance operator.
+- If the operator is stopped for longer than the TTL across the end of a Job, the Job is gone when it restarts, and the CrownJob reads "The job was deleted before it ended.".
 
 ## CrownLabs Image List Updater
 

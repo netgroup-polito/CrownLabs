@@ -31,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+	kueuev1beta2 "sigs.k8s.io/kueue/apis/kueue/v1beta2"
 
 	clv1alpha1 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha1"
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -56,6 +57,7 @@ func init() {
 	utilruntime.Must(virtv1.AddToScheme(rscheme))
 	utilruntime.Must(cdiv1beta1.AddToScheme(rscheme))
 	utilruntime.Must(gatewayv1.Install(rscheme))
+	utilruntime.Must(kueuev1beta2.AddToScheme(rscheme))
 }
 
 func main() {
@@ -90,6 +92,7 @@ func main() {
 	var enablePmp bool
 	var enableKeycloak bool
 	var enableImageList bool
+	var enableCrownJob bool
 	flag.BoolVar(&enableTenant, "enable-tenant", false, "Enable the tenant controller.")
 	flag.BoolVar(&enableWorkspace, "enable-workspace", false, "Enable the workspace controller.")
 	flag.BoolVar(&enableInstance, "enable-instance", false, "Enable the instance controller.")
@@ -98,6 +101,7 @@ func main() {
 	flag.BoolVar(&enablePmp, "enable-pmp", false, "Enable the PVC mirror provisioner.")
 	flag.BoolVar(&enableKeycloak, "enable-keycloak", false, "Enable the Keycloak integration.")
 	flag.BoolVar(&enableImageList, "enable-imagelist", false, "Enable the image list updater.")
+	flag.BoolVar(&enableCrownJob, "enable-crownjob", false, "Enable the CrownJob controllers (they require Kueue).")
 
 	var enableActivityTracking bool
 	var activityDebounceInterval time.Duration
@@ -193,6 +197,14 @@ func main() {
 		err := setupSharedVolume(mgr, targetLabel)
 		if err != nil {
 			klog.Fatal(err, "Unable to create sharedvolume controller")
+		}
+	}
+
+	if enableCrownJob {
+		log.Info("Starting the crownjob controllers")
+		err := setupCrownJob(mgr, targetLabel)
+		if err != nil {
+			klog.Fatal(err, "Unable to create crownjob controllers")
 		}
 	}
 

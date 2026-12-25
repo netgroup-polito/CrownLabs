@@ -111,6 +111,24 @@ linters:
       # Kubernetes Client
       - pkg: k8s.io/client-go/kubernetes/scheme
         alias: ""
+      - pkg: k8s.io/client-go/applyconfigurations/core/v1
+        alias: corev1ac
+      - pkg: k8s.io/client-go/applyconfigurations/meta/v1
+        alias: metav1ac
+      - pkg: k8s.io/client-go/applyconfigurations/rbac/v1
+        alias: rbacv1ac
+
+      # Kueue
+      - pkg: sigs.k8s.io/kueue/apis/kueue/v1beta2
+        alias: kueuev1beta2
+      - pkg: sigs.k8s.io/kueue/client-go/applyconfiguration/kueue/v1beta2
+        alias: kueueac
+      - pkg: sigs.k8s.io/kueue/pkg/controller/constants
+        alias: kueueconstants
+      - pkg: sigs.k8s.io/kueue/client-go/clientset/versioned
+        alias: kueueclientset
+      - pkg: sigs.k8s.io/kueue/client-go/clientset/versioned/typed/visibility/v1beta2
+        alias: kueuevisibility
       
       # KubeVirt
       - pkg: kubevirt.io/api/core/v1
