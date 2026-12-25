@@ -63,7 +63,7 @@ const (
 	// ReasonCanceled -> the Instance was deleted before the job was admitted.
 	ReasonCanceled = "Canceled"
 
-	// ReasonLogsNotSaved -> the reason of the event recorded when the log of a job pod could not be saved.
+	// ReasonLogsNotSaved -> the reason of the event recorded when the log of a job pod could not be saved completely.
 	// It never changes the phase of the CrownJob.
 	ReasonLogsNotSaved = "LogsNotSaved"
 )
@@ -101,8 +101,9 @@ const (
 	msgNameInUse        = "An earlier job with the same name is still being deleted: your job will start after it."
 	msgCanceled         = "The instance %s was deleted before your job started."
 	msgLogSaved         = " The output is saved in %s."
+	msgLogCut           = " The output is saved in %s, but its last lines may be missing."
 	msgLogNotSaved      = " The output could not be saved."
-	msgLogsNotSaved     = "The output of the job could not be saved in %s: %s."
+	msgLogsNotSaved     = "The output of the job could not be saved completely in %s: %s."
 	msgStarting         = "Your job is starting."
 	msgStartingDownload = "Your job is starting (downloading the image)."
 	msgStartingPullFail = "Your job is starting (the image cannot be downloaded: retrying)."
@@ -168,6 +169,9 @@ const (
 	// of the API server (the CRD allows 32768 characters).
 	maxConditionMessageLength = 2048
 
+	// exitCodeKilled -> the exit code of a container stopped with SIGKILL (128 + 9), e.g., at the end of the grace period
+	// of its pod.
+	exitCodeKilled = 137
 	// podReasonDeadlineExceeded -> the reason set by the kubelet on a pod that exceeded its activeDeadlineSeconds.
 	podReasonDeadlineExceeded = "DeadlineExceeded"
 	// containerReasonErrImagePull and containerReasonImagePullBackOff -> the reasons of a container waiting for an image

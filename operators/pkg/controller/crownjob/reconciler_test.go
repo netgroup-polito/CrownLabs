@@ -931,7 +931,7 @@ var _ = Describe("The CrownJob controller", func() {
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed, Reason: "Evicted", Message: "The node was low on resource: memory.",
 					InitContainerStatuses: []corev1.ContainerStatus{terminated(forge.CrownJobRunFolderContainerName, 0), terminated(forge.CrownJobLogHelperContainerName, 137)},
 					ContainerStatuses:     []corev1.ContainerStatus{terminated(envName, 137)}},
-				reason: crownjob.ReasonCannotStart, message: "The job could not start: Evicted: The node was low on resource: memory. The output could not be saved."}),
+				reason: crownjob.ReasonCannotStart, message: "The job could not start: Evicted: The node was low on resource: memory. The output is saved in runs/<name>/log.txt, but its last lines may be missing."}),
 			Entry("the pod was rejected by the kubelet", failureCase{
 				jobReason: batchv1.JobReasonBackoffLimitExceeded, jobMessage: "Job has reached the specified backoff limit",
 				pod: &corev1.PodStatus{Phase: corev1.PodFailed, Reason: "UnexpectedAdmissionError",

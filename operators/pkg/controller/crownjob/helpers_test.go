@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -92,7 +93,7 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 		return fmt.Sprintf(" The output is saved in runs/%s/log.txt.", cj.Name)
 	}
 	notSavedEvent := func(cj *clv1alpha2.CrownJob, detail string) string {
-		return fmt.Sprintf("Warning LogsNotSaved The output of the job could not be saved in runs/%s/log.txt: %s.", cj.Name, detail)
+		return fmt.Sprintf("Warning LogsNotSaved The output of the job could not be saved completely in runs/%s/log.txt: %s.", cj.Name, detail)
 	}
 
 	Describe("Applying the log reader before the Job", func() {
@@ -231,19 +232,23 @@ var _ = Describe("Saving the log of the job pods with the save-log sidecar (P21)
 				"Normal Completed Your job finished successfully."))
 		})
 
-		DescribeTable("Should say that the output could not be saved when save-log did not end with exit code 0",
-			func(helper *corev1.ContainerStatus, detail string) {
+		// A helper that was stopped has saved what it had read: the last lines may be missing, not the whole output.
+		const cut, lost = " The output is saved in runs/<name>/log.txt, but its last lines may be missing.", " The output could not be saved."
+		DescribeTable("Should say what is missing when save-log did not end with exit code 0",
+			func(helper *corev1.ContainerStatus, sentence, detail string) {
 				cj, job := startJob("inst", sh)
 				createJobPod(job, job.Name+"-a", helper, terminated(envName, 0))
 				completeJob(job)
 				reconcileCrownJob(cj)
-				expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted, "Your job finished successfully. The output could not be saved.")
+				expectPhase(cj, clv1alpha2.CrownJobPhaseSucceeded, crownjob.ReasonCompleted,
+					"Your job finished successfully."+strings.ReplaceAll(sentence, "<name>", cj.Name))
 				Expect(drainEvents()).To(ContainElement(notSavedEvent(cj, detail)))
 			},
-			Entry("killed (137)", helperStatus(terminated("", 137)), "the container save-log ended with exit code 137"),
-			Entry("still running", helperStatus(running("")), "the container save-log had not ended"),
-			Entry("waiting", helperStatus(waiting("", "ContainerCreating")), "the container save-log did not run"),
-			Entry("no status", nil, "the container save-log did not run"),
+			Entry("killed (137)", helperStatus(terminated("", 137)), cut, "the container save-log ended with exit code 137"),
+			Entry("still running", helperStatus(running("")), cut, "the container save-log had not ended"),
+			Entry("not started (128)", helperStatus(terminated("", 128)), lost, "the container save-log ended with exit code 128"),
+			Entry("waiting", helperStatus(waiting("", "ContainerCreating")), lost, "the container save-log did not run"),
+			Entry("no status", nil, lost, "the container save-log did not run"),
 		)
 
 		It("Should read save-log of the pod that ran last: a replacement pod decides", func() {

@@ -30,8 +30,9 @@ import (
 // The log of every job pod is saved into the run folder by its log helper, a native sidecar of the pod (see
 // forge.CrownJobBatchJob), which reads it through the API server with the ServiceAccount of the log reader of the
 // namespace. The helper never changes the phase of the CrownJob: when the Job ends, the status of the helper of the pod
-// that ran last adds a sentence to the terminal message (that the output is saved, or could not be saved, with a
-// LogsNotSaved event). The pod phase becomes terminal only once all its containers, the helper included, have stopped.
+// that ran last adds a sentence to the terminal message (that the output is saved, or that its last lines may be missing
+// or it could not be saved, with a LogsNotSaved event). The pod phase becomes terminal only once all its containers, the
+// helper included, have stopped.
 
 // applyLogReader applies the ServiceAccount, Role and RoleBinding of the log reader of the given namespace, shared by
 // its job pods. It must be done before a Job is created: a pod naming a missing ServiceAccount is refused.
@@ -54,33 +55,41 @@ func (r *Reconciler) applyLogReader(ctx context.Context, namespace string) error
 
 // logSentence returns the sentence ending the terminal message of a job, read from the log helper of the given pod, the
 // one that ran last (the controller cannot read the disk): that the output is saved in its log file if the helper ended
-// with exit code 0, or else that it could not be saved, with the reason for the LogsNotSaved event. Both are empty if
-// the pod can no longer be read (nil).
+// with exit code 0, that its last lines may be missing if the helper was stopped before it ended (killed with exit code
+// 137, or still running), or else that it could not be saved; the last two with the reason for the LogsNotSaved event.
+// Both are empty if the pod can no longer be read (nil).
 func logSentence(crownJob *clv1alpha2.CrownJob, pod *corev1.Pod) (sentence, notSaved string) {
 	if pod == nil {
 		return "", ""
 	}
-	name := forge.CrownJobLogHelperContainerName
+	name, logFile := forge.CrownJobLogHelperContainerName, forge.CrownJobLogFile(crownJob.Name)
 	for i := range pod.Status.InitContainerStatuses {
 		status := &pod.Status.InitContainerStatuses[i]
 		if status.Name != name {
 			continue
 		}
-		switch {
-		case status.State.Terminated != nil && status.State.Terminated.ExitCode == 0:
-			return fmt.Sprintf(msgLogSaved, forge.CrownJobLogFile(crownJob.Name)), ""
-		case status.State.Terminated != nil:
-			return msgLogNotSaved, fmt.Sprintf("the container %s ended with exit code %d", name, status.State.Terminated.ExitCode)
-		case status.State.Running != nil:
-			return msgLogNotSaved, fmt.Sprintf("the container %s had not ended", name)
+		if status.State.Running != nil {
+			return fmt.Sprintf(msgLogCut, logFile), fmt.Sprintf("the container %s had not ended", name)
 		}
-		break
+		if status.State.Terminated == nil {
+			break
+		}
+		code := status.State.Terminated.ExitCode
+		notSaved = fmt.Sprintf("the container %s ended with exit code %d", name, code)
+		switch code {
+		case 0:
+			return fmt.Sprintf(msgLogSaved, logFile), ""
+		case exitCodeKilled:
+			return fmt.Sprintf(msgLogCut, logFile), notSaved
+		default:
+			return msgLogNotSaved, notSaved
+		}
 	}
 	return msgLogNotSaved, fmt.Sprintf("the container %s did not run", name)
 }
 
 // endMessage returns the terminal message of a job: the given message, followed by the sentence about its log, read
-// from the given pod (see logSentence). If the output could not be saved, a LogsNotSaved event is recorded.
+// from the given pod (see logSentence). If the output may not be saved completely, a LogsNotSaved event is recorded.
 func (r *Reconciler) endMessage(crownJob *clv1alpha2.CrownJob, pod *corev1.Pod, message string) string {
 	sentence, notSaved := logSentence(crownJob, pod)
 	if notSaved != "" {
