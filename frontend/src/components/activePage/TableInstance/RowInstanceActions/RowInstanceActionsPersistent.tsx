@@ -28,7 +28,7 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
   instance,
   workspaceAvailableQuota,
 }) => {
-  const { status } = instance;
+  const { status, running } = instance;
 
   const font22px = { fontSize: '22px' };
 
@@ -66,8 +66,9 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
     );
   }, [instance, workspaceAvailableQuota]);
 
-  return status === InstanceStatusPhase.Ready ||
-    status === InstanceStatusPhase.ResourceQuotaExceeded ? (
+  // An instance that is on can be powered off in every phase, also if it is
+  // still starting: it may never become ready.
+  return running && status !== InstanceStatusPhase.Off ? (
     <Tooltip placement="top" title="Power off">
       <Button
         loading={disabled}
