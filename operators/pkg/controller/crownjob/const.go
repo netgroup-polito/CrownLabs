@@ -44,6 +44,9 @@ const (
 	ReasonNameInUse = "NameInUse"
 	// ReasonAdmitted -> the job has been admitted by the queue, and its pod is not running yet.
 	ReasonAdmitted = "Admitted"
+	// ReasonWaitingForNode -> the job has been admitted by the queue, but no node has room for its pod: Kueue counts the
+	// jobs only, and the instances may use the resources (e.g., the GPUs) of the nodes.
+	ReasonWaitingForNode = "WaitingForNode"
 	// ReasonRunning -> the pod of the job is running.
 	ReasonRunning = "Running"
 	// ReasonCompleted -> the job has completed successfully.
@@ -52,7 +55,8 @@ const (
 	ReasonTimeLimit = "TimeLimit"
 	// ReasonExitCode -> the app container of the job ended with a non-zero exit code.
 	ReasonExitCode = "ExitCode"
-	// ReasonCannotStart -> the job cannot start (refused before the Job exists, or its pod was rejected).
+	// ReasonCannotStart -> the job cannot start (refused before the Job exists, its pod was rejected, or no node had room
+	// for it until the deadline of the Job).
 	ReasonCannotStart = "CannotStart"
 	// ReasonError -> the job failed for another reason.
 	ReasonError = "Error"
@@ -102,12 +106,14 @@ const (
 	msgStarting         = "Your job is starting."
 	msgStartingDownload = "Your job is starting (downloading the image)."
 	msgStartingPullFail = "Your job is starting (the image cannot be downloaded: retrying)."
+	msgWaitingForNode   = "Your job is starting (waiting for a free node)."
 	msgRunning          = "Your job is running."
 	msgCompleted        = "Your job finished successfully."
 	msgTimeLimit        = "Your job was stopped because it reached its time limit (%s, set-up included)."
 	msgExitCode         = "Your job ended with exit code %d."
 	msgRunFolder        = "The folder %s could not be created on the disk of the instance (exit code %d)."
 	msgPodRejected      = "The job could not start: %s."
+	msgNoNodeInTime     = "The job could not start: no node was free in time."
 	msgJobFailed        = "The job failed: %s."
 	msgJobFailedEmpty   = "The job failed."
 	msgJobDeleted       = "The job was deleted before it ended."

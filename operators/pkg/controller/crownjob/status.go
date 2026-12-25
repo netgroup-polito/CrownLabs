@@ -54,6 +54,11 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 		if err != nil {
 			return ctrl.Result{}, err
 		}
+		if failed.Reason == batchv1.JobReasonDeadlineExceeded && waitsForNode(crownJob, pod) {
+			// No container ran: there is no output to speak of.
+			setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, ReasonCannotStart, msgNoNodeInTime)
+			return ctrl.Result{}, nil
+		}
 		reason, message := failureStatus(job, failed, pod)
 		setStatus(crownJob, clv1alpha2.CrownJobPhaseFailed, reason, r.endMessage(crownJob, pod, message))
 		return ctrl.Result{}, nil
@@ -95,17 +100,41 @@ func (r *Reconciler) observeJob(ctx context.Context, crownJob *clv1alpha2.CrownJ
 		// the job is not starting again. A new pod that replaces it (e.g., after an eviction) is starting instead.
 		return ctrl.Result{RequeueAfter: requeueWaiting}, nil
 	}
-	message := msgStarting
-	switch r.imagePull(ctx, pod) {
-	case imagePullInProgress:
-		message = msgStartingDownload
-	case imagePullFailing:
-		message = msgStartingPullFail
-	case imagePullNone:
-	}
-	setStatus(crownJob, clv1alpha2.CrownJobPhaseStarting, ReasonAdmitted, message)
+	reason, message := r.startingStatus(ctx, crownJob, pod)
+	setStatus(crownJob, clv1alpha2.CrownJobPhaseStarting, reason, message)
 	crownJob.Status.Deadline = nil
 	return ctrl.Result{RequeueAfter: requeueWaiting}, nil
+}
+
+// startingStatus returns the reason and the message of an admitted job, given its pod, which is not ready yet (nil if
+// the Job has none).
+func (r *Reconciler) startingStatus(ctx context.Context, crownJob *clv1alpha2.CrownJob, pod *corev1.Pod) (reason, message string) {
+	if waitsForNode(crownJob, pod) {
+		return ReasonWaitingForNode, msgWaitingForNode
+	}
+	switch r.imagePull(ctx, pod) {
+	case imagePullInProgress:
+		return ReasonAdmitted, msgStartingDownload
+	case imagePullFailing:
+		return ReasonAdmitted, msgStartingPullFail
+	case imagePullNone:
+	}
+	return ReasonAdmitted, msgStarting
+}
+
+// waitsForNode returns whether the scheduler found no node for the given pod of an admitted job, the last time it tried.
+// Without a pod (nil), the last status of the CrownJob still holds: at its deadline, the Job deletes its pod a moment
+// before it fails.
+func waitsForNode(crownJob *clv1alpha2.CrownJob, pod *corev1.Pod) bool {
+	if pod == nil {
+		return crownJob.Status.Reason == ReasonWaitingForNode
+	}
+	for i := range pod.Status.Conditions {
+		if condition := &pod.Status.Conditions[i]; condition.Type == corev1.PodScheduled {
+			return condition.Status == corev1.ConditionFalse && condition.Reason == corev1.PodReasonUnschedulable
+		}
+	}
+	return false
 }
 
 // isRunningPod returns whether the given pod is the one whose start defined the deadline of the CrownJob.
