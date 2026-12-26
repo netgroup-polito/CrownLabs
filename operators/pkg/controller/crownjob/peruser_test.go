@@ -15,6 +15,8 @@
 package crownjob_test
 
 import (
+	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +38,17 @@ import (
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 )
 
+// reversedClient lists the CrownJobs in the reverse order.
+type reversedClient struct{ client.Client }
+
+func (c reversedClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	err := c.Client.List(ctx, list, opts...)
+	if crownJobs, ok := list.(*clv1alpha2.CrownJobList); ok {
+		slices.Reverse(crownJobs.Items)
+	}
+	return err
+}
+
 var _ = Describe("The per-user limits", Ordered, func() {
 	q := resource.MustParse
 	const (
@@ -43,6 +56,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		member, other  = "tenant-pu", "tenant-pu-other"
 		limitCPU       = "1500m"
 		jobCPU, bigCPU = "1", "2"
+		smallCPU       = "500m"
 	)
 
 	BeforeAll(func() {
@@ -68,6 +82,7 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		}
 		createTemplate("tpl-pu", wsCPU, withCPU(jobCPU), 1, 50)
 		createTemplate("tpl-pu-big", wsCPU, withCPU(bigCPU), 1, 50)
+		createTemplate("tpl-pu-small", wsCPU, withCPU(smallCPU), 1, 50)
 		createTemplate("tpl-pu-n", wsJobs, withCPU(jobCPU), 1, 50)
 		createInstance(tenantNamespace, "inst-pu", "tpl-pu", member, true)
 		// A second instance of the same member: two jobs of two instances do not race on the finalizer of one instance.
@@ -196,6 +211,47 @@ var _ = Describe("The per-user limits", Ordered, func() {
 		Expect(reasons).To(ConsistOf(crownjob.ReasonInQueue, crownjob.ReasonUserLimitReached))
 	})
 
+	// atOnce reconciles two CrownJobs at the same time, and returns how many of their first reads of an Instance did not
+	// meet the other one: none if they run side by side, one if the second CrownJob waits for the first.
+	atOnce := func(timeout time.Duration, a, b *clv1alpha2.CrownJob) int {
+		barrier := &barrierReader{Reader: crownJobReconciler.APIReader, both: make(chan struct{}), timeout: timeout,
+			heldGet: func(obj client.Object) bool { _, instance := obj.(*clv1alpha2.Instance); return instance }}
+		var wg sync.WaitGroup
+		for _, cj := range []*clv1alpha2.CrownJob{a, b} {
+			wg.Add(1)
+			go func(cj *clv1alpha2.CrownJob) {
+				defer GinkgoRecover()
+				defer wg.Done()
+				reconciler := crownJobReconciler
+				reconciler.APIReader = barrier
+				_, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(cj)})
+				Expect(err).ToNot(HaveOccurred())
+			}(cj)
+		}
+		wg.Wait()
+		return barrier.timeouts
+	}
+
+	It("Should handle the new jobs of one user one at a time: none of them finds the Instance changed by another", func() {
+		// The finalizer of a new Instance comes with its first job.
+		createInstance(tenantNamespace, "inst-pu-new", "tpl-pu-small", member, true)
+		a, b := named(tenantNamespace, "pu-new-a", "inst-pu-new"), named(tenantNamespace, "pu-new-b", "inst-pu-new")
+		DeferCleanup(deleteAll, a, b)
+		Expect(atOnce(time.Second, a, b)).To(Equal(1))
+		for _, cj := range []*clv1alpha2.CrownJob{a, b} {
+			Expect(hasJob(cj)).To(BeTrue())
+			Expect(crownJobStatus(cj).Reason).To(Equal(crownjob.ReasonInQueue))
+		}
+	})
+
+	It("Should handle the new jobs of two users side by side (the control)", func() {
+		a, o := named(tenantNamespace, "pu-side-a", "inst-pu"), named(otherNamespace, "pu-side-o", "inst-pu")
+		DeferCleanup(deleteAll, a, o)
+		Expect(atOnce(20*time.Second, a, o)).To(Equal(0))
+		Expect(hasJob(a)).To(BeTrue())
+		Expect(hasJob(o)).To(BeTrue())
+	})
+
 	Describe("The watch on the Jobs of the job queues", func() {
 		queued := func(labels map[string]string) *batchv1.Job {
 			return &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "j", Namespace: tenantNamespace, Labels: labels}}
@@ -212,15 +268,19 @@ var _ = Describe("The per-user limits", Ordered, func() {
 			Expect(crownjob.MemberJobChanged.Create(event.CreateEvent{Object: queued(map[string]string{"kueue.x-k8s.io/queue-name": "other"})})).To(BeFalse())
 		})
 
-		It("Should map a Job to the held CrownJobs of its namespace only", func() {
-			a, b := named(tenantNamespace, "pu-map-a", "inst-pu"), named(tenantNamespace, "pu-map-b", "inst-pu")
-			DeferCleanup(deleteAll, a, b)
-			reconcileCrownJob(a)
-			reconcileCrownJob(b)
+		It("Should map a Job to the held CrownJobs of its namespace only, the oldest first", func() {
+			a, b, c := named(tenantNamespace, "pu-map-a", "inst-pu"), named(tenantNamespace, "pu-map-b", "inst-pu"), named(tenantNamespace, "pu-map-c", "inst-pu")
+			DeferCleanup(deleteAll, a, b, c)
+			for _, cj := range []*clv1alpha2.CrownJob{a, b, c} {
+				reconcileCrownJob(cj)
+			}
 			held(b, fullMessage)
-			requests := crownjob.HeldCrownJobs(&crownJobReconciler, ctx, queued(inQueue))
-			Expect(requests).To(HaveLen(1))
-			Expect(requests[0].Name).To(Equal("pu-map-b"))
+			held(c, fullMessage)
+			// The cache lists the CrownJobs in any order.
+			reconciler := crownJobReconciler
+			reconciler.Client = reversedClient{Client: crownJobReconciler.Client}
+			Expect(crownjob.HeldCrownJobs(&reconciler, ctx, queued(inQueue))).To(Equal([]ctrl.Request{
+				{NamespacedName: client.ObjectKeyFromObject(b)}, {NamespacedName: client.ObjectKeyFromObject(c)}}))
 		})
 	})
 })

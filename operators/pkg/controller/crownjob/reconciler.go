@@ -251,6 +251,11 @@ func isLeftover(job *batchv1.Job, crownJob *clv1alpha2.CrownJob) bool {
 func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJob) (ctrl.Result, error) {
 	log := ctrl.LoggerFrom(ctx)
 
+	// The new jobs of one tenant are handled one at a time, from the first read to the creation of the Job, also with
+	// several workers: see tenantLocks.
+	unlock := tenantLocks.lock(crownJob.Namespace)
+	defer unlock()
+
 	inputs, err := r.gatherJobInputs(ctx, crownJob)
 	var cannotStart *forge.CannotStartError
 	switch {
@@ -303,9 +308,7 @@ func (r *Reconciler) createJob(ctx context.Context, crownJob *clv1alpha2.CrownJo
 	}
 
 	// The per-user limits in force: the jobs of the member in the queue of the Workspace, waiting or running, plus this
-	// one, must fit, and the older held jobs of the member go first. The member's lock is held until the Job is created.
-	unlock := memberLocks.lock(memberKey(crownJob.Namespace, inputs.workspace.Name))
-	defer unlock()
+	// one, must fit, and the older held jobs of the member go first.
 	if hold, err := r.checkPerUser(ctx, crownJob, inputs, job); err != nil {
 		log.Error(err, "failed checking the per-user limits")
 		return ctrl.Result{}, err

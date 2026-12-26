@@ -37,16 +37,43 @@ import (
 	"github.com/netgroup-polito/CrownLabs/operators/pkg/forge"
 )
 
-// barrierReader holds every List of ClusterQueues (or of the kind that held selects) until two of them have arrived, or
-// until the timeout: two reconciles that are not serialized both read before either writes, while serialized ones never
-// meet (the second one arrives after the first one ends, and waits for the timeout only).
+// barrierReader holds every List of ClusterQueues (or of the kind that held selects), and every Get that heldGet selects,
+// until two of them have arrived, or until the timeout: two reconciles that are not serialized both read before either
+// writes, while serialized ones never meet (the second one arrives after the first one ends, and waits for the timeout
+// only). timeouts counts the reads that nobody met.
 type barrierReader struct {
 	client.Reader
-	mu      sync.Mutex
-	arrived int
-	both    chan struct{}
-	timeout time.Duration
-	held    func(client.ObjectList) bool
+	mu       sync.Mutex
+	arrived  int
+	timeouts int
+	both     chan struct{}
+	timeout  time.Duration
+	held     func(client.ObjectList) bool
+	heldGet  func(client.Object) bool
+}
+
+func (b *barrierReader) meet() {
+	b.mu.Lock()
+	b.arrived++
+	if b.arrived == 2 {
+		close(b.both)
+	}
+	b.mu.Unlock()
+	select {
+	case <-b.both:
+	case <-time.After(b.timeout):
+		b.mu.Lock()
+		b.timeouts++
+		b.mu.Unlock()
+	}
+}
+
+func (b *barrierReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	err := b.Reader.Get(ctx, key, obj, opts...)
+	if b.heldGet != nil && b.heldGet(obj) {
+		b.meet()
+	}
+	return err
 }
 
 func (b *barrierReader) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
@@ -55,16 +82,7 @@ func (b *barrierReader) List(ctx context.Context, list client.ObjectList, opts .
 		queues = b.held(list)
 	}
 	if queues {
-		b.mu.Lock()
-		b.arrived++
-		if b.arrived == 2 {
-			close(b.both)
-		}
-		b.mu.Unlock()
-		select {
-		case <-b.both:
-		case <-time.After(b.timeout):
-		}
+		b.meet()
 	}
 	return b.Reader.List(ctx, list, opts...)
 }

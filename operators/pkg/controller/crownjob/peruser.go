@@ -56,15 +56,12 @@ func (k *keyedMutex) lock(key string) func() {
 	return m.Unlock
 }
 
-// memberLocks serializes, for each member of each Workspace (a tenant namespace and a Workspace), the count of its jobs
-// and the creation of a Job: two CrownJobs of the same member reconciled at the same time must not both take the same
-// free part of the per-user limits. One operator runs the CrownJob controller at a time (leader election).
-var memberLocks keyedMutex
-
-// memberKey returns the key of the lock of the member of a Workspace.
-func memberKey(namespace, workspace string) string {
-	return workspace + "/" + namespace
-}
+// tenantLocks serializes the creation of the Jobs of each tenant (the key is its namespace). Two CrownJobs of the same
+// tenant reconciled at the same time must not both take the same free part of the per-user limits. And the jobs sent
+// together keep their order: without the lock, those that read the Instance before the first one adds its finalizer
+// find it changed, and try again a second later, behind the others. The jobs of different tenants do not wait for each
+// other. One operator runs the CrownJob controller at a time (leader election).
+var tenantLocks keyedMutex
 
 // perUserHold is the status of a job that the per-user limits hold, with no Job.
 type perUserHold struct {
@@ -73,7 +70,7 @@ type perUserHold struct {
 }
 
 // checkPerUser checks the per-user limits in force of the Workspace for the given job, which counts the given resources;
-// the caller holds the lock of the member. It returns how the job is held, or nil if its Job can be created: the
+// the caller holds the lock of the tenant. It returns how the job is held, or nil if its Job can be created: the
 // member's jobs in the queue of the Workspace, waiting or running, plus this one, fit in the limits, and no older job of
 // the member in the Workspace is held.
 func (r *Reconciler) checkPerUser(ctx context.Context, crownJob *clv1alpha2.CrownJob, inputs *jobInputs,
@@ -178,18 +175,24 @@ func isHeld(crownJob *clv1alpha2.CrownJob) bool {
 
 // heldCrownJobs maps a Job of a job queue to the held CrownJobs of its namespace: when one of the Jobs of a member ends
 // or is deleted, the per-user limits may allow the next one; when one is created (a held job released), the next one of
-// the member checks again whether it fits too.
+// the member checks again whether it fits too. The oldest comes first: it is the one to release, and they are checked one
+// at a time.
 func (r *Reconciler) heldCrownJobs(ctx context.Context, obj client.Object) []reconcile.Request {
 	var crownJobs clv1alpha2.CrownJobList
 	if err := r.List(ctx, &crownJobs, client.InNamespace(obj.GetNamespace())); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "failed listing the crownjobs of a namespace", "namespace", obj.GetNamespace())
 		return nil
 	}
-	var requests []reconcile.Request
+	var held []clv1alpha2.CrownJob
 	for i := range crownJobs.Items {
 		if isHeld(&crownJobs.Items[i]) {
-			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&crownJobs.Items[i])})
+			held = append(held, crownJobs.Items[i])
 		}
+	}
+	forge.CrownJobSortHeld(held)
+	requests := make([]reconcile.Request, len(held))
+	for i := range held {
+		requests[i] = reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&held[i])}
 	}
 	return requests
 }
