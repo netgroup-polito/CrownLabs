@@ -984,7 +984,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |
 | `--container-env-content-tools-img` | `crownlabs/content-tools` | `operator.configurations.containerEnvironmentOptions.contentToolsImg` |
 | `--container-env-sidecars-tag` | `latest` | `operator.configurations.containerEnvironmentOptions.tag` (empty: the version of the operator) |
-| `--max-concurrent-reconciles-crownjob` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` |
+| `--max-concurrent-reconciles-crownjob` | `1` | `operator.configurations.crownJob.maxConcurrentReconciles` (`8`: the first jobs of a class that starts together do not wait for each other) |
 | `--job-storage-class` (instance operator) | Empty | `instance-operator.configurations.jobStorageClass` |
 
 `features.crownJob` decides whether the chart enables the controllers:
