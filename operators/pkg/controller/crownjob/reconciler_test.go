@@ -115,10 +115,13 @@ func jobCondition(conditionType batchv1.JobConditionType, reason, message string
 		LastProbeTime: now, LastTransitionTime: now}
 }
 
-// failJob sets the status of a failed Job, as the Job controller does (FailureTarget, then Failed).
+// failJob sets the status of a failed Job, as the Job controller does (FailureTarget, then Failed). The start time of a Job
+// that already has one stays: the API server refuses another one.
 func failJob(job *batchv1.Job, reason, message string) {
 	updateJobStatus(job, func(status *batchv1.JobStatus) {
-		status.StartTime = ptr.To(metav1.Now())
+		if status.StartTime == nil {
+			status.StartTime = ptr.To(metav1.Now())
+		}
 		status.Failed = 1
 		status.Conditions = []batchv1.JobCondition{
 			jobCondition(batchv1.JobFailureTarget, reason, message),

@@ -186,14 +186,16 @@ var _ = Describe("An admitted job that no node has room for", func() {
 		// The time limit of the jobs of "inst" is 1h, and the deadline of their Job is 10 minutes more.
 		const hour, margin = int64(3600), int64(600)
 
-		// startPod admits the Job and starts its pod the given seconds later.
+		// startPod admits the Job, unless it is, and starts its pod the given seconds after the admission.
 		startPod := func(job *batchv1.Job, delay int64, ready int32) *corev1.Pod {
-			admitted := metav1.NewTime(time.Now().Add(-3 * time.Hour).Truncate(time.Second))
 			updateJobStatus(job, func(status *batchv1.JobStatus) {
-				status.StartTime, status.Active, status.Ready = &admitted, 1, ptr.To(ready)
+				if status.StartTime == nil {
+					status.StartTime = ptr.To(metav1.NewTime(time.Now().Add(-3 * time.Hour).Truncate(time.Second)))
+				}
+				status.Active, status.Ready = 1, ptr.To(ready)
 			})
 			return createPod(job, &corev1.PodStatus{Phase: corev1.PodPending, Conditions: scheduled(corev1.ConditionTrue, "", ""),
-				StartTime: ptr.To(metav1.NewTime(admitted.Add(time.Duration(delay) * time.Second)))})
+				StartTime: ptr.To(metav1.NewTime(job.Status.StartTime.Add(time.Duration(delay) * time.Second)))})
 		}
 		jobDeadline := func(job *batchv1.Job) int64 {
 			current, err := getJob(job.Name)
