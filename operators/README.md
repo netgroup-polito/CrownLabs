@@ -569,7 +569,7 @@ A Workspace runs jobs only if it has `jobOptions`:
 - `priority`, from 0 to 10000 (default 100), the priority of all the jobs of the Workspace: when jobs of several Workspaces wait for the same shared resources, the job with the higher value is admitted first. The operator creates one Kueue `WorkloadPriorityClass` per Workspace, named `workspace-<name of the Workspace>`, with this value: it orders the jobs in the queues of Kueue, and does not change the priority of their pods.
 - `queueLimits`, required: the limits of the job queue, named like the requests and limits of a container:
   - `limits`, required, with at least one resource: the most that all the jobs of the Workspace may use at the same time;
-  - `requests`: the resources reserved for the jobs of the Workspace; the operator checks that requests do not exceed limits;
+  - `requests`: the resources reserved for the jobs of the Workspace; the operator checks that requests do not exceed limits, and that they list cpu and memory when the job queues share them (see [The shared job capacity](#the-shared-job-capacity));
   - `jobLimits`: the most that one job may run (`maxRunTime`) and ask for (`resources`);
   - `perUser`: the limits of each member.
 - `overrideWindows`: each window changes some limits during given hours of given days. Every field set in `overrides` (`limits`, `requests`, `jobLimits`, `perUser`) replaces the default of `queueLimits` as a whole, without merging the content, and the omitted fields keep the default. `limits` is required only in `queueLimits`, not in `overrides`.
@@ -900,11 +900,12 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 | `False` | `NameTooLong` | The name of the Workspace is too long for the label values of its Jobs, which name its job queue and its priority class: both are applied, but every CrownJob is refused (`CannotStart`). This reason takes precedence over `ApplyFailed`. |
 | `False` | `ApplyFailed` | The priority class, the ClusterQueue or the root Cohort could not be applied: the message names the object and the error of the API server, and the Workspace is reconciled again. |
 | `False` | `RequestsAboveLimits` | The `requests` of the job queue exceed its `limits` (a resource other than cpu and memory that `limits` does not list cannot be requested): the message names the resource and both values. The ClusterQueue keeps its quotas, or is not created. |
+| `False` | `RequestsIncomplete` | With `cpu` or `memory` in the job capacity, the `requests` of the job queue reserve another resource of the capacity without them, and would give its jobs no precedence (see [The shared job capacity](#the-shared-job-capacity)): the message names what is reserved, what is missing and, if it is the one in force, the override window. The ClusterQueue keeps its quotas, or is not created. |
 | `False` | `RequestsDoNotFit` | With a job capacity, the `requests` of the job queue grow beyond what the other job queues leave free (the nominal quotas of their ClusterQueues, as they are): the message names the resource, the amount asked, the amount free and the capacity. The ClusterQueue keeps its quotas, or is not created; the Workspace is reconciled again when another job queue changes. |
 | `False` | `WindowDoesNotFit` | The override window in force grows the `requests` of the job queue beyond what the other job queues leave free: the message names the window and the resource. Windows are best effort: the ClusterQueue keeps its quotas until the window ends, and the defaults apply again then. |
 
 - The condition is removed with `jobOptions`.
-- `NameTooLong` takes precedence over `RequestsAboveLimits` and `RequestsDoNotFit`; `ApplyFailed` is reported as soon as an apply fails.
+- `NameTooLong` takes precedence over `RequestsAboveLimits`, `RequestsIncomplete` and `RequestsDoNotFit`; `ApplyFailed` is reported as soon as an apply fails.
 - When the job capacity is lowered below what the job queues already request, they keep their quotas (and `True`): only a new queue, or larger requests, are refused.
 - It is written only when it changes: `lastTransitionTime` changes only with `status`, and `observedGeneration` is the generation of the Workspace.
 - It is written through the status subresource with a merge patch from the Workspace as read, as the instance and shared volume controllers write their statuses: the patch holds only the conditions, so the fields written by another client meanwhile are kept. The workspace controller writes the rest of the status with an update.
@@ -913,17 +914,26 @@ For each Workspace with `jobOptions`, `crownjob-queue` applies the Kueue Workloa
 
 #### The shared job capacity
 
-`--crownjob-capacity` (e.g., `cpu=64,memory=256Gi,nvidia.com/gpu=8`; Helm `operator.configurations.crownJob.capacity`) is the job capacity: the resources that the jobs of all the Workspaces share. Empty, the default, nothing is shared: each ClusterQueue has the `limits` of its Workspace as nominal quota, with no Cohort, and the `requests` are only checked against the `limits`. With a capacity, the job queues share one pool, the root Kueue Cohort `crownlabs-jobs`, and for each resource of the capacity:
+`--crownjob-capacity` (e.g., `nvidia.com/gpu=8`; Helm `operator.configurations.crownJob.capacity`) is the job capacity: the resources that the jobs of all the Workspaces share. Empty, the default, nothing is shared: each ClusterQueue has the `limits` of its Workspace as nominal quota, with no Cohort, and the `requests` are only checked against the `limits`. With a capacity, the job queues share one pool, the root Kueue Cohort `crownlabs-jobs`, and for each resource of the capacity:
 
 - the nominal quota of the Cohort is the capacity minus the `requests` in force of all the job queues;
 - the ClusterQueue of each Workspace is a member of the Cohort, with its `requests` in force as nominal quota (0 if absent) and `limits - requests` as borrowing limit (unset when `limits` does not list cpu or memory); its lending limit is unset, so an idle reservation is lent to the other Workspaces;
 - a resource outside the capacity is not shared: its nominal quota is the `limits`, with a borrowing limit of 0.
 
-The ClusterQueues admit in `BestEffortFIFO` order, with no preemption: a running job is never stopped, and a reservation that another Workspace borrowed comes back as its jobs end. The quotas change in two phases, so that the pool never holds more than the capacity: first what goes down (the Cohort when the `requests` of a Workspace grow, its ClusterQueue when they shrink), then what goes up. The requests of the other queues are read from their ClusterQueues, as they are, under one lock, so that two Workspaces never take the same free part of the capacity; a change of any ClusterQueue, or of the Cohort, reconciles every job queue. Without a capacity, a Cohort `crownlabs-jobs` with the managed-by label of the job queues is deleted.
+The ClusterQueues admit in `BestEffortFIFO` order, with no preemption: a running job is never stopped, and a reservation that another Workspace borrowed comes back as its jobs end.
+
+When something becomes free, Kueue takes the first job of each job queue, and admits first the jobs that borrow nothing, then those with the higher priority, then the oldest. A job borrows as soon as *one* of its resources is above what is left of the `requests` of its Workspace, so a reservation has to cover all that its jobs ask for among the shared resources:
+
+- With `cpu` and `memory` in the capacity, a Workspace that reserves only its GPUs would gain nothing: each of its jobs would borrow its cpu and memory, and wait behind the older jobs of the other Workspaces. Such `requests` are refused (`RequestsIncomplete`). They should hold the cpu and memory of the reserved jobs, with those of the log helper (50m and 64Mi for each job).
+- It is simpler to list in the capacity only what is scarce, usually the GPUs: then `requests: {nvidia.com/gpu: 2}` is enough, and cpu and memory are bounded by the `limits` of each Workspace.
+
+The jobs of a Workspace start in the order of their creation (those of the same second in any order; a job that needs more than what is free can be passed by a smaller one). There is no such order between two Workspaces: each job queue has one turn at a time, so when two GPUs become free together, two Workspaces with waiting jobs get one each.
+
+The quotas change in two phases, so that the pool never holds more than the capacity: first what goes down (the Cohort when the `requests` of a Workspace grow, its ClusterQueue when they shrink), then what goes up. The requests of the other queues are read from their ClusterQueues, as they are, under one lock, so that two Workspaces never take the same free part of the capacity; a change of any ClusterQueue, or of the Cohort, reconciles every job queue. Without a capacity, a Cohort `crownlabs-jobs` with the managed-by label of the job queues is deleted.
 
 For example, with `cpu=8`, Workspace A with `requests: {cpu: 2}` and `limits: {cpu: 6}`, and Workspace B with `requests: {cpu: 3}` and `limits: {cpu: 4}`: the Cohort has `8 - 2 - 3 = 3`; A's ClusterQueue has a nominal quota of 2 and a borrowing limit of 4, B's 3 and 1. While B is idle, A can run 6 cpu of jobs (its 2, plus 4 borrowed from the pool and from B's idle reservation); a job of B then waits (`GuaranteeInUse`) until enough of A's jobs end. A third Workspace asking for `requests: {cpu: 4}` does not fit (`RequestsDoNotFit`: 3 are free); with `requests: {cpu: 3}` it fits, and the Cohort goes to 0.
 
-The `requests` of a job queue are checked before its ClusterQueue is applied, on the values in force: above its `limits` (`RequestsAboveLimits`), or, with a capacity, growing beyond what the other queues leave free (`RequestsDoNotFit`, or `WindowDoesNotFit` during an override window). The ClusterQueue then keeps its quotas, or is not created, and the Workspace is still created (see [The condition QueueReady](#the-condition-queueready)).
+The `requests` of a job queue are checked before its ClusterQueue is applied, on the values in force: above its `limits` (`RequestsAboveLimits`), or, with a capacity, without the shared cpu or memory (`RequestsIncomplete`), or growing beyond what the other queues leave free (`RequestsDoNotFit`, or `WindowDoesNotFit` during an override window). The ClusterQueue then keeps its quotas, or is not created, and the Workspace is still created (see [The condition QueueReady](#the-condition-queueready)).
 
 #### Override windows
 
@@ -968,7 +978,7 @@ The controllers need Kueue serving `kueue.x-k8s.io/v1beta2` (the operator is bui
 | --- | --- | --- |
 | `--enable-crownjob` | `false` | `operator.configurations.features.crownJob` (`null` by default: detected) |
 | `--crownjob-runtime-classes` | Empty | `operator.configurations.crownJob.runtimeClasses` (e.g. `nvidia.com/gpu=nvidia`) |
-| `--crownjob-capacity` | Empty (nothing shared) | `operator.configurations.crownJob.capacity` (e.g. `cpu=64,memory=256Gi,nvidia.com/gpu=8`) |
+| `--crownjob-capacity` | Empty (nothing shared) | `operator.configurations.crownJob.capacity` (e.g. `nvidia.com/gpu=8`) |
 | `--crownjob-default-max-run-time` | `2h` | `operator.configurations.crownJob.defaultMaxRunTime` |
 | `--crownjob-default-max-resources` | Empty (no bound) | `operator.configurations.crownJob.defaultMaxResources` (e.g. `nvidia.com/gpu=1`) |
 | `--crownjob-finished-job-ttl` | `10m` | `operator.configurations.crownJob.finishedJobTTL` |

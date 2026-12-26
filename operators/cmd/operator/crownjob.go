@@ -48,7 +48,7 @@ func init() {
 	flag.StringVar(&crownJobRuntimeClasses, "crownjob-runtime-classes", "",
 		"The RuntimeClass of the jobs that request a given resource, as a comma-separated list of resource=runtimeClass (e.g., nvidia.com/gpu=nvidia)")
 	flag.StringVar(&crownJobCapacity, "crownjob-capacity", "",
-		"The job capacity, shared by the job queues of all the Workspaces, as a comma-separated list of resource=quantity (e.g., cpu=64,memory=256Gi,nvidia.com/gpu=8); empty: nothing is shared")
+		"The job capacity, shared by the job queues of all the Workspaces, as a comma-separated list of resource=quantity (e.g., nvidia.com/gpu=8); empty: nothing is shared")
 	flag.DurationVar(&crownJobDefaultMaxRunTime, "crownjob-default-max-run-time", 2*time.Hour,
 		"The maximum run time of a job when neither its Template nor its Workspace set one (a positive Go duration, e.g., 2h, 90m)")
 	flag.StringVar(&crownJobDefaultMaxResources, "crownjob-default-max-resources", "",

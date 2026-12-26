@@ -81,6 +81,10 @@ const (
 	// QueueReasonRequestsAboveLimits -> False: the requests of the job queue exceed its limits; the ClusterQueue keeps its
 	// quotas, or is not created.
 	QueueReasonRequestsAboveLimits = "RequestsAboveLimits"
+	// QueueReasonRequestsIncomplete -> False: the requests of the job queue leave out cpu or memory, which every job asks
+	// for and the job queues share, so they would give its jobs no precedence; the ClusterQueue keeps its quotas, or is not
+	// created.
+	QueueReasonRequestsIncomplete = "RequestsIncomplete"
 	// QueueReasonRequestsDoNotFit -> False: the requests of the job queue grow beyond what the other job queues leave free
 	// in the job capacity; the ClusterQueue keeps its quotas, or is not created.
 	QueueReasonRequestsDoNotFit = "RequestsDoNotFit"
@@ -138,6 +142,10 @@ const (
 	msgQueueApplyFailed = "The %s %s could not be applied: %s."
 	// The requests of a job queue, the resource, its limits (or msgNotListed), msgQueueKept or msgQueueNotCreated.
 	msgRequestsAboveLimits = "The job queue requests %s of %s, more than its limits allow (%s): %s"
+	// The resources that a job queue requests, msgDuringWindow if they are those of an override window, the ones of cpu and
+	// memory that it leaves out, msgQueueKept or msgQueueNotCreated.
+	msgRequestsIncomplete = "The job queue requests %s%s but not %s, which every job needs and the job queues share, so its jobs would not come first: %s"
+	msgDuringWindow       = " during %s"
 	// The requests of a job queue, the resource, what the other job queues leave free, the capacity, msgQueueKept or
 	// msgQueueNotCreated.
 	msgRequestsDoNotFit = "The job queue requests %s of %s, but only %s of the job capacity (%s) is not requested by the other job queues: %s"

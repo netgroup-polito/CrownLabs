@@ -133,6 +133,28 @@ var _ = Describe("The override windows", func() {
 			Expect(queueReady("win-b").Reason).To(Equal(crownjob.QueueReasonQueueCreated))
 		})
 
+		It("Should name the window whose requests leave out cpu and memory, which the job queues share (RequestsIncomplete)", func() {
+			DeferCleanup(cleanUp, "win-part")
+			capacity := corev1.ResourceList{"cpu": q("4"), "memory": q("8Gi"), "nvidia.com/gpu": q("2")}
+			create(windowed("win-part", clv1alpha1.QueueLimits{
+				Limits:   map[string]resource.Quantity{"cpu": q("4"), "memory": q("8Gi"), "nvidia.com/gpu": q("2")},
+				Requests: map[string]resource.Quantity{"cpu": q("2"), "memory": q("4Gi"), "nvidia.com/gpu": q("1")},
+			}, clv1alpha1.QueueLimits{Requests: map[string]resource.Quantity{"nvidia.com/gpu": q("2")}}))
+			reconcileAt("win-part", monday, capacity)
+			Expect(queueReady("win-part").Reason).To(Equal(crownjob.QueueReasonQueueCreated))
+
+			reconcileAt("win-part", saturdayStart.Add(time.Second), capacity)
+			Expect(queueQuotas("win-part")).To(Equal("cpu=2/+2 memory=4Gi/+4Gi nvidia.com/gpu=1/+1"))
+			condition := queueReady("win-part")
+			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
+			Expect(condition.Reason).To(Equal(crownjob.QueueReasonRequestsIncomplete))
+			Expect(condition.Message).To(Equal("The job queue requests nvidia.com/gpu during overrideWindows[0] (Sat 20:00-24:00 UTC) but not cpu and memory, " +
+				"which every job needs and the job queues share, so its jobs would not come first: the job queue keeps its current quotas."))
+
+			reconcileAt("win-part", sundayMidnight.Add(time.Second), capacity)
+			Expect(queueReady("win-part").Reason).To(Equal(crownjob.QueueReasonQueueCreated))
+		})
+
 		It("Should apply a window whose requests fit (the control)", func() {
 			DeferCleanup(cleanUp, "win-a", "win-b")
 			capacity := corev1.ResourceList{"cpu": q("4")}

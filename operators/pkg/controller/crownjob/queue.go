@@ -17,6 +17,7 @@ package crownjob
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -206,9 +207,10 @@ type queueRefusal struct {
 }
 
 // enforceQueue applies the ClusterQueue of the given Workspace, with the given limits in force, unless their requests
-// exceed them or, with a job capacity, grow beyond what the other job queues leave free: then nothing is applied, and
-// the refusal says why (WindowDoesNotFit when the limits in force come from the given override window, formatted; empty
-// for the defaults). The windows are best effort: a window that does not fit leaves the queue as it is. With a job capacity, the ClusterQueue is a member of the root Cohort, and the quotas of both
+// exceed them or, with a job capacity, leave out cpu or memory, or grow beyond what the other job queues leave free: then
+// nothing is applied, and the refusal says why (WindowDoesNotFit when the limits in force come from the given override
+// window, formatted; empty for the defaults). The windows are best effort: a window that does not fit leaves the queue as
+// it is. With a job capacity, the ClusterQueue is a member of the root Cohort, and the quotas of both
 // change in two phases, under poolLock: first every quota that goes down (the Cohort when the requests of the Workspace
 // grow, the ClusterQueue when they shrink), then every quota that goes up, so that the pool never holds more than the
 // capacity. On an error, it returns the kind of the object that could not be applied.
@@ -225,6 +227,19 @@ func (r *QueueReconciler) enforceQueue(ctx context.Context, workspace *clv1alpha
 		}
 		return &queueRefusal{reason: QueueReasonRequestsAboveLimits, message: fmt.Sprintf(msgRequestsAboveLimits,
 			requested.String(), name, limitText, keptOrNotCreated(queueExists))}, "", nil
+	}
+
+	if reserved, missing := forge.KueueRequestsMissing(limits, r.Capacity); len(missing) > 0 {
+		queueExists, err := r.queueExists(ctx, workspace.Name)
+		if err != nil {
+			return nil, "ClusterQueue", err
+		}
+		during := ""
+		if window != "" {
+			during = fmt.Sprintf(msgDuringWindow, window)
+		}
+		return &queueRefusal{reason: QueueReasonRequestsIncomplete, message: fmt.Sprintf(msgRequestsIncomplete,
+			joinResourceNames(reserved), during, joinResourceNames(missing), keptOrNotCreated(queueExists))}, "", nil
 	}
 
 	desired := forge.KueueClusterQueueQuotas(limits, r.Capacity)
@@ -301,6 +316,18 @@ func keptOrNotCreated(queueExists bool) string {
 		return msgQueueKept
 	}
 	return msgQueueNotCreated
+}
+
+// joinResourceNames writes a list of resources in a sentence: "cpu", "cpu and memory", "cpu, memory and nvidia.com/gpu".
+func joinResourceNames(names []corev1.ResourceName) string {
+	texts := make([]string, len(names))
+	for i, name := range names {
+		texts[i] = name.String()
+	}
+	if len(texts) < 2 {
+		return strings.Join(texts, "")
+	}
+	return strings.Join(texts[:len(texts)-1], ", ") + " and " + texts[len(texts)-1]
 }
 
 // poolState is what the quotas of the shared pool are computed from: the ClusterQueue of a Workspace (its quotas and

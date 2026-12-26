@@ -191,6 +191,61 @@ var _ = Describe("The requests of the job queues", func() {
 		})
 	})
 
+	Describe("Requests without cpu or memory, which the job queues share", func() {
+		capacity := corev1.ResourceList{"cpu": q("16"), "memory": q("64Gi"), "nvidia.com/gpu": q("4")}
+		gpus := func(requests map[string]resource.Quantity) *clv1alpha1.QueueLimits {
+			return &clv1alpha1.QueueLimits{
+				Limits: map[string]resource.Quantity{"cpu": q("16"), "memory": q("64Gi"), "nvidia.com/gpu": q("4")}, Requests: requests,
+			}
+		}
+		setAll := func(name string, requests map[string]resource.Quantity) {
+			var ws clv1alpha1.Workspace
+			ExpectWithOffset(1, k8sClient.Get(ctx, types.NamespacedName{Name: name}, &ws)).To(Succeed())
+			ws.Spec.JobOptions.QueueLimits.Requests = requests
+			ExpectWithOffset(1, k8sClient.Update(ctx, &ws)).To(Succeed())
+		}
+		complete := map[string]resource.Quantity{"cpu": q("8"), "memory": q("32Gi"), "nvidia.com/gpu": q("2")}
+
+		It("Should not create the queue, and say why (RequestsIncomplete), until cpu and memory are listed too", func() {
+			DeferCleanup(cleanUp, "part-new")
+			create(workspace("part-new", gpus(map[string]resource.Quantity{"nvidia.com/gpu": q("2")})))
+			reconcileWith("part-new", capacity)
+			Expect(queue("part-new")).To(Equal("absent"))
+			expectReady("part-new", metav1.ConditionFalse, crownjob.QueueReasonRequestsIncomplete,
+				"The job queue requests nvidia.com/gpu but not cpu and memory, which every job needs and the job queues share, "+
+					"so its jobs would not come first: the job queue was not created.")
+
+			setAll("part-new", complete)
+			reconcileWith("part-new", capacity)
+			Expect(queue("part-new")).To(Equal("cpu=8/+8 memory=32Gi/+32Gi nvidia.com/gpu=2/+2"))
+			expectReady("part-new", metav1.ConditionTrue, crownjob.QueueReasonQueueCreated, "")
+		})
+
+		It("Should keep the quotas of an existing queue", func() {
+			DeferCleanup(cleanUp, "part-old")
+			create(workspace("part-old", gpus(complete)))
+			reconcileWith("part-old", capacity)
+			setAll("part-old", map[string]resource.Quantity{"cpu": q("8"), "nvidia.com/gpu": q("3")})
+			reconcileWith("part-old", capacity)
+			Expect(queue("part-old")).To(Equal("cpu=8/+8 memory=32Gi/+32Gi nvidia.com/gpu=2/+2"))
+			expectReady("part-old", metav1.ConditionFalse, crownjob.QueueReasonRequestsIncomplete,
+				"The job queue requests cpu and nvidia.com/gpu but not memory, which every job needs and the job queues share, "+
+					"so its jobs would not come first: the job queue keeps its current quotas.")
+		})
+
+		It("Should create the queue when only the GPUs are shared, or when nothing is (the control)", func() {
+			DeferCleanup(cleanUp, "part-gpu", "part-none")
+			create(workspace("part-gpu", gpus(map[string]resource.Quantity{"nvidia.com/gpu": q("2")})))
+			reconcileWith("part-gpu", corev1.ResourceList{"nvidia.com/gpu": q("4")})
+			Expect(queue("part-gpu")).To(Equal("cpu=16/+0 memory=64Gi/+0 nvidia.com/gpu=2/+2"))
+			expectReady("part-gpu", metav1.ConditionTrue, crownjob.QueueReasonQueueCreated, "")
+
+			create(workspace("part-none", gpus(map[string]resource.Quantity{"nvidia.com/gpu": q("2")})))
+			reconcileWith("part-none", nil)
+			expectReady("part-none", metav1.ConditionTrue, crownjob.QueueReasonQueueCreated, "")
+		})
+	})
+
 	Describe("Requests that do not fit in the capacity", func() {
 		capacity := corev1.ResourceList{"cpu": q("4")}
 

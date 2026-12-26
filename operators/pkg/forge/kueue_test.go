@@ -353,6 +353,37 @@ var _ = Describe("Kueue objects forging", func() {
 			})
 		})
 
+		Describe("The forge.KueueRequestsMissing function", func() {
+			shared := corev1.ResourceList{"cpu": q("64"), "memory": q("256Gi"), "nvidia.com/gpu": q("8")}
+			type resources = map[string]resource.Quantity
+			type names = []corev1.ResourceName
+
+			DescribeTable("Should return what is reserved, and what of cpu and memory is left out",
+				func(capacity corev1.ResourceList, requests resources, expectedReserved, expectedMissing names) {
+					reserved, missing := forge.KueueRequestsMissing(&clv1alpha1.QueueLimits{Requests: requests}, capacity)
+					Expect(reserved).To(Equal(expectedReserved))
+					Expect(missing).To(Equal(expectedMissing))
+				},
+				Entry("only the GPUs", shared, resources{"nvidia.com/gpu": q("2")}, names{"nvidia.com/gpu"}, names{"cpu", "memory"}),
+				Entry("the GPUs and cpu", shared, resources{"nvidia.com/gpu": q("2"), "cpu": q("8")}, names{"cpu", "nvidia.com/gpu"}, names{"memory"}),
+				Entry("only cpu", shared, resources{"cpu": q("8")}, names{"cpu"}, names{"memory"}),
+				Entry("a quantity of 0 reserves nothing", shared, resources{"nvidia.com/gpu": q("2"), "cpu": q("0"), "memory": q("8Gi")},
+					names{"memory", "nvidia.com/gpu"}, names{"cpu"}),
+				Entry("everything", shared, resources{"nvidia.com/gpu": q("2"), "cpu": q("8"), "memory": q("32Gi")}, nil, nil),
+				Entry("cpu and memory: the jobs without a GPU borrow nothing", shared, resources{"cpu": q("8"), "memory": q("32Gi")}, nil, nil),
+				Entry("nothing", shared, nil, nil, nil),
+				Entry("only 0", shared, resources{"nvidia.com/gpu": q("0")}, nil, nil),
+				Entry("only a resource that is not shared", shared, resources{"example.com/fpga": q("1")}, nil, nil),
+				Entry("only the GPUs, and they are all that is shared", corev1.ResourceList{"nvidia.com/gpu": q("8")}, resources{"nvidia.com/gpu": q("2")}, nil, nil),
+				Entry("only the GPUs, and no capacity", nil, resources{"nvidia.com/gpu": q("2")}, nil, nil),
+			)
+			It("Should return nothing without limits", func() {
+				reserved, missing := forge.KueueRequestsMissing(nil, shared)
+				Expect(reserved).To(BeEmpty())
+				Expect(missing).To(BeEmpty())
+			})
+		})
+
 		Describe("The forge.KueueRequestsNotFitting function", func() {
 			others := corev1.ResourceList{"cpu": q("3"), "nvidia.com/gpu": q("2")}
 			It("Should name a resource whose requests grow beyond what the others leave free", func() {

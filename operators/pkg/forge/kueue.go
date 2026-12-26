@@ -262,6 +262,30 @@ func KueueRequestsAboveLimits(limits *clv1alpha1.QueueLimits) (name corev1.Resou
 	return "", resource.Quantity{}, nil, false
 }
 
+// KueueRequestsMissing returns the resources of the given capacity that the requests of the given limits in force list
+// (reserved), and those of cpu and memory that they leave out (missing), although the job queues share them and every job
+// asks for them; both are empty when nothing is missing. When a resource becomes free, Kueue admits the jobs that borrow
+// nothing first, and a job borrows as soon as one of its resources is above the requests of its Workspace: with only its
+// GPUs reserved, every job of a Workspace would borrow its cpu and memory, and the reservation would give no precedence.
+func KueueRequestsMissing(limits *clv1alpha1.QueueLimits, capacity corev1.ResourceList) (reserved, missing []corev1.ResourceName) {
+	if limits == nil {
+		return nil, nil
+	}
+	for _, name := range kueueCapacityOrder(capacity) {
+		requested := limits.Requests[name.String()]
+		switch {
+		case requested.Sign() > 0:
+			reserved = append(reserved, name)
+		case name == corev1.ResourceCPU || name == corev1.ResourceMemory:
+			missing = append(missing, name)
+		}
+	}
+	if len(reserved) == 0 || len(missing) == 0 {
+		return nil, nil
+	}
+	return reserved, missing
+}
+
 // KueueRequestsNotFitting returns the first resource of the given capacity (cpu, memory, then the others sorted) whose
 // requests grow from the current quotas of a ClusterQueue (nil: a new one) to the desired ones and do not fit: the
 // other members of the root Cohort already request the given resources, and the capacity cannot hold both. It returns
