@@ -108,6 +108,12 @@ func (r *InstanceExpirationReconciler) Reconcile(ctx context.Context, req ctrl.R
 	}
 	tracer.Step("instance, template and tenant retrieved")
 
+	// An instance being deleted (e.g., kept by a finalizer while its jobs run) must not be notified or deleted again.
+	if !instance.DeletionTimestamp.IsZero() {
+		dbgLog.Info("instance is being deleted, skipping", "instance", instance.GetName(), "namespace", instance.GetNamespace())
+		return ctrl.Result{}, nil
+	}
+
 	// Get lifespan from template's deleteAfterCreation field
 	deleteAfterCreation := template.Spec.Cleanup.DeleteAfterCreation
 
@@ -226,7 +232,7 @@ func (r *InstanceExpirationReconciler) CheckInstanceExpiration(ctx context.Conte
 		return 0, fmt.Errorf("instance not found in context")
 	}
 
-	expirationDuration, err := ParseDurationWithDays(ctx, deleteAfterCreation)
+	expirationDuration, err := utils.ParseDurationWithDays(ctx, deleteAfterCreation)
 	if err != nil {
 		log.Error(err, "failed to parse deleteAfterCreation duration")
 		return 0, err

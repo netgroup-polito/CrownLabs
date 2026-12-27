@@ -49,6 +49,9 @@ spec:
             - '--public-exposure-loadbalancer-ips-key={{ .Values.configurations.publicExposure.loadBalancerIPsKey }}'
             - '--mirror-storage-class={{.Values.configurations.generic.mirrorStorageClass}}'
             - '--gateway-api-refs-values={{ .Values.configurations.generic.gatewayApiRefsValues | default (printf "%s/%s" .Release.Namespace .Values.global.gateway.name) }}'
+            {{- with .Values.configurations.jobStorageClass }}
+            - '--job-storage-class={{ . }}'
+            {{- end }}
 
           ports:
             - name: op-metrics

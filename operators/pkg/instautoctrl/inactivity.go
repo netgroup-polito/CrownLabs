@@ -125,6 +125,12 @@ func (r *InstanceInactiveTerminationReconciler) Reconcile(ctx context.Context, r
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	// An instance being deleted (e.g., kept by a finalizer while its jobs run) must not be stopped, notified or deleted again.
+	if !instance.DeletionTimestamp.IsZero() {
+		dbgLog.Info("instance is being deleted, skipping", "instance", instance.GetName(), "namespace", instance.GetNamespace())
+		return ctrl.Result{}, nil
+	}
+
 	var template clv1alpha2.Template
 	if err := r.Get(ctx, forge.NamespacedNameFromGenericRef(instance.Spec.Template), &template); err != nil {
 		if kerrors.IsNotFound(err) {
@@ -202,7 +208,7 @@ func (r *InstanceInactiveTerminationReconciler) Reconcile(ctx context.Context, r
 		return r.RequeueAfterRandom(), nil
 	}
 
-	stopAfterInactivityDuration, parseErr := ParseDurationWithDays(ctx, stopAfterInactivity)
+	stopAfterInactivityDuration, parseErr := utils.ParseDurationWithDays(ctx, stopAfterInactivity)
 	if parseErr != nil {
 		log.Error(parseErr, "failed to parse stopAfterInactivity duration")
 		return ctrl.Result{}, fmt.Errorf("failed to parse stopAfterInactivity duration %s: %w", stopAfterInactivity, parseErr)
@@ -977,7 +983,7 @@ func (r *InstanceInactiveTerminationReconciler) GetRemainingInactivityDestructio
 		return 0, false, nil
 	}
 
-	deleteAfterInactivityDuration, err := ParseDurationWithDays(ctx, deleteAfterInactivity)
+	deleteAfterInactivityDuration, err := utils.ParseDurationWithDays(ctx, deleteAfterInactivity)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to parse deleteAfterInactivity duration %s: %w", deleteAfterInactivity, err)
 	}

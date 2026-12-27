@@ -141,13 +141,18 @@ type QueueLimits struct {
 // PerUserLimits defines the job queue limits that apply to each member of a Workspace.
 type PerUserLimits struct {
 	// The maximum amount of resources that one member may use in total across
-	// all of their running jobs, by resource name.
+	// all of their jobs in the queue of the Workspace, waiting or running, by
+	// resource name (the requests of the containers of each job, without the
+	// sidecar that saves its log). A job that would exceed it is held by the
+	// operator, without being sent to the queue, until one of the member's
+	// jobs ends: the held jobs of a member are sent oldest first, at the back
+	// of the queue.
 	Resources map[string]resource.Quantity `json:"resources,omitempty"`
 
 	// +kubebuilder:validation:Minimum:=1
-	// The maximum number of jobs (waiting and running) that one member may
-	// have at the same time. This limit is not enforced yet: enforcement will
-	// be added in a later version of the operator.
+	// The maximum number of jobs that one member may have in the queue of the
+	// Workspace at the same time, waiting or running. A job above it is held
+	// as for resources.
 	MaxActiveJobs *int32 `json:"maxActiveJobs,omitempty"`
 }
 
