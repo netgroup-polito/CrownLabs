@@ -124,7 +124,7 @@ run-instance-automation-local: install-local samples-res-local run-instance-auto
 
 .PHONY: run-operator
 run-operator: generate ## Run the main operator locally
-	go run cmd/operator/*.go\
+	go run ./cmd/operator\
 				--target-label=crownlabs.polito.it/operator-selector=local\
 				--metrics-addr=$(METRICS_ADDR)\
 				--health-probe-bind-address=$(HEALTH_PROBE_ADDR)\

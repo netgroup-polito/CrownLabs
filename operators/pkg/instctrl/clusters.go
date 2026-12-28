@@ -45,6 +45,9 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 	if environment.Cluster == nil {
 		return fmt.Errorf("environment %q of type Cluster is missing the cluster specification", environment.Name)
 	}
+	if len(environment.Resources.OtherResources) > 0 {
+		return fmt.Errorf("environment %q of type Cluster does not support extended resources: resources.otherResources must be empty", environment.Name)
+	}
 
 	flavorName, err := forge.ParseClusterFlavorImage(environment.Image)
 	if err != nil {

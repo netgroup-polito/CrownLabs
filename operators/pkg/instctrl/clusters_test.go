@@ -41,17 +41,37 @@ import (
 
 func TestClusterFlavorNamespaceResolution(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		image   string
-		want    string
-		missing bool
-		invalid string
+		name           string
+		image          string
+		want           string
+		missing        bool
+		invalid        string
+		otherResources map[string]resource.Quantity
 	}{
 		{name: "default catalog", image: "crownlabs-clusterflavors/basic", want: "crownlabs-clusterflavors"},
 		{name: "another catalog", image: "shared-blueprints/basic", want: "shared-blueprints"},
 		{name: "workspace catalog", image: "workspace/basic", want: "workspace"},
 		{name: "no workspace fallback", image: "missing-catalog/basic", want: "missing-catalog", missing: true},
 		{name: "bare name rejected", image: "basic", invalid: "expected namespace/clusterflavor-name"},
+		{
+			name: "GPU rejected", image: "crownlabs-clusterflavors/basic",
+			otherResources: map[string]resource.Quantity{"nvidia.com/gpu": resource.MustParse("1")},
+			invalid:        `environment "cluster" of type Cluster does not support extended resources`,
+		},
+		{
+			name: "custom resource rejected", image: "crownlabs-clusterflavors/basic",
+			otherResources: map[string]resource.Quantity{"example.com/device": resource.MustParse("2")},
+			invalid:        `environment "cluster" of type Cluster does not support extended resources`,
+		},
+		{
+			name: "zero-valued resource rejected", image: "crownlabs-clusterflavors/basic",
+			otherResources: map[string]resource.Quantity{"nvidia.com/gpu": resource.MustParse("0")},
+			invalid:        `environment "cluster" of type Cluster does not support extended resources`,
+		},
+		{
+			name: "empty extended resources allowed", image: "crownlabs-clusterflavors/basic", want: "crownlabs-clusterflavors",
+			otherResources: map[string]resource.Quantity{},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
@@ -78,7 +98,12 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 				}).Build()
 			instance := &clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "tenant"}}
 			template := &clv1alpha2.Template{ObjectMeta: metav1.ObjectMeta{Name: "template", Namespace: "workspace"}}
-			env := &clv1alpha2.Environment{Name: "cluster", Image: tt.image, Cluster: &clv1alpha2.ClusterSpec{}}
+			env := &clv1alpha2.Environment{
+				Name: "cluster", Image: tt.image, Cluster: &clv1alpha2.ClusterSpec{},
+				Resources: clv1alpha2.EnvironmentResources{
+					ResourceSpec: apicommon.ResourceSpec{OtherResources: tt.otherResources},
+				},
+			}
 			ctx, _ := clctx.InstanceInto(context.Background(), instance)
 			ctx, _ = clctx.TemplateInto(ctx, template)
 			ctx, _ = clctx.EnvironmentInto(ctx, env)
@@ -93,7 +118,7 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 					t.Fatalf("expected error containing %q, got %v", tt.invalid, err)
 				}
 				if len(lookups) != 0 {
-					t.Fatalf("expected no flavor lookup for an invalid image, got %v", lookups)
+					t.Fatalf("expected no flavor lookup for an invalid environment, got %v", lookups)
 				}
 				return
 			}
