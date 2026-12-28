@@ -42,7 +42,7 @@ const environmentTypeOptions = [
   { value: EnvironmentType.VirtualMachine, label: 'Virtual Machine' },
   { value: EnvironmentType.CloudVm, label: 'Cloud VM' },
   { value: EnvironmentType.LocalVm, label: 'Local VM' },
-  { value: EnvironmentType.Cluster, label: 'Cluster' },
+  { value: EnvironmentType.Cluster, label: 'Kubernetes Cluster' },
   { value: EnvironmentType.Standalone, label: 'Container (Standalone)' },
   //{ value: EnvironmentType.Container, label: 'Container' },
 ];
@@ -1181,32 +1181,34 @@ export const Environment: FC<EnvironmentProps> = ({
         )}
 
         {/* Reserved CPU Percentage */}
-        {!isCluster && (
-          <Form.Item
-            {...restField}
-            name={[name, 'reservedCpu']}
-            label={
-              <>
-                Reserved CPU{' '}
-                <Tooltip title="Percentage of CPU reserved for the environment">
-                  <InfoCircleOutlined className="ml-1" />
-                </Tooltip>
-              </>
-            }
-            {...propInputField}
-          >
-            <InputNumber
-              onChange={value =>
-                handleResourceChange(name, 'reservedCpu', value)
-              }
-              step={1}
-              style={{ width: '120px', textAlignLast: 'center' }}
-              addonAfter="%"
-              max={100}
-              min={1}
-            />
-          </Form.Item>
-        )}
+        <Form.Item
+          {...restField}
+          name={[name, 'reservedCpu']}
+          label={
+            <>
+              Reserved CPU{' '}
+              <Tooltip
+                title={
+                  isCluster
+                    ? "Percentage of each worker's CPU reserved as its Kubernetes CPU request. Does not affect control-plane resources."
+                    : 'Percentage of CPU reserved for the environment'
+                }
+              >
+                <InfoCircleOutlined className="ml-1" />
+              </Tooltip>
+            </>
+          }
+          {...propInputField}
+        >
+          <InputNumber
+            onChange={value => handleResourceChange(name, 'reservedCpu', value)}
+            step={1}
+            style={{ width: '120px', textAlignLast: 'center' }}
+            addonAfter="%"
+            max={100}
+            min={1}
+          />
+        </Form.Item>
       </Space>
       {isCluster && (
         <Form.Item shouldUpdate className="ml-2 mb-4">
