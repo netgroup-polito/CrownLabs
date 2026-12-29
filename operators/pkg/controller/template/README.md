@@ -1,8 +1,12 @@
 # Template controller
 
-The unified operator starts this controller with `--enable-instance`. It manages
-Templates in namespaces that match `--target-label` and watches changes to the
-namespace labels and to Instance references.
+The unified operator starts this controller with `--enable-template` (Helm
+`configurations.features.template`). If omitted, it inherits `--enable-instance`
+for compatibility with existing deployments. Set it to `true` or `false` to
+control Template protection independently of the Instance webhook.
+
+The controller manages Templates in namespaces that match `--target-label` and
+watches changes to namespace labels and Instance references.
 
 ## Deletion protection
 

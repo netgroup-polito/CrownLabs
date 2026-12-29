@@ -87,10 +87,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	original := tmpl.DeepCopy()
-	if !ctrlutil.AddFinalizer(&tmpl, clv1alpha2.TemplateProtectionFinalizer) {
-		return ctrl.Result{}, nil
+	// An optimistic lock includes resourceVersion even when the finalizers are unchanged.
+	if ctrlutil.AddFinalizer(&tmpl, clv1alpha2.TemplateProtectionFinalizer) {
+		return ctrl.Result{}, r.Patch(ctx, &tmpl, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
 	}
-	return ctrl.Result{}, r.Patch(ctx, &tmpl, client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{}))
+	return ctrl.Result{}, nil
 }
 
 func (r *Reconciler) handleDeletion(ctx context.Context, tmpl *clv1alpha2.Template) error {
@@ -102,10 +103,10 @@ func (r *Reconciler) handleDeletion(ctx context.Context, tmpl *clv1alpha2.Templa
 	if err := r.List(ctx, &instances); err != nil {
 		return err
 	}
-	key := client.ObjectKeyFromObject(tmpl)
 	count := 0
 	for i := range instances.Items {
-		if forge.NamespacedNameFromGenericRef(instances.Items[i].Spec.Template) == key {
+		ref := instances.Items[i].Spec.Template
+		if ref.Namespace == tmpl.Namespace && ref.Name == tmpl.Name {
 			count++
 		}
 	}
@@ -117,8 +118,11 @@ func (r *Reconciler) handleDeletion(ctx context.Context, tmpl *clv1alpha2.Templa
 	}
 
 	condition := metav1.Condition{
-		Type: "DeletionBlocked", Status: metav1.ConditionTrue, ObservedGeneration: tmpl.Generation,
-		Reason: "ReferencedByInstances", Message: fmt.Sprintf("Instances referencing this template: %d.", count),
+		Type:               ConditionDeletionBlocked,
+		Status:             metav1.ConditionTrue,
+		ObservedGeneration: tmpl.Generation,
+		Reason:             ReasonReferencedByInstances,
+		Message:            fmt.Sprintf(referencedByInstancesMsg, count),
 	}
 	if meta.SetStatusCondition(&tmpl.Status.Conditions, condition) {
 		r.EventsRecorder.Event(tmpl, corev1.EventTypeWarning, condition.Type, condition.Message)

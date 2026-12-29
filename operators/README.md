@@ -525,7 +525,9 @@ Arguments:
   --enable-workspace
                 Enable the workspace controller
   --enable-instance
-                Enable the instance controller
+                Enable the instance webhook when webhooks are enabled
+  --enable-template
+                Enable the template controller (defaults to --enable-instance)
   --enable-webhooks
                 Enable webhook endpoints in the operator
   --enable-workspace-notifications

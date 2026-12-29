@@ -185,10 +185,10 @@ func TestDeletionProtection(t *testing.T) {
 		g.Expect(source.UID).To(Equal(pvc.UID))
 		g.Expect(source.DeletionTimestamp.IsZero()).To(BeTrue())
 		g.Expect(cl.Delete(ctx, tmpl)).To(Succeed())
-		g.Eventually(tmplEvents.Events, 10*time.Second).Should(Receive(ContainSubstring("DeletionBlocked")))
+		g.Eventually(tmplEvents.Events, 10*time.Second).Should(Receive(ContainSubstring(template.ConditionDeletionBlocked)))
 		g.Eventually(func() bool {
 			return cl.Get(ctx, client.ObjectKeyFromObject(tmpl), tmpl) == nil &&
-				apimeta.IsStatusConditionTrue(tmpl.Status.Conditions, "DeletionBlocked")
+				apimeta.IsStatusConditionTrue(tmpl.Status.Conditions, template.ConditionDeletionBlocked)
 		}, 10*time.Second).Should(BeTrue())
 		_, err = validator.ValidateCreate(admission.NewContextWithRequest(ctx, req), instance)
 		g.Expect(err).To(MatchError(ContainSubstring("being deleted")))

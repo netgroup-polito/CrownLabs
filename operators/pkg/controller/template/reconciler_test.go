@@ -15,6 +15,7 @@
 package template_test
 
 import (
+	"context"
 	"testing"
 
 	. "github.com/onsi/gomega"
@@ -27,6 +28,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
 	ctrlcommon "github.com/netgroup-polito/CrownLabs/operators/pkg/controller/common"
@@ -69,9 +71,19 @@ func TestTemplateProtection(t *testing.T) {
 			unrelated := first.DeepCopy()
 			unrelated.Name = "unrelated"
 			unrelated.Spec.Template.Namespace = "other"
+			otherTemplate := first.DeepCopy()
+			otherTemplate.Name = "other-template"
+			otherTemplate.Spec.Template.Name = "other"
 
+			patches := 0
 			cl := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(tmpl).
-				WithObjects(ns, tmpl, first, second, unrelated).Build()
+				WithObjects(ns, tmpl, first, second, unrelated, otherTemplate).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+						patches++
+						return c.Patch(ctx, obj, patch, opts...)
+					},
+				}).Build()
 			if tc.deleting {
 				g.Expect(cl.Delete(ctx, tmpl)).To(Succeed())
 			}
@@ -87,6 +99,7 @@ func TestTemplateProtection(t *testing.T) {
 			g.Expect(cl.Get(ctx, key, tmpl)).To(Succeed())
 			g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(unrelated), unrelated)).To(Succeed())
 			if !tc.managed || (tc.protected && !tc.deleting) {
+				g.Expect(patches).To(BeZero())
 				g.Expect(tmpl.ResourceVersion).To(Equal(version))
 				g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(first), first)).To(Succeed())
 				return
@@ -95,10 +108,11 @@ func TestTemplateProtection(t *testing.T) {
 			if !tc.deleting {
 				return
 			}
-			blocked := meta.FindStatusCondition(tmpl.Status.Conditions, "DeletionBlocked")
+			blocked := meta.FindStatusCondition(tmpl.Status.Conditions, template.ConditionDeletionBlocked)
 			g.Expect(blocked).NotTo(BeNil())
 			g.Expect(blocked.Status).To(Equal(metav1.ConditionTrue))
-			g.Expect(blocked.Message).To(ContainSubstring("2"))
+			g.Expect(blocked.Reason).To(Equal(template.ReasonReferencedByInstances))
+			g.Expect(blocked.Message).To(Equal("Instances referencing this template: 2."))
 			g.Expect(blocked.Message).NotTo(ContainSubstring(first.Name))
 			g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(second), second)).To(Succeed())
 			g.Expect(second.DeletionTimestamp).To(BeNil())
@@ -106,7 +120,7 @@ func TestTemplateProtection(t *testing.T) {
 			g.Expect(cl.Delete(ctx, second)).To(Succeed())
 			run()
 			g.Expect(cl.Get(ctx, key, tmpl)).To(Succeed())
-			g.Expect(meta.FindStatusCondition(tmpl.Status.Conditions, "DeletionBlocked").Message).To(ContainSubstring("1"))
+			g.Expect(meta.FindStatusCondition(tmpl.Status.Conditions, template.ConditionDeletionBlocked).Message).To(ContainSubstring("1"))
 			g.Expect(cl.Get(ctx, client.ObjectKeyFromObject(second), second)).To(Succeed())
 			g.Expect(second.DeletionTimestamp).NotTo(BeNil())
 			second.Finalizers = nil
