@@ -6,7 +6,7 @@ import {
   type Instance,
   WorkspaceRole,
 } from '../../../../utils';
-import RowInstanceActionsPersistent from './RowInstanceActionsPersistent';
+import RowInstanceActionsPower from './RowInstanceActionsPower';
 import RowInstanceActionsDropdown from './RowInstanceActionsDropdown';
 import RowInstanceActionsExtended from './RowInstanceActionsExtended';
 import SSHModalContent from '../SSHModalContent/SSHModalContent';
@@ -16,6 +16,7 @@ import {
   OwnedInstancesContext,
   type IQuota,
 } from '../../../../contexts/OwnedInstancesContext';
+import { canControlInstancePower } from '../../../../utils/cluster';
 
 const { Text } = Typography;
 export interface IRowInstanceActionsProps {
@@ -76,8 +77,6 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
 
   // Use the value from the template (mapped via GraphQL)
   const allowPublic = instance.allowPublicExposure;
-
-  const { persistent } = instance;
 
   const [sshModal, setSshModal] = useState(false);
   const [showExposureModal, setShowExposureModal] = useState(false);
@@ -146,8 +145,8 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
           } ${extended ? 'pr-2' : ''}`}
         >
           <RowInstanceActionsDropdown {...fieldsDropdown} />
-          {persistent && (
-            <RowInstanceActionsPersistent
+          {canControlInstancePower(instance) && (
+            <RowInstanceActionsPower
               instance={instance}
               extended={extended}
               workspaceAvailableQuota={
