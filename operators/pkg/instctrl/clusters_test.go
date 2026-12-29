@@ -22,6 +22,8 @@ import (
 	"strings"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/client-go/tools/events"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -145,16 +148,19 @@ func TestClusterFlavorNamespaceResolution(t *testing.T) {
 	}
 }
 
-func TestClusterWorkerLifecycle(t *testing.T) {
+func TestClusterPowerLifecycle(t *testing.T) {
 	scheme := runtime.NewScheme()
-	if err := clv1alpha2.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
+	for _, add := range []func(*runtime.Scheme) error{clv1alpha2.AddToScheme, appsv1.AddToScheme, corev1.AddToScheme} {
+		if err := add(scheme); err != nil {
+			t.Fatal(err)
+		}
 	}
 	flavor := &clv1alpha2.ClusterFlavor{
 		ObjectMeta: metav1.ObjectMeta{Name: "basic", Namespace: "catalog"},
 		Spec: clv1alpha2.ClusterFlavorSpec{
-			Version: "v1.30.1",
-			Workers: clv1alpha2.WorkerSpec{WorkerImage: "worker:v1"},
+			Version:      "v1.30.1",
+			ControlPlane: clv1alpha2.ControlPlaneSpec{Replicas: 2},
+			Workers:      clv1alpha2.WorkerSpec{WorkerImage: "worker:v1"},
 		},
 	}
 	instance := &clv1alpha2.Instance{
@@ -175,49 +181,107 @@ func TestClusterWorkerLifecycle(t *testing.T) {
 	ctx, _ = clctx.EnvironmentInto(ctx, environment)
 	ctx = clctx.EnvironmentIndexInto(ctx, 0)
 	names := forge.ClusterNamesFromInstance(instance, environment)
+	workers := forge.NewClusterAPIObject(forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace)
+	controlPlane := forge.NewClusterAPIObject(forge.GVKKamajiControlPlane, names.ControlPlane, instance.Namespace)
 
-	for _, step := range []struct {
-		name    string
-		running bool
-		exists  bool
-		want    int64
-		phase   clv1alpha2.EnvironmentPhase
-	}{
-		{name: "initially paused", running: false, phase: clv1alpha2.EnvironmentPhaseOff},
-		{name: "still paused", running: false, phase: clv1alpha2.EnvironmentPhaseOff},
-		{name: "start", running: true, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseImporting},
-		{name: "pause", running: false, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseOff},
-		{name: "resume", running: true, exists: true, want: 3, phase: clv1alpha2.EnvironmentPhaseImporting},
-	} {
-		t.Run(step.name, func(t *testing.T) {
-			instance.Spec.Running = step.running
-			if err := r.EnforceClusterEnvironment(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if got := instance.Status.Environments[0].Phase; got != step.phase {
-				t.Fatalf("phase: got %q, want %q", got, step.phase)
-			}
-			deployment := forge.NewClusterAPIObject(forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace)
-			err := c.Get(ctx, client.ObjectKeyFromObject(deployment), deployment)
-			if !step.exists {
-				if !kerrors.IsNotFound(err) {
-					t.Fatalf("expected no worker deployment, got err=%v", err)
-				}
-				controlPlane := forge.NewClusterAPIObject(forge.GVKKamajiControlPlane, names.ControlPlane, instance.Namespace)
-				if err := c.Get(ctx, client.ObjectKeyFromObject(controlPlane), controlPlane); err != nil {
-					t.Fatalf("expected control plane to exist: %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, found, err := unstructured.NestedInt64(deployment.Object, "spec", "replicas")
-			if err != nil || !found || got != step.want {
-				t.Fatalf("replicas: got %d (found=%t, err=%v), want %d", got, found, err, step.want)
-			}
-		})
+	expectReplicas := func(obj *unstructured.Unstructured, want int64) {
+		t.Helper()
+		key := client.ObjectKeyFromObject(obj)
+		got := obj.DeepCopy()
+		if err := c.Get(ctx, key, got); err != nil {
+			t.Fatal(err)
+		}
+		replicas, found, err := unstructured.NestedInt64(got.Object, "spec", "replicas")
+		if err != nil || !found || replicas != want {
+			t.Fatalf("%s %s: replicas = %d (found=%t, err=%v), want %d", obj.GetKind(), key, replicas, found, err, want)
+		}
 	}
+	reconcile := func(wantPhase clv1alpha2.EnvironmentPhase, wantWorkers, wantControlPlane int64) {
+		t.Helper()
+		if err := r.EnforceClusterEnvironment(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := instance.Status.Environments[0].Phase; got != wantPhase {
+			t.Fatalf("phase: got %q, want %q", got, wantPhase)
+		}
+		expectReplicas(workers, wantWorkers)
+		if wantControlPlane >= 0 {
+			expectReplicas(controlPlane, wantControlPlane)
+		} else if err := c.Get(ctx, client.ObjectKeyFromObject(controlPlane), controlPlane.DeepCopy()); !kerrors.IsNotFound(err) {
+			t.Fatalf("expected no control plane, got err=%v", err)
+		}
+	}
+	setStatus := func(obj *unstructured.Unstructured, generation int64, status map[string]interface{}) {
+		t.Helper()
+		obj = obj.DeepCopy()
+		if err := c.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+			t.Fatal(err)
+		}
+		obj.SetGeneration(generation)
+		obj.Object["status"] = status
+		if err := c.Update(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	condition := func(kind string, generation int64) []interface{} {
+		return []interface{}{map[string]interface{}{
+			"type": kind, "status": "True", "observedGeneration": generation,
+		}}
+	}
+
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, -1)
+	setStatus(workers, 1, map[string]interface{}{"observedGeneration": int64(1), "replicas": int64(0)})
+	reconcile(clv1alpha2.EnvironmentPhaseOff, 0, -1)
+
+	instance.Spec.Running = true
+	reconcile(clv1alpha2.EnvironmentPhaseStarting, 0, 2)
+	setStatus(controlPlane, 2, map[string]interface{}{"conditions": condition("Available", 1), "availableReplicas": int64(2)})
+	reconcile(clv1alpha2.EnvironmentPhaseStarting, 0, 2)
+	setStatus(controlPlane, 2, map[string]interface{}{"conditions": condition("Available", 2), "availableReplicas": int64(2)})
+	reconcile(clv1alpha2.EnvironmentPhaseImporting, 3, 2)
+
+	instance.Spec.Running = false
+	setStatus(workers, 3, map[string]interface{}{"observedGeneration": int64(2), "replicas": int64(0)})
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, 2)
+	setStatus(workers, 3, map[string]interface{}{"observedGeneration": int64(3), "replicas": int64(1)})
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, 2)
+	setStatus(workers, 3, map[string]interface{}{"observedGeneration": int64(3), "replicas": int64(0)})
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, 0)
+
+	deployment := &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: names.ControlPlane, Namespace: instance.Namespace, Generation: 1},
+		Spec:       appsv1.DeploymentSpec{Replicas: ptr.To[int32](1)},
+	}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+		Name: "api-server", Namespace: instance.Namespace, Labels: map[string]string{"kamaji.clastix.io/name": names.ControlPlane},
+	}}
+	for _, obj := range []client.Object{deployment, pod} {
+		if err := c.Create(ctx, obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus(controlPlane, 3, map[string]interface{}{"conditions": condition("TenantControlPlaneCreated", 3)})
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, 0)
+	deployment.Spec.Replicas = ptr.To[int32](0)
+	if err := c.Update(ctx, deployment); err != nil {
+		t.Fatal(err)
+	}
+	deployment.Status.ObservedGeneration = deployment.Generation
+	if err := c.Status().Update(ctx, deployment); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(clv1alpha2.EnvironmentPhaseStopping, 0, 0)
+	if err := c.Delete(ctx, pod); err != nil {
+		t.Fatal(err)
+	}
+	reconcile(clv1alpha2.EnvironmentPhaseOff, 0, 0)
+
+	instance.Spec.Running = true
+	reconcile(clv1alpha2.EnvironmentPhaseStarting, 0, 2)
+	setStatus(controlPlane, 4, map[string]interface{}{"conditions": condition("Available", 4), "availableReplicas": int64(1)})
+	reconcile(clv1alpha2.EnvironmentPhaseStarting, 0, 2)
+	setStatus(controlPlane, 4, map[string]interface{}{"conditions": condition("Available", 4), "availableReplicas": int64(2)})
+	reconcile(clv1alpha2.EnvironmentPhaseImporting, 3, 2)
 }
 
 func TestClusterSpecToUnstructured(t *testing.T) {

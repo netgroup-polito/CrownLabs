@@ -54,8 +54,9 @@ const (
 	// ClusterCRISocket is the CRI socket configured on the workload cluster worker nodes.
 	ClusterCRISocket = "unix:///var/run/containerd/containerd.sock"
 
-	workerCPUOverheadMilli = 500
-	workerMemoryOverheadMB = 500
+	workerCPUOverheadMilli    = 500
+	workerMemoryOverhead      = "0.5Gi"
+	workerDrainTimeoutSeconds = 60
 )
 
 // Group/Version/Kind of the Cluster API (and related providers) resources composing a CrownLabs Cluster environment.
@@ -209,6 +210,9 @@ func MachineDeploymentSpec(clusterName string, names ClusterResourceNames, versi
 			Spec: clusterv1beta2.MachineSpec{
 				ClusterName: clusterName,
 				Version:     version,
+				Deletion: clusterv1beta2.MachineDeletionSpec{
+					NodeDrainTimeoutSeconds: ptr.To[int32](workerDrainTimeoutSeconds),
+				},
 				InfrastructureRef: clusterv1beta2.ContractVersionedObjectReference{
 					APIGroup: GVKKubevirtMachineTemplate.Group,
 					Kind:     GVKKubevirtMachineTemplate.Kind,
@@ -276,7 +280,7 @@ func clusterWorkerResources(environment *clv1alpha2.Environment) virtv1.Resource
 	cpuLimit := resource.NewQuantity(resources.CPU, resource.DecimalSI)
 	cpuLimit.Add(*resource.NewScaledQuantity(workerCPUOverheadMilli, resource.Milli))
 	memory := resources.Memory.DeepCopy()
-	memory.Add(*resource.NewScaledQuantity(workerMemoryOverheadMB, resource.Mega))
+	memory.Add(resource.MustParse(workerMemoryOverhead))
 
 	return virtv1.ResourceRequirements{
 		Requests: corev1.ResourceList{

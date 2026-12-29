@@ -263,6 +263,13 @@ func (r *InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (r
 	tracer.Step("instance environments enforced")
 	log.Info("instance environments correctly enforced")
 
+	for i := range template.Spec.EnvironmentList {
+		phase := instance.Status.Environments[i].Phase
+		if template.Spec.EnvironmentList[i].EnvironmentType == clv1alpha2.ClassCluster &&
+			(phase == clv1alpha2.EnvironmentPhaseStarting || phase == clv1alpha2.EnvironmentPhaseStopping) {
+			return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
+		}
+	}
 	return ctrl.Result{}, nil
 }
 

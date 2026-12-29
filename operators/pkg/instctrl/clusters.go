@@ -18,13 +18,20 @@ import (
 	"context"
 	"fmt"
 
+	kamajicpv1alpha2 "github.com/clastix/cluster-api-control-plane-provider-kamaji/api/v1alpha2"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/klog/v2"
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/cluster-api/util/conditions"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
 	clv1alpha2 "github.com/netgroup-polito/CrownLabs/operators/api/v1alpha2"
@@ -73,16 +80,6 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 		return err
 	}
 
-	if _, err := r.enforceClusterAPIObject(ctx, forge.GVKKamajiControlPlane, names.ControlPlane, instance.Namespace, labels, forge.KamajiControlPlaneSpec(&flavor), nil); err != nil {
-		return err
-	}
-
-	if instance.Spec.Running {
-		if _, err := r.enforceClusterAPIObject(ctx, forge.GVKMachineDeployment, names.MachineDeployment, instance.Namespace, labels, forge.MachineDeploymentSpec(names.Cluster, names, flavor.Spec.Version, environment.Cluster.WorkersCount), nil); err != nil {
-			return err
-		}
-	}
-
 	machineTemplateSpec, err := forge.KubevirtMachineTemplateSpec(instance.Namespace, &flavor.Spec.Workers, environment)
 	if err != nil {
 		return err
@@ -103,12 +100,105 @@ func (r *InstanceReconciler) EnforceClusterEnvironment(ctx context.Context) erro
 		}
 	}
 
-	if !instance.Spec.Running {
-		instance.Status.Environments[envIndex].Phase = clv1alpha2.EnvironmentPhaseOff
-	} else {
-		instance.Status.Environments[envIndex].Phase = r.RetrievePhaseFromCluster(cluster, environment.Cluster.WorkersCount)
+	phase, err := r.enforceClusterPower(ctx, cluster, &flavor, names, labels)
+	if err != nil {
+		return err
 	}
+	instance.Status.Environments[envIndex].Phase = phase
 	return nil
+}
+
+func (r *InstanceReconciler) enforceClusterPower(
+	ctx context.Context, cluster *unstructured.Unstructured, flavor *clv1alpha2.ClusterFlavor, names forge.ClusterResourceNames, labels map[string]string,
+) (clv1alpha2.EnvironmentPhase, error) {
+	instance := clctx.InstanceFrom(ctx)
+	namespace := instance.Namespace
+	workersCount := clctx.EnvironmentFrom(ctx).Cluster.WorkersCount
+	controlPlaneSpec := forge.KamajiControlPlaneSpec(flavor)
+
+	if instance.Spec.Running {
+		controlPlane, err := r.enforceClusterAPIObject(ctx, forge.GVKKamajiControlPlane, names.ControlPlane, namespace, labels, controlPlaneSpec, nil)
+		if err != nil {
+			return clv1alpha2.EnvironmentPhaseStarting, err
+		}
+		phase := r.RetrievePhaseFromCluster(cluster, workersCount)
+		if phase == clv1alpha2.EnvironmentPhaseFailed || phase == clv1alpha2.EnvironmentPhaseStopping {
+			return phase, nil
+		}
+		ready, err := currentClusterCondition(controlPlane, string(kamajicpv1alpha2.AvailableConditionType))
+		if err != nil || !ready {
+			return clv1alpha2.EnvironmentPhaseStarting, err
+		}
+		available, _, err := unstructured.NestedInt64(controlPlane.Object, "status", "availableReplicas")
+		if err != nil || available < int64(*controlPlaneSpec.Replicas) {
+			return clv1alpha2.EnvironmentPhaseStarting, err
+		}
+		spec := forge.MachineDeploymentSpec(names.Cluster, names, flavor.Spec.Version, workersCount)
+		if _, err := r.enforceClusterAPIObject(ctx, forge.GVKMachineDeployment, names.MachineDeployment, namespace, labels, spec, nil); err != nil {
+			return clv1alpha2.EnvironmentPhaseStarting, err
+		}
+		return phase, nil
+	}
+
+	spec := forge.MachineDeploymentSpec(names.Cluster, names, flavor.Spec.Version, 0)
+	workers, err := r.enforceClusterAPIObject(ctx, forge.GVKMachineDeployment, names.MachineDeployment, namespace, labels, spec, nil)
+	if err != nil {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	observed, found, err := unstructured.NestedInt64(workers.Object, "status", "observedGeneration")
+	if err != nil || !found || observed != workers.GetGeneration() {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	replicas, _, err := unstructured.NestedInt64(workers.Object, "status", "replicas")
+	if err != nil || replicas != 0 {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+
+	controlPlane := forge.NewClusterAPIObject(forge.GVKKamajiControlPlane, names.ControlPlane, namespace)
+	if err := r.Get(ctx, client.ObjectKeyFromObject(controlPlane), controlPlane); kerrors.IsNotFound(err) {
+		return clv1alpha2.EnvironmentPhaseOff, nil
+	} else if err != nil {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	controlPlaneSpec.Replicas = ptr.To[int32](0)
+	controlPlane, err = r.enforceClusterAPIObject(ctx, forge.GVKKamajiControlPlane, names.ControlPlane, namespace, labels, controlPlaneSpec, nil)
+	if err != nil {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	applied, err := currentClusterCondition(controlPlane, string(kamajicpv1alpha2.TenantControlPlaneCreatedConditionType))
+	if err != nil || !applied {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	stopped, err := r.clusterControlPlaneStopped(ctx, client.ObjectKeyFromObject(controlPlane))
+	if err != nil || !stopped {
+		return clv1alpha2.EnvironmentPhaseStopping, err
+	}
+	return clv1alpha2.EnvironmentPhaseOff, nil
+}
+
+func currentClusterCondition(obj *unstructured.Unstructured, conditionType string) (bool, error) {
+	condition, err := conditions.UnstructuredGet(obj, conditionType)
+	if err != nil {
+		return false, fmt.Errorf("read %s condition of %s %s: %w", conditionType, obj.GetKind(), obj.GetName(), err)
+	}
+	return condition != nil && condition.Status == metav1.ConditionTrue && condition.ObservedGeneration == obj.GetGeneration(), nil
+}
+
+func (r *InstanceReconciler) clusterControlPlaneStopped(ctx context.Context, key client.ObjectKey) (bool, error) {
+	// Kamaji's replica status can lag and doesn't account for pods still terminating.
+	var deployment appsv1.Deployment
+	if err := r.Get(ctx, key, &deployment); err == nil {
+		if ptr.Deref(deployment.Spec.Replicas, 1) != 0 || deployment.Status.ObservedGeneration != deployment.Generation || deployment.Status.Replicas != 0 {
+			return false, nil
+		}
+	} else if !kerrors.IsNotFound(err) {
+		return false, err
+	}
+	var pods corev1.PodList
+	if err := r.List(ctx, &pods, client.InNamespace(key.Namespace), client.MatchingLabels{"kamaji.clastix.io/name": key.Name}); err != nil {
+		return false, err
+	}
+	return len(pods.Items) == 0, nil
 }
 
 // enforceClusterAPIObject creates or updates a single unstructured Cluster API (or related provider) resource,

@@ -88,7 +88,7 @@ var _ = Describe("KubeVirt worker machine templates", func() {
 				memory := requirement.resources[corev1.ResourceMemory]
 				Expect(requirement.resources).To(HaveLen(2))
 				Expect(cpu.Cmp(resource.MustParse(requirement.cpu))).To(BeZero())
-				Expect(memory.Cmp(resource.MustParse("2647483648"))).To(BeZero())
+				Expect(memory.String()).To(Equal("2560Mi"))
 				Expect(requirement.resources).NotTo(HaveKey(corev1.ResourceName("example.com/device")))
 			}
 		}
@@ -162,6 +162,7 @@ func TestTypedClusterSpecs(t *testing.T) {
 			want: `{
 				"clusterName":"cluster","replicas":2,"selector":{},
 				"template":{"spec":{"clusterName":"cluster","version":"v1.35.0",
+					"deletion":{"nodeDrainTimeoutSeconds":60},
 					"infrastructureRef":{"apiGroup":"infrastructure.cluster.x-k8s.io","kind":"KubevirtMachineTemplate","name":"workers"},
 					"bootstrap":{"configRef":{"apiGroup":"bootstrap.cluster.x-k8s.io","kind":"KubeadmConfigTemplate","name":"workers"}}
 				}}
