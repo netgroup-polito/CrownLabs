@@ -209,6 +209,46 @@ test('templates and instances account for every worker without changing VM accou
   assert.equal(available.test.memory, 0);
 });
 
+test('non-persistent clusters can stop and start through the existing instance mutation', async () => {
+  const guiInstance = mapping.makeGuiInstance(instance([environment()]));
+  assert.equal(guiInstance.persistent, false);
+  assert.equal(cluster.canControlInstancePower(guiInstance), true);
+
+  const specs = [];
+  const applyInstance = async ({ variables }) => {
+    specs.push(JSON.parse(variables.patchJson).spec);
+    return { data: {} };
+  };
+  await mapping.setInstanceRunning(false, guiInstance, applyInstance);
+  await mapping.setInstanceRunning(true, guiInstance, applyInstance);
+  assert.deepEqual(specs, [{ running: false }, { running: true }]);
+});
+
+test('a secondary cluster enables power controls and keeps a mixed instance stopping until all environments are off', () => {
+  const vm = {
+    name: 'vm-env',
+    environmentType: api.EnvironmentType.VirtualMachine,
+    persistent: false,
+  };
+  const mixed = instance([vm, environment()]);
+  mixed.status.phase = api.InstanceStatusPhase.Stopping;
+  mixed.status.environments[0].phase = api.InstanceStatusPhase.Off;
+  mixed.status.environments[1].phase = api.InstanceStatusPhase.Stopping;
+  const guiInstance = mapping.makeGuiInstance(mixed);
+  assert.equal(cluster.canControlInstancePower(guiInstance), true);
+  assert.equal(guiInstance.status, api.InstanceStatusPhase.Stopping);
+  assert.equal(
+    cluster.canControlInstancePower(mapping.makeGuiInstance(instance([vm]))),
+    false,
+  );
+  assert.equal(
+    cluster.canControlInstancePower(
+      mapping.makeGuiInstance(instance([{ ...vm, persistent: true }])),
+    ),
+    true,
+  );
+});
+
 test('cluster presence, connection eligibility, and environment-driven flags behave consistently', () => {
   const vm = { environmentType: api.EnvironmentType.VirtualMachine };
   const envs = [vm, environment()];

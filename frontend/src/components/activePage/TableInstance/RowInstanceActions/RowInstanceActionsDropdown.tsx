@@ -48,6 +48,7 @@ import { OwnedInstancesContext } from '../../../../contexts/OwnedInstancesContex
 import { ThemeContext } from '../../../../contexts/ThemeContext';
 import {
   canConnectEnvironment,
+  canControlInstancePower,
   hasClusterEnvironment,
   supportsEnvironmentSSH,
 } from '../../../../utils/cluster';
@@ -71,15 +72,7 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     onEnablePublicExposure,
   } = props;
 
-  const {
-    status,
-    persistent,
-    url,
-    name,
-    tenantNamespace,
-    environmentType,
-    gui,
-  } = instance;
+  const { status, url, name, tenantNamespace, environmentType, gui } = instance;
   const sshEnvironments = instance.environments?.filter(supportsEnvironmentSSH);
   const hasCluster =
     environmentType === EnvironmentType.Cluster ||
@@ -209,14 +202,9 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
     if (!disabled) {
       setDisabled(true);
       try {
-        const result = await setInstanceRunning(
-          running,
-          instance,
-          applyInstanceMutation,
-        );
-        if (result) setTimeout(setDisabled, 400, false);
-      } catch {
-        // TODO: do nothing at the moment
+        await setInstanceRunning(running, instance, applyInstanceMutation);
+      } finally {
+        setTimeout(setDisabled, 400, false);
       }
     }
   };
@@ -453,12 +441,13 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
                   : 'pointer-events-none'
               }`,
             },
-            persistent
+            canControlInstancePower(instance) && menuText
               ? {
-                  key: 'persistent',
+                  key: 'power',
                   label: menuText,
                   icon: menuIcon,
-                  onClick: () => menuAction,
+                  disabled,
+                  onClick: menuAction,
                   className: `flex items-center ${
                     extended ? ' sm:hidden' : 'xs:hidden'
                   }`,

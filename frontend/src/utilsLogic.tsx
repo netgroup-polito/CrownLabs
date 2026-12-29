@@ -48,7 +48,10 @@ import type {
 import type { DeepPartial } from '@apollo/client/utilities';
 import type { JointContent } from 'antd/lib/message/interface';
 import type { Notifier } from './contexts/TenantContext';
-import { getSafeEnvironmentWorkerCount } from './utils/cluster';
+import {
+  getSafeEnvironmentWorkerCount,
+  hasClusterEnvironment,
+} from './utils/cluster';
 
 type Nullable<T> = T | null | undefined;
 
@@ -452,7 +455,9 @@ export const makeGuiInstance = (
     environmentType: environmentType || EnvironmentType.CloudVm,
     ip: primaryStatus?.ip ?? '',
     status: safeInstanceStatusPhaseConversion(
-      primaryStatus?.phase ?? status?.phase,
+      hasClusterEnvironment(environments)
+        ? (status?.phase ?? primaryStatus?.phase)
+        : (primaryStatus?.phase ?? status?.phase),
     ),
     url: status?.url || '',
     timeStamp: metadata?.creationTimestamp || '',

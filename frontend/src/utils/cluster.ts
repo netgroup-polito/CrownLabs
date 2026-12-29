@@ -9,6 +9,16 @@ export const hasClusterEnvironment = (
 ): boolean =>
   environments.some(env => env?.environmentType === EnvironmentType.Cluster);
 
+export const canControlInstancePower = (
+  instance: EnvironmentKind & {
+    persistent: boolean;
+    environments?: readonly (EnvironmentKind | null | undefined)[];
+  },
+): boolean =>
+  instance.persistent ||
+  instance.environmentType === EnvironmentType.Cluster ||
+  hasClusterEnvironment(instance.environments ?? []);
+
 export const supportsEnvironmentSSH = (env: EnvironmentKind): boolean =>
   env.environmentType !== EnvironmentType.Cluster &&
   env.environmentType !== EnvironmentType.Container &&

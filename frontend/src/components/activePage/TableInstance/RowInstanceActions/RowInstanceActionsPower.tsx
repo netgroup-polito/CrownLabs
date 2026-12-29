@@ -13,17 +13,16 @@ import {
 } from '../../../../generated-types';
 import { setInstanceRunning } from '../../../../utilsLogic';
 import { ErrorContext } from '../../../../errorHandling/ErrorContext';
-import type { ApolloError } from '@apollo/client';
 import type { IQuota } from '../../../../contexts/OwnedInstancesContext';
 import { cn } from '../../../../utils/style';
 
-export interface IRowInstanceActionsPersistentProps {
+export interface IRowInstanceActionsPowerProps {
   extended: boolean;
   instance: Instance;
   workspaceAvailableQuota?: IQuota;
 }
 
-const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
+const RowInstanceActionsPower: FC<IRowInstanceActionsPowerProps> = ({
   extended,
   instance,
   workspaceAvailableQuota,
@@ -43,14 +42,9 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
     if (!disabled) {
       setDisabled(true);
       try {
-        const result = await setInstanceRunning(
-          running,
-          instance,
-          applyInstanceMutation,
-        );
-        if (result) setTimeout(setDisabled, 400, false);
-      } catch (err) {
-        apolloErrorCatcher(err as ApolloError);
+        await setInstanceRunning(running, instance, applyInstanceMutation);
+      } finally {
+        setTimeout(setDisabled, 400, false);
       }
     }
   };
@@ -133,4 +127,4 @@ const RowInstanceActionsPersistent: FC<IRowInstanceActionsPersistentProps> = ({
   );
 };
 
-export default RowInstanceActionsPersistent;
+export default RowInstanceActionsPower;
