@@ -19,6 +19,7 @@ import {
 } from '../../../generated-types';
 import Box from '../../common/Box';
 import {
+  CopyOutlined,
   DeleteOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
@@ -28,6 +29,10 @@ import {
 import ModalCreateWorkspace, {
   type WorkspaceEditData,
 } from '../ModalCreateWorkspace';
+import ModalDuplicateWorkspace, {
+  type DuplicateWorkspaceOutcome,
+} from '../ModalDuplicateWorkspace';
+import { pluralize } from '../ModalDuplicateWorkspace/duplicateWorkspaceUtils';
 import UserListLogic from '../../accountPage/UserListLogic/UserListLogic';
 import { WorkspaceRole, type Workspace } from '../../../utils';
 
@@ -60,16 +65,21 @@ export default function WorkspaceListPage() {
   );
   const [usersModalWorkspace, setUsersModalWorkspace] =
     useState<WorkspaceData | null>(null);
+  const [duplicateWorkspace, setDuplicateWorkspace] =
+    useState<WorkspaceEditData | null>(null);
 
   const { data, loading, error, refetch } = useWorkspacesQuery({
     onError: apolloErrorCatcher,
     notifyOnNetworkStatusChange: true,
   });
 
-  const { data: templatesData, loading: templatesLoading } =
-    useAllTemplatesQuery({
-      onError: apolloErrorCatcher,
-    });
+  const {
+    data: templatesData,
+    loading: templatesLoading,
+    refetch: refetchTemplates,
+  } = useAllTemplatesQuery({
+    onError: apolloErrorCatcher,
+  });
 
   const templateCountByWorkspace = useMemo(() => {
     const countMap = new Map<string, number>();
@@ -123,18 +133,31 @@ export default function WorkspaceListPage() {
     setSearchText(value.toLowerCase());
   };
 
+  const toEditData = (workspace: WorkspaceData): WorkspaceEditData => ({
+    name: workspace.name,
+    prettyName: workspace.prettyName,
+    autoEnroll: workspace.autoEnroll,
+    cpu: workspace.cpu,
+    memory: workspace.memory,
+    instances: workspace.instances,
+    disk: workspace.disk,
+    otherResources: workspace.otherResources,
+  });
+
   const handleEditWorkspace = (workspace: WorkspaceData) => {
-    setEditWorkspace({
-      name: workspace.name,
-      prettyName: workspace.prettyName,
-      autoEnroll: workspace.autoEnroll,
-      cpu: workspace.cpu,
-      memory: workspace.memory,
-      instances: workspace.instances,
-      disk: workspace.disk,
-      otherResources: workspace.otherResources,
-    });
+    setEditWorkspace(toEditData(workspace));
     setShowCreateModal(true);
+  };
+
+  const handleWorkspaceDuplicated = (duplicated: DuplicateWorkspaceOutcome) => {
+    refetch();
+    refetchTemplates();
+    // Partial failures are reported by the duplication modal itself
+    if (duplicated.failures.length === 0) {
+      messageApi.success(
+        `Workspace "${duplicated.prettyName}" created with ${pluralize(duplicated.copiedTemplates, 'template')} and ${pluralize(duplicated.addedManagers, 'manager')}`,
+      );
+    }
   };
 
   const handleCloseModal = () => {
@@ -266,6 +289,13 @@ export default function WorkspaceListPage() {
                         onClick={() => setUsersModalWorkspace(workspace)}
                       />
                     </Tooltip>
+                    <Tooltip title="Duplicate workspace">
+                      <CopyOutlined
+                        onClick={() =>
+                          setDuplicateWorkspace(toEditData(workspace))
+                        }
+                      />
+                    </Tooltip>
                     <Tooltip
                       title={
                         workspace.templateCount > 0
@@ -298,6 +328,12 @@ export default function WorkspaceListPage() {
         onSuccess={() => refetch()}
         editWorkspace={editWorkspace}
         existingWorkspaceNames={workspaces.map(ws => ws.name)}
+      />
+      <ModalDuplicateWorkspace
+        source={duplicateWorkspace}
+        existingWorkspaceNames={workspaces.map(ws => ws.name)}
+        onClose={() => setDuplicateWorkspace(null)}
+        onDuplicated={handleWorkspaceDuplicated}
       />
       <Modal
         destroyOnHidden={true}

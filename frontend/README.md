@@ -128,7 +128,7 @@ Main interacting elements:
 - **Instance Environment:** The virtual environment that exposes the remote desktop/web frontend or SSH target.
 - **Bastion WebSSH:** Intermediary service that enforces access policies and establishes the SSH session to the target instance.
 
-#### 3A. Web GUI Mode Access (`/instance/<uuid>/<env>`)
+**3A. Web GUI Mode Access (`/instance/<uuid>/<env>`)**
 
 The following picture shows the traffic routing and integrated **OIDC Authentication Flow** managed by the **Gateway API Plane** and **Keycloak** when accessing the graphical web interface of an instance.
 
@@ -165,7 +165,7 @@ sequenceDiagram
     Browser-->>User: Display instance-provided frontend (e.g., remote desktop)
 ```
 
-#### 3B. Web SSH Access (`/app/instance/<uuid>/<env>/ssh`)
+**3B. Web SSH Access (`/app/instance/<uuid>/<env>/ssh`)**
 
 The following picture shows the WebSocket connection flow through the **Gateway API Plane** to the **Bastion WebSSH** service. The terminal window and WebSocket connection open immediately; the Bastion forwards the user's token to the Kubernetes API Server for validation. If authentication fails, SSH session establishment fails and the terminal displays the connection error, without an interactive login redirect.
 
@@ -201,7 +201,9 @@ sequenceDiagram
     end
 ```
 
-## Frontend setup (for local development)
+## Development
+
+### Local setup
 
 Before starting, set the necessary environment variables either using a `.env` file (preferred on windows) or by defining them on your local machine. To setup the repo, use the following commands.
 
@@ -219,14 +221,34 @@ npm build-app
 
 After the setup is complete, if you start the app locally and see the apiserver url on the home page everything is working fine.
 
-## Structure
+### Project structure
 
 Our frontend is a [React](https://it.reactjs.org/) application. We use [antd](https://ant.design/) as the main component library and [Tailwind](https://tailwindcss.com/) utilities to handle specific css scenarios (padding and margin). We chose to use [Typescript](https://www.typescriptlang.org/) to have a bettere development experience.
 
 The application is made to be deployed using docker and can be hosted on a custom subroute. The application takes some environment variables, each needs to have the `REACT_APP_CROWNLABS` prefix. In order to define environment variables at container run-time they need to be defined on the `window` object in the `public/config.js` file.
 
 
-## CI checks
+### Folder structure
+
+```text
+frontend/
+├── .husky/                  # Git hooks
+├── deploy/frontend-app/     # Helm chart and Kubernetes templates
+├── public/                  # Static assets
+└── src/                     # React application source
+    ├── assets/              # Images and icons
+    ├── components/          # UI grouped in accountPage/, activePage/, common/,
+    │                        # debug/, misc/, shared/, tenants/, workspaces/
+    ├── contexts/            # React contexts and providers
+    ├── errorHandling/       # ErrorHandler/ and RenderErrorHandler/ components
+    ├── graphql-components/  # Apollo setup, fragments/, mutation/, query/, subscription/
+    ├── theming/             # Themes and global styles
+    └── utils/               # Shared utility functions
+```
+
+The application entry point is `src/index.tsx`. `package.json` and `vite.config.ts` define the dependencies, scripts, and Vite configuration; `Dockerfile` builds the frontend image, and `nginx.conf.tmpl` configures the web server.
+
+### CI checks
 
 We use ESLint to enforce linting and code quality. We use Prettier to have a uniform code style. These checks are enforced by a GitHub Action run on PRs. Also locally a pre-commit hook written with [husky](https://typicode.github.io/husky/#/) uses [lint-staged](https://github.com/okonet/lint-staged) to format and check files in the staging area before each commit.
 
@@ -237,21 +259,19 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 ```
 
-## Guidelines
+### Coding guidelines
 
 We define some coding guidelines to ease the collaboration in our team and to ease the review process.
 
-### Dir structure
+**Component directory organization**
 
-The components are in `src/components`. The folder has subdirs, one for each page of the app, plus `misc` for the miscellaneous UI elements (those common between all components) and a `util` dir for custom UI elements used multiple times across the code (custom dialogs, inputs, etc...).
-
-Each component needs to have its own folder with the following structure, e.g. for an `Example` component:
+Each UI component lives in its own folder under `src/components`, for example:
 
 - `Example.tsx` - component definition
 - `Exmaple.css` - css specific code for component
 - `index.ts` - utility file to shorten component import statement in other files
 
-#### Component
+**Component conventions**
 
 Each component file needs to host a single component and needs to have the following structure:
 

@@ -114,7 +114,7 @@ var _ = Describe("The sharedvolume-controller Reconcile method", Ordered, func()
 			Image:           "some-image:v0",
 			EnvironmentType: clv1alpha2.ClassVM,
 			Persistent:      false,
-			GuiEnabled:      true,
+			GuiMode:         clv1alpha2.GuiModeWeb,
 			Resources: clv1alpha2.EnvironmentResources{
 				ResourceSpec: apicommon.ResourceSpec{
 					CPU:    1,
@@ -130,7 +130,7 @@ var _ = Describe("The sharedvolume-controller Reconcile method", Ordered, func()
 			Image:           "some-image:v0",
 			EnvironmentType: clv1alpha2.ClassVM,
 			Persistent:      false,
-			GuiEnabled:      true,
+			GuiMode:         clv1alpha2.GuiModeWeb,
 			Resources: clv1alpha2.EnvironmentResources{
 				ResourceSpec: apicommon.ResourceSpec{
 					CPU:    1,

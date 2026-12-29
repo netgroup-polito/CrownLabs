@@ -22,7 +22,7 @@ import (
 	apicommon "github.com/netgroup-polito/CrownLabs/operators/api/common"
 )
 
-// +kubebuilder:validation:Enum="VirtualMachine";"Container";"CloudVM";"Standalone";"LocalVM"
+// +kubebuilder:validation:Enum="VirtualMachine";"Container";"CloudVM";"Standalone";"LocalVM";"Cluster"
 
 // EnvironmentType is an enumeration of the different types of environments that
 // can be instantiated in CrownLabs.
@@ -39,6 +39,19 @@ const (
 	ClassStandalone EnvironmentType = "Standalone"
 	// ClassLocalVM -> the environment is constituted by a Virtual Machine started from a local Golden Image.
 	ClassLocalVM EnvironmentType = "LocalVM"
+	// ClassCluster -> the environment is constituted by a Cluster of Virtual Machines.
+	ClassCluster EnvironmentType = "Cluster"
+)
+
+// GuiMode defines how the graphical desktop of an environment is reached.
+// +kubebuilder:validation:Enum="Native";"Web"
+type GuiMode string
+
+const (
+	// GuiModeNative -> the desktop is served by QEMU's VNC server (VM environments only).
+	GuiModeNative GuiMode = "Native"
+	// GuiModeWeb -> the desktop is served by the TigerVNC/noVNC stack installed in the image.
+	GuiModeWeb GuiMode = "Web"
 )
 
 // CleanupOptions defines the automatic actions to enforce termination policies.
@@ -149,7 +162,11 @@ type TemplateStatus struct {
 }
 
 // Environment defines the characteristics of an environment composing the Template.
+// +kubebuilder:validation:XValidation:rule="self.environmentType == 'Cluster' || !has(self.cluster)",message="cluster can only be set for Cluster environments"
+// +kubebuilder:validation:XValidation:rule="self.environmentType != 'Cluster' || has(self.cluster)",message="cluster is required for Cluster environments"
+// +kubebuilder:validation:XValidation:rule="!has(self.guiMode) || self.guiMode != 'Native' || self.environmentType in ['VirtualMachine', 'CloudVM', 'LocalVM']",message="guiMode Native is supported only by VM environments"
 type Environment struct {
+
 	// The name identifying the specific environment.
 	// The name must be unique within the Template and must follow the Kubernetes
 	// naming conventions, i.e. it must consist of lower case alphanumeric characters,
@@ -158,16 +175,24 @@ type Environment struct {
 	Name string `json:"name"`
 
 	// The VM or container to be started when instantiating the environment.
+	// For Cluster environments, it references the ClusterFlavor to use,
+	// in the form <namespace>/<clusterflavor-name>.
 	Image string `json:"image"`
 
 	// The type of environment to be instantiated, among VirtualMachine,
-	// Container, CloudVM, LocalVM and Standalone.
+	// Container, CloudVM, LocalVM, Standalone and Cluster.
 	EnvironmentType EnvironmentType `json:"environmentType"`
 
-	// +kubebuilder:default=true
-
 	// Whether the environment is characterized by a graphical desktop or not.
+	// Superseded by guiMode, which takes precedence: it is read only when guiMode is unset
+	// (i.e., in the templates created before guiMode existed), and true means Web.
 	GuiEnabled bool `json:"guiEnabled,omitempty"`
+
+	// How the graphical desktop of the environment is reached: Native (QEMU's VNC server,
+	// VM environments only) or Web (the TigerVNC/noVNC stack installed in the image).
+	// When unset, guiEnabled decides: true means Web, false means no graphical desktop.
+	// +optional
+	GuiMode GuiMode `json:"guiMode,omitempty"`
 
 	// +kubebuilder:default=false
 
@@ -181,6 +206,7 @@ type Environment struct {
 	Persistent bool `json:"persistent,omitempty"`
 
 	// The amount of computational resources associated with the environment.
+	// For Cluster environments, these resources are assigned to each worker node.
 	Resources EnvironmentResources `json:"resources"`
 
 	// +kubebuilder:default=false
@@ -199,6 +225,17 @@ type Environment struct {
 
 	// The list of information about Shared Volumes that has to be mounted to the instance.
 	SharedVolumeMounts []SharedVolumeMountInfo `json:"sharedVolumeMounts,omitempty"`
+
+	// The specification of the cluster to be created when instantiating the environment.
+	Cluster *ClusterSpec `json:"cluster,omitempty"`
+}
+
+// ClusterSpec defines the specification of a cluster environment, including the number of worker nodes.
+type ClusterSpec struct {
+	// The number of worker nodes in the cluster.
+	// +kubebuilder:validation:Minimum:=1
+	// +kubebuilder:validation:Maximum:=10
+	WorkersCount int32 `json:"workersCount"`
 }
 
 // EnvironmentResources is the specification of the amount of resources
@@ -271,7 +308,7 @@ type SharedVolumeMountInfo struct {
 // +kubebuilder:printcolumn:name="Pretty Name",type=string,JSONPath=`.spec.prettyName`
 // +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.environmentList[0].image`,priority=10
 // +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.environmentList[0].environmentType`,priority=10
-// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0].guiEnabled`,priority=10
+// +kubebuilder:printcolumn:name="GUI",type=string,JSONPath=`.spec.environmentList[0]['guiMode','guiEnabled']`,priority=10
 // +kubebuilder:printcolumn:name="Persistent",type=string,JSONPath=`.spec.environmentList[0].persistent`,priority=10
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 

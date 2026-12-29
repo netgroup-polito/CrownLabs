@@ -130,6 +130,38 @@ var _ = Describe("Labels forging", func() {
 			}),
 		)
 
+		DescribeTable("Correctly records the graphical interface mode of the VM environments",
+			func(environment clv1alpha2.Environment, input map[string]string, expectedValue string) {
+				template.Spec.EnvironmentList = []clv1alpha2.Environment{environment}
+				output, _ := forge.InstanceLabels(input, &template, nil)
+
+				key := forge.GuiModeLabelKey(environment.Name)
+				if expectedValue == "" {
+					Expect(output).NotTo(HaveKey(key))
+				} else {
+					Expect(output).To(HaveKeyWithValue(key, expectedValue))
+				}
+			},
+			Entry("When the VM is served by native VNC",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassVM, GuiMode: clv1alpha2.GuiModeNative},
+				nil, "Native"),
+			Entry("When the VM is served by noVNC",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassCloudVM, GuiMode: clv1alpha2.GuiModeWeb},
+				nil, "Web"),
+			Entry("When the VM has no graphical interface",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassLocalVM},
+				nil, "None"),
+			Entry("When the VM template predates guiMode and enables the GUI",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassVM, GuiEnabled: true},
+				nil, "Web"),
+			Entry("When the label is already present, even if the template changed afterwards",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassVM, GuiMode: clv1alpha2.GuiModeWeb},
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "Native"}, "Native"),
+			Entry("When the environment is a container",
+				clv1alpha2.Environment{Name: "env-1", EnvironmentType: clv1alpha2.ClassContainer, GuiMode: clv1alpha2.GuiModeWeb},
+				nil, ""),
+		)
+
 		DescribeTable("Correctly configures the persistent label",
 			func(c InstancePersistentLabelCase) {
 				template.Spec.EnvironmentList = c.EnvironmentList
@@ -270,6 +302,70 @@ var _ = Describe("Labels forging", func() {
 			JustBeforeEach(func() { forge.InstanceLabels(input, &template, nil) })
 			It("The original labels map is not modified", func() { Expect(input).To(Equal(expectedInput)) })
 		})
+	})
+
+	Describe("The forge.EnvironmentWithRecordedGuiMode function", func() {
+		DescribeTable("Returns the environment with the graphical interface mode recorded on the instance",
+			func(environmentType clv1alpha2.EnvironmentType, templateMode clv1alpha2.GuiMode, labels map[string]string, expectedMode clv1alpha2.GuiMode) {
+				environment := clv1alpha2.Environment{Name: "env-1", EnvironmentType: environmentType, GuiMode: templateMode}
+				instance := clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Labels: labels}}
+
+				output := forge.EnvironmentWithRecordedGuiMode(&environment, &instance)
+
+				Expect(output.GuiMode).To(Equal(expectedMode))
+				// The template environment must never be modified.
+				Expect(environment.GuiMode).To(Equal(templateMode))
+			},
+			Entry("When the instance records Native and the template now says Web",
+				clv1alpha2.ClassVM, clv1alpha2.GuiModeWeb,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "Native"}, clv1alpha2.GuiModeNative),
+			Entry("When the instance records Web and the template now says Native",
+				clv1alpha2.ClassCloudVM, clv1alpha2.GuiModeNative,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "Web"}, clv1alpha2.GuiModeWeb),
+			Entry("When the instance records None and the template now says Native",
+				clv1alpha2.ClassLocalVM, clv1alpha2.GuiModeNative,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "None"}, clv1alpha2.GuiMode("")),
+			Entry("When the instance records no mode (created before the label existed)",
+				clv1alpha2.ClassVM, clv1alpha2.GuiModeNative,
+				nil, clv1alpha2.GuiModeNative),
+			Entry("When the recorded mode is not valid",
+				clv1alpha2.ClassVM, clv1alpha2.GuiModeWeb,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "Something"}, clv1alpha2.GuiModeWeb),
+			Entry("When the environment is a container",
+				clv1alpha2.ClassContainer, clv1alpha2.GuiModeWeb,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "Native"}, clv1alpha2.GuiModeWeb),
+		)
+
+		DescribeTable("Falls back to guiEnabled when the template sets no guiMode",
+			func(environmentType clv1alpha2.EnvironmentType, guiEnabled bool, labels map[string]string, expectedMode clv1alpha2.GuiMode) {
+				environment := clv1alpha2.Environment{Name: "env-1", EnvironmentType: environmentType, GuiEnabled: guiEnabled}
+				instance := clv1alpha2.Instance{ObjectMeta: metav1.ObjectMeta{Labels: labels}}
+
+				output := forge.EnvironmentWithRecordedGuiMode(&environment, &instance)
+
+				Expect(output.GuiMode).To(Equal(expectedMode))
+				// The template environment must never be modified.
+				Expect(environment.GuiMode).To(Equal(clv1alpha2.GuiMode("")))
+			},
+			Entry("When a container enables the GUI", clv1alpha2.ClassContainer, true, nil, clv1alpha2.GuiModeWeb),
+			Entry("When a container disables the GUI", clv1alpha2.ClassContainer, false, nil, clv1alpha2.GuiMode("")),
+			Entry("When a VM enables the GUI and the instance records no mode", clv1alpha2.ClassVM, true, nil, clv1alpha2.GuiModeWeb),
+			Entry("When a VM enables the GUI but the instance records None", clv1alpha2.ClassVM, true,
+				map[string]string{"crownlabs.polito.it/gui-mode-env-1": "None"}, clv1alpha2.GuiMode("")),
+		)
+	})
+
+	Describe("The forge.EffectiveGuiMode function", func() {
+		DescribeTable("Returns guiMode when set, otherwise the mode implied by guiEnabled",
+			func(guiMode clv1alpha2.GuiMode, guiEnabled bool, expectedMode clv1alpha2.GuiMode) {
+				environment := clv1alpha2.Environment{GuiMode: guiMode, GuiEnabled: guiEnabled}
+				Expect(forge.EffectiveGuiMode(&environment)).To(Equal(expectedMode))
+			},
+			Entry("When guiMode is Native and guiEnabled is true", clv1alpha2.GuiModeNative, true, clv1alpha2.GuiModeNative),
+			Entry("When guiMode is Web and guiEnabled is false", clv1alpha2.GuiModeWeb, false, clv1alpha2.GuiModeWeb),
+			Entry("When guiMode is unset and guiEnabled is true", clv1alpha2.GuiMode(""), true, clv1alpha2.GuiModeWeb),
+			Entry("When guiMode is unset and guiEnabled is false", clv1alpha2.GuiMode(""), false, clv1alpha2.GuiMode("")),
+		)
 	})
 
 	Describe("The forge.InstanceObjectLabels function", func() {

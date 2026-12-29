@@ -181,14 +181,19 @@ func GetTenantFromInstance(ctx context.Context, c client.Client) (*clv1alpha2.Te
 }
 
 // RetrieveEnvironmentList retrieves the template's environments associated to the given instance.
+// The template embedded in the context is used, if it is the one referenced by the instance:
+// the returned environments then point into that template, so callers must treat them as read-only.
 func RetrieveEnvironmentList(ctx context.Context, c client.Client, instance *clv1alpha2.Instance) ([]*clv1alpha2.Environment, error) {
 	log := ctrl.LoggerFrom(ctx).V(utils.LogDebugLevel)
 
 	templateName := forge.NamespacedNameFromGenericRef(instance.Spec.Template)
 
-	var template clv1alpha2.Template
-	if err := c.Get(ctx, templateName, &template); err != nil {
-		return nil, fmt.Errorf("failed retrieving the instance template")
+	template := clctx.TemplateFrom(ctx)
+	if template == nil || forge.NamespacedNameFromObject(template) != templateName {
+		template = &clv1alpha2.Template{}
+		if err := c.Get(ctx, templateName, template); err != nil {
+			return nil, fmt.Errorf("failed retrieving the instance template: %w", err)
+		}
 	}
 
 	log.Info("retrieved the instance environment list", "template", templateName)

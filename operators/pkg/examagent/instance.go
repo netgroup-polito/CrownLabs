@@ -115,7 +115,12 @@ func (ih *InstanceHandler) HandleGet(w http.ResponseWriter, r *http.Request, log
 
 	switch phase {
 	case clv1alpha2.EnvironmentPhaseReady:
-		instanceURL := fmt.Sprintf("%v%v/", inst.Status.URL, inst.Status.Environments[0].Name)
+		instanceURL := FirstEnvironmentURL(inst)
+		if instanceURL == "" {
+			log.Error(fmt.Errorf("no web page"), "cannot redirect")
+			WriteError(w, r, log, http.StatusConflict, "The requested Instance cannot be opened in the browser.")
+			return
+		}
 		log.Info("redirecting", "url", instanceURL)
 		http.Redirect(w, r, instanceURL, http.StatusFound)
 	case clv1alpha2.EnvironmentPhaseOff:
@@ -301,15 +306,9 @@ func AdapterFromInstance(inst *clv1alpha2.Instance) *InstanceAdapter {
 		ID:       inst.Name,
 		Template: inst.Spec.Template.Name,
 		Running:  ptr.To(inst.Spec.Running),
-		URL:      inst.Status.URL,
+		URL:      FirstEnvironmentURL(inst),
 		Phase:    string(inst.Status.Phase),
 		Labels:   inst.GetLabels(),
-	}
-	// Use the phase and URL of the first environment if available
-	if len(inst.Status.Environments) > 0 {
-		adapter.URL = fmt.Sprintf("%v%v/", inst.Status.URL, inst.Status.Environments[0].Name)
-	} else {
-		adapter.URL = ""
 	}
 
 	// get the first ContentUrl if available
@@ -321,6 +320,32 @@ func AdapterFromInstance(inst *clv1alpha2.Instance) *InstanceAdapter {
 	}
 
 	return adapter
+}
+
+// nativeVNCConsolePath is the path of the frontend page showing the desktops served by QEMU's
+// native VNC server: it must match the route of the page in the frontend.
+const nativeVNCConsolePath = "/vnc"
+
+// FirstEnvironmentURL returns the address opening the first environment of the instance in the
+// browser, or an empty string if it has none: e.g., because it has no graphical desktop.
+func FirstEnvironmentURL(inst *clv1alpha2.Instance) string {
+	if len(inst.Status.Environments) == 0 {
+		return ""
+	}
+	environment := &inst.Status.Environments[0]
+
+	if environment.VNCEndpoint != "" {
+		endpoint, err := url.Parse(environment.VNCEndpoint)
+		if err != nil || endpoint.Host == "" {
+			return ""
+		}
+		return fmt.Sprintf("https://%v%v/%v/%v", endpoint.Host, nativeVNCConsolePath, inst.UID, environment.Name)
+	}
+
+	if inst.Status.URL == "" {
+		return ""
+	}
+	return fmt.Sprintf("%v%v/", inst.Status.URL, environment.Name)
 }
 
 // ValuesToMap converts a url.Values to a map[string]string. In case of duplicate keys, the first value is used; in case of no values or empty first value, "true" is set automatically as a value.

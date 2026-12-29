@@ -9,5 +9,11 @@ query workspace($name: String!) {
       prettyName
       autoEnroll
     }
+    status {
+      namespace {
+        name
+        created
+      }
+    }
   }
 }

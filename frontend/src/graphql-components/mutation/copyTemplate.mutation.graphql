@@ -1,0 +1,16 @@
+# Creates a template from a complete Template object (e.g. a copy of an
+# existing one), without having to enumerate each field of its spec.
+mutation copyTemplate(
+  $workspaceNamespace: String!
+  $template: ItPolitoCrownlabsV1alpha2TemplateInput!
+) {
+  copiedTemplate: createCrownlabsPolitoItV1alpha2NamespacedTemplate(
+    namespace: $workspaceNamespace
+    itPolitoCrownlabsV1alpha2TemplateInput: $template
+  ) {
+    metadata {
+      name
+      namespace
+    }
+  }
+}

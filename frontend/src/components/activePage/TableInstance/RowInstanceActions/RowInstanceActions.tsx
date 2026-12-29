@@ -121,7 +121,7 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
             className={`flex items-center gap-8 ${
               viewMode === WorkspaceRole.manager
                 ? 'lg:w-2/5 xl:w-7/12 2xl:w-1/2'
-                : 'lg:w-1/2 xl:w-7/12'
+                : 'lg:w-1/2 xl:w-7/12 2xl:w-2/3'
             }`}
           >
             <RowInstanceActionsExtended
@@ -142,7 +142,7 @@ const RowInstanceActions: FC<IRowInstanceActionsProps> = ({
           className={`flex justify-end items-center gap-2 w-full ${
             viewMode === WorkspaceRole.manager
               ? 'lg:w-3/5 xl:w-5/12 2xl:w-1/2'
-              : 'lg:w-1/2 xl:w-5/12'
+              : `lg:w-1/2 xl:w-5/12 ${extended ? '2xl:w-1/3' : ''}`
           } ${extended ? 'pr-2' : ''}`}
         >
           <RowInstanceActionsDropdown {...fieldsDropdown} />

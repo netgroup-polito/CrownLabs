@@ -263,6 +263,12 @@ spec:
                       - Failed
                       - CreationLoopBackoff
                       type: string
+                    vncEndpoint:
+                      description: |-
+                        The websocket endpoint of the graphical desktop served by QEMU's native VNC
+                        server. Set only for VM environments with guiMode Native, which are not
+                        reachable as a web page through the instance URL.
+                      type: string
                   required:
                   - name
                   type: object
@@ -355,7 +361,8 @@ spec:
                 description: |-
                   The URL that consitutes the root for the urls of each environment within the instance.
                   It is possible to access the remote desktop of the instance
-                  (in case of graphical environments).
+                  (in case of graphical environments served as web pages: environments with
+                  guiMode Native expose their desktop through vncEndpoint instead).
                 type: string
             type: object
         type: object
