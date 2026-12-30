@@ -8,7 +8,7 @@ This procedure:
 
 ## Download and run the script
 
-Run both lines together in the source VM to download [sanitize.sh](sanitize.sh) and start cleanup.
+To prepare a clean _snapshotted_ VM, run the [sanitize.sh](sanitize.sh) by typing the following commands within your source VM:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/netgroup-polito/CrownLabs/master/provisioning/snapshot-preparation/sanitize.sh -o /tmp/sanitize.sh &&
