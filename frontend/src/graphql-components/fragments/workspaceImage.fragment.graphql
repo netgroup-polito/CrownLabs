@@ -3,6 +3,7 @@ fragment WorkspaceImageFields on ItPolitoCrownlabsV1alpha2InstanceSnapshot {
     name
     namespace
     uid
+    resourceVersion
     creationTimestamp
     generation
     labels

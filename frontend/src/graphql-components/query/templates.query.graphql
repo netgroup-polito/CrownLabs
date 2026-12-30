@@ -28,7 +28,6 @@ query workspaceTemplates($workspaceNamespace: String!) {
             startupArgs
             enforceWorkdir
           }
-          mountMyDriveVolume
           resources {
             cpu
             disk
@@ -49,7 +48,17 @@ query workspaceTemplates($workspaceNamespace: String!) {
           name
         }
       }
+      status {
+        conditions {
+          type
+          status
+          message
+        }
+      }
       metadata {
+        uid
+        resourceVersion
+        deletionTimestamp
         name
         namespace
       }

@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require('util');
 const { apiGroups } = require('./config');
 
 const k8s = 'io.k8s.apimachinery';
@@ -126,7 +127,18 @@ function decorateOpenapi(oas) {
   // Add cloned operations to the paths
   Object.assign(oas.paths, pathsToAdd);
 
-  Object.keys(oas.definitions).forEach((k) => setGQLEnumNodes(oas.definitions[k]));
+  Object.values(oas.definitions).forEach((resource) => {
+    setGQLEnumNodes(resource);
+
+    // CRDs inline the same metav1.Condition under different list descriptions.
+    // Share identical items so the status enum has a single GraphQL owner.
+    const conditions = resource.properties?.status?.properties?.conditions;
+    if (!conditions?.items?.properties?.status?.enum) return;
+    if (!oas.definitions.ConditionsListItem) oas.definitions.ConditionsListItem = conditions.items;
+    if (isDeepStrictEqual(conditions.items, oas.definitions.ConditionsListItem)) {
+      conditions.items = { $ref: '#/definitions/ConditionsListItem' };
+    }
+  });
 
   return oas;
 }

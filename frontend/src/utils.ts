@@ -70,6 +70,7 @@ export type InstanceEnvironment = {
 
 export type Template = {
   id: string;
+  deletionMessage?: string;
   name: string;
   description?: string;
   gui: boolean;

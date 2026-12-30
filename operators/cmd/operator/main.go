@@ -85,6 +85,7 @@ func main() {
 	var enableTenant bool
 	var enableWorkspace bool
 	var enableInstance bool
+	var enableTemplate bool
 	var enableInstanceSnapshot bool
 	var enableSharedVolume bool
 	var enablePmp bool
@@ -92,7 +93,8 @@ func main() {
 	var enableImageList bool
 	flag.BoolVar(&enableTenant, "enable-tenant", false, "Enable the tenant controller.")
 	flag.BoolVar(&enableWorkspace, "enable-workspace", false, "Enable the workspace controller.")
-	flag.BoolVar(&enableInstance, "enable-instance", false, "Enable the instance controller.")
+	flag.BoolVar(&enableInstance, "enable-instance", false, "Enable the instance webhook when webhooks are enabled.")
+	flag.BoolVar(&enableTemplate, "enable-template", false, "Enable the template controller. Defaults to --enable-instance.")
 	flag.BoolVar(&enableInstanceSnapshot, "enable-instancesnapshot", true, "Enable the instance snapshot controller.")
 	flag.BoolVar(&enableSharedVolume, "enable-sharedvolume", false, "Enable the sharedvolume controller.")
 	flag.BoolVar(&enablePmp, "enable-pmp", false, "Enable the PVC mirror provisioner.")
@@ -110,6 +112,17 @@ func main() {
 
 	klog.InitFlags(nil)
 	flag.Parse()
+
+	// Honor an explicit --enable-template=false even when Instances are enabled.
+	templateFlagSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "enable-template" {
+			templateFlagSet = true
+		}
+	})
+	if !templateFlagSet {
+		enableTemplate = enableInstance
+	}
 
 	// Set the ctrl.Log to klogr, which is compatible with klog
 	ctrl.SetLogger(klog.NewKlogr())
@@ -173,11 +186,17 @@ func main() {
 		}
 	}
 
+	if enableTemplate {
+		log.Info("Starting the template controller")
+		if err := setupTemplate(mgr, targetLabel); err != nil {
+			klog.Fatal(err, "Unable to create template controller")
+		}
+	}
+
 	if enableInstance {
 		log.Info("Starting the instance webhook")
-		err := setupInstance(mgr)
-		if err != nil {
-			klog.Fatal(err, "Unable to create instance webhook")
+		if err := setupInstance(mgr); err != nil {
+			klog.Fatal(err, "Unable to set up instance webhook")
 		}
 	}
 

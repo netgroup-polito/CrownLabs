@@ -1,7 +1,15 @@
-mutation deleteTemplate($workspaceNamespace: String!, $templateId: String!) {
+mutation deleteTemplate(
+  $workspaceNamespace: String!
+  $templateId: String!
+  $uid: String!
+  $resourceVersion: String!
+) {
   deletedTemplate: deleteCrownlabsPolitoItV1alpha2NamespacedTemplate(
     namespace: $workspaceNamespace
     name: $templateId
+    ioK8sApimachineryPkgApisMetaV1DeleteOptionsInput: {
+      preconditions: { uid: $uid, resourceVersion: $resourceVersion }
+    }
   ) {
     kind
   }

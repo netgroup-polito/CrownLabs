@@ -525,7 +525,9 @@ Arguments:
   --enable-workspace
                 Enable the workspace controller
   --enable-instance
-                Enable the instance controller
+                Enable the instance webhook when webhooks are enabled
+  --enable-template
+                Enable the template controller (defaults to --enable-instance)
   --enable-webhooks
                 Enable webhook endpoints in the operator
   --enable-workspace-notifications
@@ -739,6 +741,8 @@ status:
 ```
 
 `volumeSize` is a Kubernetes quantity copied from the DataVolume PVC storage request. It describes the provisioned disk request, not a compressed image size. The DataVolume also carries the `crownlabs.polito.it/image-name`, `crownlabs.polito.it/snapshot-description` and `crownlabs.polito.it/snapshot-tenant` annotations when the corresponding values are available.
+
+A LocalVM Template keeps its published InstanceSnapshot and PVC available until the last Template reference is removed. See the [Template controller](pkg/controller/template/README.md) for deletion conditions.
 
 On deletion, the finalizer requests deletion of the referenced DataVolume only if it is controlled by that snapshot, then removes itself. An absent artifact is accepted; an unowned DataVolume is left untouched. CDI/Kubernetes handle the dependent PVC cleanup. A failed clone is retained until the snapshot is deleted so it can be inspected.
 

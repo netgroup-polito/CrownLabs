@@ -13,27 +13,16 @@ import type { FetchResult } from '@apollo/client';
 import type { FC } from 'react';
 import { useCallback, useContext, useState } from 'react';
 import SvgInfinite from '../../../../assets/infinite.svg?react';
-import { ErrorContext } from '../../../../errorHandling/ErrorContext';
-import type {
-  CreateInstanceMutation,
-  DeleteTemplateMutation,
-} from '../../../../generated-types';
-import {
-  useInstancesLabelSelectorQuery,
-  useNodesLabelsQuery,
-} from '../../../../generated-types';
+import type { CreateInstanceMutation } from '../../../../generated-types';
+import { useNodesLabelsQuery } from '../../../../generated-types';
 import { TenantContext } from '../../../../contexts/TenantContext';
-import {
-  OwnedInstancesContext,
-  type IQuota,
-} from '../../../../contexts/OwnedInstancesContext';
+import { type IQuota } from '../../../../contexts/OwnedInstancesContext';
 import {
   formatExtendedResourceLabel,
   getOriginalK8sKey,
   type Template,
 } from '../../../../utils';
 import { cleanupLabels, convertToGiB, WorkspaceRole } from '../../../../utils';
-import { ModalAlert } from '../../../common/ModalAlert';
 import { TemplatesTableRowSettings } from '../TemplatesTableRowSettings';
 import NodeSelectorIcon from '../../../common/NodeSelectorIcon/NodeSelectorIcon';
 
@@ -41,18 +30,8 @@ export interface ITemplatesTableRowProps {
   template: Template;
   role: WorkspaceRole;
   tenantNamespace: string;
-  isPersonal?: boolean;
   workspaceAvailableQuota: IQuota;
-  deleteTemplate: (
-    id: string,
-  ) => Promise<
-    FetchResult<
-      DeleteTemplateMutation,
-      Record<string, unknown>,
-      Record<string, unknown>
-    >
-  >;
-  deleteTemplateLoading: boolean;
+  deleteTemplate: (id: string) => void;
   editTemplate: (template: Template) => void;
   createInstance: (
     id: string,
@@ -117,10 +96,8 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
   role,
   createInstance,
   deleteTemplate,
-  deleteTemplateLoading,
   editTemplate,
   expandRow,
-  isPersonal,
   workspaceAvailableQuota,
 }) => {
   const canCreate = canCreateInstance(template, workspaceAvailableQuota);
@@ -141,24 +118,6 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
   } = useNodesLabelsQuery({ fetchPolicy: 'no-cache' });
 
   const { refreshClock } = useContext(TenantContext);
-  const { apolloErrorCatcher } = useContext(ErrorContext);
-  const { refetch: refetchOwnedInstances, data: instancesData } = useContext(
-    OwnedInstancesContext,
-  );
-
-  const { refetch: refetchInstancesLabelSelector } =
-    useInstancesLabelSelectorQuery({
-      onError: apolloErrorCatcher,
-      variables: {
-        labels: `crownlabs.polito.it/template=${template.id},crownlabs.polito.it/workspace=${template.workspaceName}`,
-      },
-      skip: true,
-      fetchPolicy: 'network-only',
-    });
-
-  const [showDeleteModalNotPossible, setShowDeleteModalNotPossible] =
-    useState(false);
-  const [showDeleteModalConfirm, setShowDeleteModalConfirm] = useState(false);
   const [createDisabled, setCreateDisabled] = useState(false);
 
   const createInstanceHandler = useCallback(() => {
@@ -178,76 +137,6 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
 
   return (
     <>
-      <ModalAlert
-        headTitle={template.name}
-        message="Cannot delete this template"
-        description="A template with active instances cannot be deleted. Please delete all the instances associated with this template."
-        type="warning"
-        buttons={[
-          <Button
-            key={0}
-            shape="round"
-            className="w-24"
-            type="primary"
-            onClick={() => setShowDeleteModalNotPossible(false)}
-          >
-            Close
-          </Button>,
-        ]}
-        show={showDeleteModalNotPossible}
-        setShow={setShowDeleteModalNotPossible}
-      />
-      <ModalAlert
-        headTitle={template.name}
-        message="Delete template"
-        description="Do you really want to delete this template?"
-        type="warning"
-        buttons={[
-          <Button
-            key={0}
-            shape="round"
-            className="mr-2 w-24"
-            type="primary"
-            onClick={() => setShowDeleteModalConfirm(false)}
-          >
-            Close
-          </Button>,
-          <Button
-            key={1}
-            shape="round"
-            className="ml-2 w-24"
-            color="danger"
-            loading={deleteTemplateLoading}
-            onClick={() =>
-              deleteTemplate(template.id)
-                .then(() => {
-                  setShowDeleteModalConfirm(false);
-                })
-                .catch(error => {
-                  const isNotFoundError =
-                    error?.graphQLErrors?.[0]?.extensions?.statusCode === 404 ||
-                    error?.graphQLErrors?.[0]?.extensions?.responseBody
-                      ?.code === 404 ||
-                    error?.graphQLErrors?.[0]?.message?.includes('not found');
-
-                  if (isNotFoundError) {
-                    setShowDeleteModalConfirm(false);
-                    console.info(
-                      `Template ${template.id} was successfully deleted (404 is expected for DELETE operations)`,
-                    );
-                  } else {
-                    console.error('Delete template error:', error);
-                    apolloErrorCatcher(error);
-                  }
-                })
-            }
-          >
-            {!deleteTemplateLoading && 'Delete'}
-          </Button>,
-        ]}
-        show={showDeleteModalConfirm}
-        setShow={setShowDeleteModalConfirm}
-      />
       <div className="w-full flex justify-between py-0">
         <div
           className="flex w-full items-center cursor-pointer"
@@ -627,42 +516,18 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
               Info
             </Button>
           </Tooltip>
-          {role === WorkspaceRole.manager ? (
+          {template.deletionMessage ? (
+            <Badge
+              status="processing"
+              text={<>Deletion pending. {template.deletionMessage}</>}
+            />
+          ) : role === WorkspaceRole.manager ? (
             <TemplatesTableRowSettings
               id={template.id}
               template={template}
               createInstance={createInstance}
               editTemplate={handleEditTemplate}
-              deleteTemplate={() => {
-                if (isPersonal) {
-                  // For personal templates, use data from context
-                  refetchOwnedInstances().then(() => {
-                    const allInstances =
-                      instancesData?.instanceList?.instances || [];
-                    const instances = allInstances.filter(
-                      (instance): instance is NonNullable<typeof instance> =>
-                        instance != null &&
-                        instance?.spec?.templateCrownlabsPolitoItTemplateRef
-                          ?.name === template.id,
-                    );
-
-                    if (!instances?.length) setShowDeleteModalConfirm(true);
-                    else setShowDeleteModalNotPossible(true);
-                  });
-                } else {
-                  // For workspace templates, use label selector query
-                  refetchInstancesLabelSelector()
-                    .then(ils => {
-                      const instances =
-                        ils?.data?.instanceList?.instances || [];
-
-                      if (!instances?.length && !ils?.error)
-                        setShowDeleteModalConfirm(true);
-                      else setShowDeleteModalNotPossible(true);
-                    })
-                    .catch(console.warn);
-                }
-              }}
+              deleteTemplate={deleteTemplate}
             />
           ) : (
             <Tooltip placement="top" title="Create Instance">
@@ -676,7 +541,7 @@ const TemplatesTableRow: FC<ITemplatesTableRowProps> = ({
               />
             </Tooltip>
           )}
-          {!canCreate ? (
+          {template.deletionMessage ? null : !canCreate ? (
             <Tooltip
               classNames={{ root: 'w-44' }}
               title={

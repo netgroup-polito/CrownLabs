@@ -9,6 +9,8 @@ configurations:
     tenant: true
     workspace: true
     instance: true
+    # Inherit the instance setting unless explicitly set to true or false.
+    template: null
     instanceSnapshot: true
     sharedvolume: true
     pmp: false

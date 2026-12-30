@@ -1,5 +1,5 @@
 import { type FetchPolicy } from '@apollo/client';
-import { Spin } from 'antd';
+import { Modal, Spin } from 'antd';
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { type FC } from 'react';
@@ -75,6 +75,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
     error: errorTemplate,
     subscribeToMore: subscribeToMoreTemplates,
     data: templateListData,
+    refetch: refetchTemplates,
   } = useWorkspaceTemplatesQuery({
     variables: { workspaceNamespace },
     onError: error => {
@@ -189,10 +190,32 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
   const [createInstanceMutation] = useCreateInstanceMutation({
     onError: apolloErrorCatcher,
   });
-  const [deleteTemplateMutation, { loading: loadingDeleteTemplateMutation }] =
-    useDeleteTemplateMutation({
-      onError: apolloErrorCatcher,
+  const [modal, modalContext] = Modal.useModal();
+  const [deleteTemplate] = useDeleteTemplateMutation({
+    onError: apolloErrorCatcher,
+  });
+
+  const confirmDeletion = (templateId: string) => {
+    const template = templateListData?.templateList?.templates?.find(
+      t => t?.metadata?.name === templateId,
+    );
+    const { uid, resourceVersion, deletionTimestamp } =
+      template?.metadata ?? {};
+    if (!uid || !resourceVersion || deletionTimestamp) return;
+    modal.confirm({
+      title: `Delete template “${template?.spec?.prettyName || templateId}”?`,
+      content:
+        'Deletion will wait for all instances using this template to be removed.',
+      okText: 'Delete',
+      okType: 'danger',
+      onOk: async () => {
+        await deleteTemplate({
+          variables: { workspaceNamespace, templateId, uid, resourceVersion },
+        });
+        await refetchTemplates();
+      },
     });
+  };
 
   const createInstance = (
     templateId: string,
@@ -214,21 +237,26 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
   const templates = useMemo(() => {
     const joined = joinInstancesAndTemplates(dataTemplate, ownedInstances);
 
-    // build map of original GraphQL templates by metadata.name for reliable lookup
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const originalById = new Map<string, any>();
-    (templateListData?.templateList?.templates ?? []).forEach(t => {
-      const id = t?.metadata?.name;
-      if (id) originalById.set(id, t);
-    });
+    const originalById = new Map(
+      templateListData?.templateList?.templates?.map(t => [
+        t?.metadata?.name,
+        t,
+      ]),
+    );
 
     // Enrich joined templates using the original template spec when available
     return (joined || []).map(t => {
       const id = t?.id;
       const original = id ? originalById.get(id) : undefined;
       const env = original?.spec?.environmentList?.[0];
+      const blocked = original?.status?.conditions?.find(
+        c => c?.type === 'DeletionBlocked' && c.status === 'True',
+      );
       return {
         ...t,
+        deletionMessage: original?.metadata?.deletionTimestamp
+          ? blocked?.message || 'Waiting for deletion to finish.'
+          : undefined,
         image: env?.image ?? null,
         environmentType: env?.environmentType ?? null,
         otherResources: env?.resources?.otherResources ?? null,
@@ -362,6 +390,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
           minHeight: 0,
         }}
       >
+        {modalContext}
         <Spin
           size="large"
           spinning={loadingTemplate}
@@ -387,15 +416,7 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                 workspaceName={workspaceName}
                 templates={templates}
                 role={role}
-                deleteTemplate={(templateId: string) =>
-                  deleteTemplateMutation({
-                    variables: {
-                      workspaceNamespace,
-                      templateId,
-                    },
-                  })
-                }
-                deleteTemplateLoading={loadingDeleteTemplateMutation}
+                deleteTemplate={confirmDeletion}
                 editTemplate={(template: Template) => {
                   setUsedTemplate(template);
 
@@ -503,7 +524,6 @@ const TemplatesTableLogic: FC<ITemplateTableLogicProps> = ({ ...props }) => {
                   setShowTemplateModal(true);
                 }}
                 createInstance={createInstance}
-                isPersonal={isPersonal}
               />
               <ModalCreateTemplate
                 show={showTemplateModal}
