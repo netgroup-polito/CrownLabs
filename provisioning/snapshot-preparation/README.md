@@ -17,7 +17,7 @@ sudo sh /tmp/sanitize.sh --prepare
 
 ## Power off the source VM and create the image
 
-When the script reports `VM preparation complete`, follow these steps immediately.
+When the script terminates with the message `VM preparation complete`, follow the steps below:
 
 1. In CrownLabs, open **Active** to see **Active Instances**.
 2. Find the source VM by its instance and template names. Under **Actions**, click the blue power icon labeled **Power off**.
