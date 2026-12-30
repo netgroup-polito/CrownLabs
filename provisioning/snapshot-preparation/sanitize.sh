@@ -11,7 +11,9 @@ fail() {
   exit 1
 }
 
-[ "${1:-}" = --prepare ] && [ "$#" -eq 1 ] || fail "Usage: sudo sh ${0##*/} --prepare"
+if [ "${1:-}" != --prepare ] || [ "$#" -ne 1 ]; then
+  fail "Usage: sudo sh ${0##*/} --prepare"
+fi
 [ "$(id -u)" -eq 0 ] || fail "Root privileges are required. Run this script with sudo."
 systemd-detect-virt --vm --quiet || fail "Could not verify that this system is running in a virtual machine."
 
@@ -85,7 +87,9 @@ fi
 echo "[4/4] Removing saved Bash histories, SSH access grants and SSH host keys..."
 # Skip symlinked home and SSH directories to avoid deleting files elsewhere.
 for home in /root /home/*; do
-  [ -d "$home" ] && [ ! -L "$home" ] || continue
+  if [ ! -d "$home" ] || [ -L "$home" ]; then
+    continue
+  fi
   rm -f "$home/.bash_history"
   if [ ! -L "$home/.ssh" ]; then
     rm -f "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2"
