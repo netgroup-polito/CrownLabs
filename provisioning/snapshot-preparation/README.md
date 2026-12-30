@@ -1,6 +1,10 @@
 # CrownLabs VM image preparation
 
-Use a dedicated Ubuntu source VM. Remove personal data and secrets, close other sessions and finish provisioning first. This operation deletes local SSH authorizations, host keys, saved Bash histories and selected logs and temporary files. Verify that clones receive fresh cloud-init data and SSH access.
+This page shows how to create a "clean" snapshot, starting from an existing Ubuntu image.
+This procedure:
+- Removes personal data and secrets, close other sessions and finish provisioning.
+- Deletes local SSH authorizations, host keys, saved `bash` histories, selected logs and temporary files.
+- Checks that the snapshot will receive fresh `cloud-init` data and SSH access.
 
 ## Download and run the script
 
