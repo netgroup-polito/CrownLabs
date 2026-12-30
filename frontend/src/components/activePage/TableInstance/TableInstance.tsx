@@ -37,6 +37,8 @@ export interface ITableInstanceProps {
   selectiveDestroy?: string[];
   selectToDestroy?: (instanceId: string) => void;
   workspacePrettyName?: { [k: string]: string };
+  selectedAsManager?: string[];
+  setSelectedAsManager?: (newVal: string[]) => void;
 }
 
 const TableInstance: FC<ITableInstanceProps> = ({
@@ -52,6 +54,8 @@ const TableInstance: FC<ITableInstanceProps> = ({
   selectiveDestroy,
   selectToDestroy,
   workspacePrettyName,
+  selectedAsManager,
+  setSelectedAsManager,
 }) => {
   const { now } = useContext(TenantContext);
   const [showAlert, setShowAlert] = useState(false);
@@ -107,6 +111,35 @@ const TableInstance: FC<ITableInstanceProps> = ({
     [workspacePrettyName],
   );
 
+  const getUnique = useCallback(
+    (mapperFn: (_: Instance) => string) =>
+      instances
+        .map(mapperFn)
+        .filter((val, index, array) => array.indexOf(val) === index) // unique items only
+        .sort(),
+    [instances],
+  );
+
+  const allWorkspaces = useMemo(
+    () => getUnique(instance => formatWorkspaceName(instance.workspaceName)),
+    [instances],
+  );
+
+  const allTemplates = useMemo(
+    () => getUnique(instance => instance.templatePrettyName),
+    [instances],
+  );
+
+  const allTentantIDs = useMemo(
+    () => getUnique(instance => instance.tenantId),
+    [instances],
+  );
+
+  const allUsers = useMemo(
+    () => getUnique(instance => instance.tenantDisplayName),
+    [instances],
+  );
+
   const extraItem = useMemo(() => {
     let hiddenCols = 0;
 
@@ -146,10 +179,15 @@ const TableInstance: FC<ITableInstanceProps> = ({
       <div>
         <Table
           className="rowInstance-bg-color h-10"
-          dataSource={instances.map((instance, index) => {
-            return { ...instance, key: index };
+          dataSource={instances.map(instance => {
+            return { ...instance, key: instance.id };
           })}
           pagination={false}
+          rowSelection={{
+            selectedRowKeys: selectedAsManager,
+            onChange: newSelectedRowKeys =>
+              setSelectedAsManager && setSelectedAsManager(newSelectedRowKeys as string[]),
+          }}
           columns={[
             {
               key: 'status',
@@ -173,6 +211,13 @@ const TableInstance: FC<ITableInstanceProps> = ({
               dataIndex: 'tenantId',
               // responsive: ["sm"],
               ellipsis: true,
+              sorter: (a, b) => a.tenantId.localeCompare(b.tenantId),
+              sortDirections: ['ascend', 'descend'],
+              filters: allTentantIDs.map(id => {
+                return { text: id, value: id };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.tenantId === value,
             },
             {
               key: 'User',
@@ -180,6 +225,14 @@ const TableInstance: FC<ITableInstanceProps> = ({
               dataIndex: 'tenantDisplayName',
               responsive: ['xl'],
               ellipsis: true,
+              sorter: (a, b) =>
+                a.tenantDisplayName.localeCompare(b.tenantDisplayName),
+              sortDirections: ['ascend', 'descend'],
+              filters: allUsers.map(user => {
+                return { text: user, value: user };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.tenantDisplayName === value,
             },
             {
               key: 'Instance Name',
@@ -187,6 +240,8 @@ const TableInstance: FC<ITableInstanceProps> = ({
               dataIndex: 'prettyName',
               responsive: ['sm'],
               ellipsis: true,
+              sorter: (a, b) => a.prettyName.localeCompare(b.prettyName),
+              sortDirections: ['ascend', 'descend'],
             },
             {
               key: 'Workspace',
@@ -195,6 +250,17 @@ const TableInstance: FC<ITableInstanceProps> = ({
               responsive: ['md'],
               render: workspaceName => formatWorkspaceName(workspaceName),
               // ellipsis: true,
+              sorter: (a, b) =>
+                formatWorkspaceName(a.workspaceName).localeCompare(
+                  formatWorkspaceName(b.workspaceName),
+                ),
+              sortDirections: ['ascend', 'descend'],
+              filters: allWorkspaces.map(workspace => {
+                return { text: workspace, value: workspace };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) =>
+                formatWorkspaceName(record.workspaceName) === value,
             },
             {
               key: 'Template',
@@ -202,6 +268,14 @@ const TableInstance: FC<ITableInstanceProps> = ({
               dataIndex: 'templatePrettyName',
               responsive: ['md'],
               // ellipsis: true,
+              sorter: (a, b) =>
+                a.templatePrettyName.localeCompare(b.templatePrettyName),
+              sortDirections: ['ascend', 'descend'],
+              filters: allTemplates.map(templateId => {
+                return { text: templateId, value: templateId };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.templatePrettyName === value,
             },
             ...extraItem,
             {
@@ -211,6 +285,8 @@ const TableInstance: FC<ITableInstanceProps> = ({
               responsive: ['xl'],
               width: '7em',
               render: timeStamp => formatElapsedTime(now, timeStamp, 'unknown'),
+              sorter: (a, b) => a.timeStamp.localeCompare(b.timeStamp),
+              sortDirections: ['ascend', 'descend'],
             },
             {
               key: 'Last access',
@@ -219,6 +295,8 @@ const TableInstance: FC<ITableInstanceProps> = ({
               responsive: ['xl'],
               width: '9em',
               render: lastActivity => formatRelativeDate(lastActivity, now),
+              sorter: (a, b) => a.lastActivity.localeCompare(b.lastActivity),
+              sortDirections: ['ascend', 'descend'],
             },
             {
               key: 'Actions',

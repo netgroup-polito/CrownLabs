@@ -41,26 +41,9 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
       ? setSelectiveDestroy(old => old.filter(id => id !== instanceId))
       : setSelectiveDestroy(old => [...old, instanceId]);
 
-  const deselectAll = () => setSelectiveDestroy([]);
-
-  const displayCheckbox = () => {
-    if (!showCheckbox) {
-      setShowCheckbox(true);
-    } else {
-      setShowCheckbox(() => {
-        deselectAll();
-        return false;
-      });
-    }
-  };
-
   useEffect(() => {
     view.set(currentView);
   }, [currentView]);
-
-  useEffect(() => {
-    advanced.set(String(showAdvanced));
-  }, [showAdvanced]);
 
   return (
     <Col span={24} lg={22} xxl={20}>
@@ -98,14 +81,8 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
           left: managerView && currentView === WorkspaceRole.manager && (
             <div className="h-full flex justify-center items-center pl-6 gap-4">
               <Toolbox
-                setSearchField={setSearchField}
-                showAdvanced={showAdvanced}
-                setShowAdvanced={setShowAdvanced}
-                showCheckbox={showCheckbox}
-                setShowCheckbox={displayCheckbox}
                 setShowAlert={setShowAlert}
                 selectiveDestroy={selectiveDestroy}
-                deselectAll={deselectAll}
               />
             </div>
           ),
@@ -124,6 +101,8 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
               selectiveDestroy={selectiveDestroy}
               selectToDestroy={selectToDestroy}
               setSelectedPersistent={setSelectedPersistent}
+              selectedAsManager={selectiveDestroy}
+              setSelectedAsManager={setSelectiveDestroy}
             />
           </div>
         ) : (

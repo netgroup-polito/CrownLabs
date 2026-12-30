@@ -33,6 +33,8 @@ export interface ITableWorkspaceLogicProps {
   setSelectedPersistent: Dispatch<SetStateAction<boolean>>;
   selectiveDestroy: string[];
   selectToDestroy: (instanceId: string) => void;
+  selectedAsManager: string[];
+  setSelectedAsManager: (newVal: string[]) => void;
 }
 
 const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
@@ -47,6 +49,8 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
     selectToDestroy,
     selectiveDestroy,
     setSelectedPersistent,
+    selectedAsManager,
+    setSelectedAsManager,
   } = props;
 
   const { notify: notifier } = useContext(TenantContext);
@@ -137,6 +141,8 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
       selectiveDestroy={selectiveDestroy}
       selectToDestroy={selectToDestroy}
       setSelectedPersistent={setSelectedPersistent}
+      selectedAsManager={selectedAsManager}
+      setSelectedAsManager={setSelectedAsManager}
     />
   ) : (
     <div className="flex justify-center h-full items-center mt-16">

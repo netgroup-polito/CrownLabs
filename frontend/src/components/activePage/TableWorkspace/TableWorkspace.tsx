@@ -22,6 +22,8 @@ export interface ITableWorkspaceProps {
   setSelectedPersistent: Dispatch<SetStateAction<boolean>>;
   selectiveDestroy: string[];
   selectToDestroy: (instanceId: string) => void;
+  selectedAsManager: string[];
+  setSelectedAsManager: (newVal: string[]) => void;
 }
 
 const TableWorkspace: FC<ITableWorkspaceProps> = ({ ...props }) => {
@@ -36,6 +38,8 @@ const TableWorkspace: FC<ITableWorkspaceProps> = ({ ...props }) => {
     selectiveDestroy,
     selectToDestroy,
     setSelectedPersistent,
+    selectedAsManager,
+    setSelectedAsManager,
   } = props;
 
   const { apolloErrorCatcher } = useContext(ErrorContext);
@@ -96,6 +100,8 @@ const TableWorkspace: FC<ITableWorkspaceProps> = ({ ...props }) => {
         showCheckbox={showCheckbox}
         selectiveDestroy={selectiveDestroy}
         selectToDestroy={selectToDestroy}
+        selectedAsManager={selectedAsManager}
+        setSelectedAsManager={setSelectedAsManager}
       />
     </div>
   );
