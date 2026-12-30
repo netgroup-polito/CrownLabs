@@ -82,13 +82,13 @@ var _ = Describe("KubeVirt worker machine templates", func() {
 				cpu       string
 			}{
 				{domain.Resources.Requests, test.cpuRequest},
-				{domain.Resources.Limits, "2500m"},
+				{domain.Resources.Limits, "2"},
 			} {
 				cpu := requirement.resources[corev1.ResourceCPU]
 				memory := requirement.resources[corev1.ResourceMemory]
 				Expect(requirement.resources).To(HaveLen(2))
 				Expect(cpu.Cmp(resource.MustParse(requirement.cpu))).To(BeZero())
-				Expect(memory.String()).To(Equal("2560Mi"))
+				Expect(memory.String()).To(Equal("2Gi"))
 				Expect(requirement.resources).NotTo(HaveKey(corev1.ResourceName("example.com/device")))
 			}
 		}
@@ -174,7 +174,7 @@ func TestTypedClusterSpecs(t *testing.T) {
 				"virtualMachineBootstrapCheck":{"checkStrategy":"ssh"},
 				"virtualMachineTemplate":{"metadata":{"namespace":"tenant"},"spec":{
 					"runStrategy":"Always","template":{"spec":{
-						"domain":{"cpu":{"cores":2},"memory":{"guest":"2Gi"},"resources":{"requests":{"cpu":"1"},"limits":{"cpu":"2500m"}},"devices":{"disks":[{"name":"containervolume","disk":{"bus":"virtio"}}]}},
+						"domain":{"cpu":{"cores":2},"memory":{"guest":"2Gi"},"resources":{"requests":{"cpu":"1","memory":"2Gi"},"limits":{"cpu":"2","memory":"2Gi"}},"devices":{"disks":[{"name":"containervolume","disk":{"bus":"virtio"}}]}},
 						"volumes":[{"name":"containervolume","containerDisk":{"image":"registry.example.org/worker:v1"}}]
 					}}
 				}}

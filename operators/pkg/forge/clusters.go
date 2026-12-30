@@ -54,8 +54,6 @@ const (
 	// ClusterCRISocket is the CRI socket configured on the workload cluster worker nodes.
 	ClusterCRISocket = "unix:///var/run/containerd/containerd.sock"
 
-	workerCPUOverheadMilli    = 500
-	workerMemoryOverhead      = "0.5Gi"
 	workerDrainTimeoutSeconds = 60
 )
 
@@ -278,9 +276,7 @@ func clusterWorkerResources(environment *clv1alpha2.Environment) virtv1.Resource
 	resources := &environment.Resources
 	cpuRequest := resource.NewScaledQuantity(10*resources.CPU*int64(resources.ReservedCPUPercentage), resource.Milli)
 	cpuLimit := resource.NewQuantity(resources.CPU, resource.DecimalSI)
-	cpuLimit.Add(*resource.NewScaledQuantity(workerCPUOverheadMilli, resource.Milli))
 	memory := resources.Memory.DeepCopy()
-	memory.Add(resource.MustParse(workerMemoryOverhead))
 
 	return virtv1.ResourceRequirements{
 		Requests: corev1.ResourceList{
