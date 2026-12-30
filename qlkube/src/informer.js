@@ -70,7 +70,9 @@ function kinformer(sub) {
     // create an informer for each of the events above
     informer.on(evt, (apiObj) => {
       logger.info({ sub: sub.type, type }, 'Forwarding event');
-      publishEvent(sub.type, { apiObj, type });
+      // The subscribers replace apiObj with the object they read, whose label
+      // keys are renamed: the labels of the event are kept to check them.
+      publishEvent(sub.type, { apiObj, type, labels: apiObj.metadata?.labels });
     });
   });
 

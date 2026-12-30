@@ -68,6 +68,7 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
 
   const {
     status,
+    running,
     persistent,
     url,
     name,
@@ -229,10 +230,10 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
   } as const;
 
   const { menuIcon, menuText, menuAction } =
-    status === InstanceStatusPhase.Ready
-      ? statusComponents[InstanceStatusPhase.Ready]
-      : status === InstanceStatusPhase.Off
-        ? statusComponents[InstanceStatusPhase.Off]
+    status === InstanceStatusPhase.Off
+      ? statusComponents[InstanceStatusPhase.Off]
+      : running
+        ? statusComponents[InstanceStatusPhase.Ready]
         : statusComponents.Other;
 
   const isContainer =
@@ -420,7 +421,7 @@ const RowInstanceActionsDropdown: FC<IRowInstanceActionsDropdownProps> = ({
                   key: 'persistent',
                   label: menuText,
                   icon: menuIcon,
-                  onClick: () => menuAction,
+                  onClick: menuAction,
                   className: `flex items-center ${
                     extended ? ' sm:hidden' : 'xs:hidden'
                   }`,
