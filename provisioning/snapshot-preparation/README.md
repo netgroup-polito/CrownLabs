@@ -19,7 +19,7 @@ sudo sh /tmp/sanitize.sh --prepare
 
 When the script terminates with the message `VM preparation complete`, follow the steps below:
 
-1. In CrownLabs, open **Active** to see **Active Instances**.
+1. In the CrownLabs dashboard, open the **Active** page to see all your **Active Instances**.
 2. Find the source VM by its instance and template names. Under **Actions**, click the blue power icon labeled **Power off**.
 3. Wait until the VM status changes to **Off**.
 4. In the same row, click the camera icon (**Create New Image**) and follow the prompts. Keep the VM powered off until image creation is complete.
