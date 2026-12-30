@@ -13,5 +13,9 @@ ignorePatterns:
   - pattern: "^https://crown-team-group.slack.com.*$"
   # Slack join link
   - pattern: "^https://join.slack.com.*$"
+  # These sites often do not answer the GitHub runners (timeouts, or http code 503)
+  - pattern: "^https://crownlabs.polito.it.*$"
+  - pattern: "^https://support.crownlabs.polito.it.*$"
+  - pattern: "^https://web.archive.org/.*$"
 dirs:
   - .

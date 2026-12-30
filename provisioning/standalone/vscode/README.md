@@ -56,7 +56,7 @@ Starting from the [Base Version](#basic-version) it is possible to develop a cus
 5.   **Set** the **user** and **group** permissions of the previous files.
 6.   *Optionally* **install code-server extensions** through the [**CLI utility**](#install-extensions-from-cli).
 7.   **Switch** to `${USER}`.
-8.   **Add** `ENTRYPOINT ./start.sh ` at the end of the file.
+8.   **Add** `ENTRYPOINT [ "/start.sh" ]` at the end of the file.
 
 ### Build Dockerfile
 
@@ -97,6 +97,10 @@ For example:
 ```
 docker run -e CROWNLABS_LISTEN_PORT=8001 -it --rm -p 8001:8001 vscode-c-cpp --disable-marketplace
 ```
+
+## Run a job
+
+In a [job](../docs/gettingstarted.md#jobs), the editor does not start: the arguments of the job are the command to run, on the disk of the instance. For example `python3` `train.py` `--epochs` `10`, or `bash` `-c` `make && ./main`.
 
 ## Reset persistent instances
 
