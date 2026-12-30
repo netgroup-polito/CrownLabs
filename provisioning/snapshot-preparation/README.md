@@ -24,6 +24,7 @@ When the script terminates with the message `VM preparation complete`, follow th
 3. Wait until the VM status changes to **Off**.
 4. In the same row, click the camera icon (**Create New Image**) and follow the prompts. Keep the VM powered off until image creation is complete.
 
+Now you have a new snapshotted (and clean) image, that can be used to create a new VM template.
 ## Troubleshooting
 
 If a check fails before cleanup, the script stops. Fix the issue and rerun the script. The usage message displays the actual script filename.
