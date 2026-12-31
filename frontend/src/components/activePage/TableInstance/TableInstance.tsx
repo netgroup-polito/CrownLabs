@@ -10,9 +10,8 @@ import {
   WorkspaceRole,
 } from '../../../utils';
 import ModalGroupDeletion from '../ModalGroupDeletion/ModalGroupDeletion';
-import RowInstanceActions, {
-  formatElapsedTime,
-} from './RowInstanceActions/RowInstanceActions';
+import { formatElapsedTime } from './RowInstanceActions/formatElapsedTime';
+import RowInstanceActions from './RowInstanceActions/RowInstanceActions';
 import RowInstanceHeader from './RowInstanceHeader/RowInstanceHeader';
 import RowInstanceTitle from './RowInstanceTitle/RowInstanceTitle';
 import './TableInstance.less';
@@ -122,22 +121,22 @@ const TableInstance: FC<ITableInstanceProps> = ({
 
   const allWorkspaces = useMemo(
     () => getUnique(instance => formatWorkspaceName(instance.workspaceName)),
-    [instances, formatWorkspaceName, getUnique],
+    [formatWorkspaceName, getUnique],
   );
 
   const allTemplates = useMemo(
     () => getUnique(instance => instance.templatePrettyName),
-    [instances, getUnique],
+    [getUnique],
   );
 
   const allTentantIDs = useMemo(
     () => getUnique(instance => instance.tenantId),
-    [instances, getUnique],
+    [getUnique],
   );
 
   const allUsers = useMemo(
     () => getUnique(instance => instance.tenantDisplayName),
-    [instances, getUnique],
+    [getUnique],
   );
 
   const extraItem = useMemo(() => {
