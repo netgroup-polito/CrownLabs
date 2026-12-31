@@ -24,6 +24,7 @@ query workspaceTemplatesForCopy($workspaceNamespace: String!) {
           image
           environmentType
           guiEnabled
+          guiMode
           disableControls
           persistent
           rewriteURL

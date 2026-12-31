@@ -11,10 +11,12 @@ import {
   Cascader,
   ConfigProvider,
   Empty,
+  Typography,
 } from 'antd';
 import { useContext, useEffect, useState, type FC } from 'react';
 import {
   EnvironmentType,
+  GuiMode,
   InstanceSnapshotStatusPhase,
 } from '../../../generated-types';
 import { WorkspaceImagesContext } from '../../../contexts/WorkspaceImagesContext';
@@ -43,6 +45,28 @@ const environmentTypeOptions = [
   { value: EnvironmentType.LocalVm, label: 'Local VM' },
   { value: EnvironmentType.Standalone, label: 'Container (Standalone)' },
   //{ value: EnvironmentType.Container, label: 'Container' },
+];
+const NO_GUI = 'None';
+
+const guiModeOptions = [
+  {
+    value: NO_GUI,
+    label: 'None',
+    description:
+      'No graphical desktop: the environment is reached only through SSH.',
+  },
+  {
+    value: GuiMode.Web,
+    label: 'Web',
+    description:
+      'Requires a VNC server with noVNC running in the virtual machine.',
+  },
+  {
+    value: GuiMode.Native,
+    label: 'Native',
+    description:
+      'No VNC server needed in the image. The display cannot be used by more than one user at the same time.',
+  },
 ];
 
 // A disabled empty state keeps the source's side menu expandable.
@@ -239,7 +263,15 @@ export const Environment: FC<EnvironmentProps> = ({
   const currentEnvironmentType = getEnvironmentType(name);
   const canConfigureGui =
     currentEnvironmentType === EnvironmentType.VirtualMachine ||
+    currentEnvironmentType === EnvironmentType.CloudVm ||
     currentEnvironmentType === EnvironmentType.LocalVm;
+  // Cloud images include no VNC server, so the Web GUI cannot work there.
+  const availableGuiModeOptions =
+    currentEnvironmentType === EnvironmentType.CloudVm
+      ? guiModeOptions.map(option =>
+          option.value === GuiMode.Web ? { ...option, disabled: true } : option,
+        )
+      : guiModeOptions;
   const {
     data: workspaceImages,
     loading: loadingWorkspaceImages,
@@ -454,7 +486,7 @@ export const Environment: FC<EnvironmentProps> = ({
       case EnvironmentType.Standalone:
         return 'Standalone and Container environments only work with GUI and not SSH access';
       case EnvironmentType.CloudVm:
-        return 'CloudVM instances do not support GUI access';
+        return 'Cloud images include no VNC server, so only the Native GUI is available';
     }
 
     return '';
@@ -474,25 +506,25 @@ export const Environment: FC<EnvironmentProps> = ({
     form.setFieldsValue({
       environments: environments.map((env, idx) => {
         if (idx === envIndex) {
-          let gui = env.gui;
+          let guiMode = env.guiMode;
           let rewriteUrl = env.rewriteUrl;
           let persistent = env.persistent;
           let disk = env.disk;
 
           switch (envType) {
             case EnvironmentType.Container:
-              gui = true;
+              guiMode = GuiMode.Web;
               rewriteUrl = false;
               break;
 
             case EnvironmentType.Standalone:
-              gui = true;
+              guiMode = GuiMode.Web;
               rewriteUrl = true;
               break;
 
             case EnvironmentType.CloudVm:
             case EnvironmentType.LocalVm:
-              gui = false;
+              guiMode = undefined;
               rewriteUrl = false;
               persistent = true;
               disk = Math.max(disk, resources.disk.min);
@@ -511,7 +543,7 @@ export const Environment: FC<EnvironmentProps> = ({
               env.environmentType === EnvironmentType.LocalVm
                 ? ''
                 : env.image,
-            gui: gui,
+            guiMode: guiMode,
             rewriteUrl: rewriteUrl,
             persistent: persistent,
             disk: disk,
@@ -856,11 +888,29 @@ export const Environment: FC<EnvironmentProps> = ({
             <div className="flex items-center gap-2">
               <Form.Item
                 {...restField}
-                name={[name, 'gui']}
-                valuePropName="checked"
+                name={[name, 'guiMode']}
                 className="mb-0"
+                getValueProps={(value?: GuiMode) => ({
+                  value: value ?? NO_GUI,
+                })}
+                normalize={(value: string) =>
+                  value === NO_GUI ? undefined : value
+                }
               >
-                <Checkbox disabled={!canConfigureGui} />
+                <Select
+                  disabled={!canConfigureGui}
+                  className="w-32"
+                  popupMatchSelectWidth={320}
+                  options={availableGuiModeOptions}
+                  optionRender={option => (
+                    <div className="whitespace-normal">
+                      <div>{option.label}</div>
+                      <Typography.Text type="secondary" className="text-xs">
+                        {option.data.description}
+                      </Typography.Text>
+                    </div>
+                  )}
+                />
               </Form.Item>
 
               {currentEnvironmentType === EnvironmentType.LocalVm && (
@@ -1173,8 +1223,8 @@ const CloudVmAlert = () => {
   return (
     <p>
       Can be any cloud-init compatible image, but will only be accessible via
-      SSH. It requires an appropriate disk and it must be persistent. Suitable
-      for server workloads and CLI applications.
+      SSH or with the Native GUI. It requires an appropriate disk and it must be
+      persistent. Suitable for server workloads and CLI applications.
     </p>
   );
 };
