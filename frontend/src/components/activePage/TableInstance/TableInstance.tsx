@@ -1,15 +1,22 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { Button, Table } from 'antd';
-import { type FC, useContext, useState } from 'react';
+import { Button, Grid, Table } from 'antd';
+import { type FC, useCallback, useContext, useMemo, useState } from 'react';
 import { ErrorContext } from '../../../errorHandling/ErrorContext';
 import { useDeleteInstanceMutation } from '../../../generated-types';
 import { TenantContext } from '../../../contexts/TenantContext';
-import { type Instance, WorkspaceRole } from '../../../utils';
+import {
+  formatRelativeDate,
+  type Instance,
+  WorkspaceRole,
+} from '../../../utils';
 import ModalGroupDeletion from '../ModalGroupDeletion/ModalGroupDeletion';
+import { formatElapsedTime } from './RowInstanceActions/formatElapsedTime';
 import RowInstanceActions from './RowInstanceActions/RowInstanceActions';
 import RowInstanceHeader from './RowInstanceHeader/RowInstanceHeader';
 import RowInstanceTitle from './RowInstanceTitle/RowInstanceTitle';
 import './TableInstance.less';
+import RowInstanceStatus from './RowInstanceStatus/RowInstanceStatus';
+import UtilsButton from './UtilsButton';
 
 const { Column } = Table;
 export interface ITableInstanceProps {
@@ -28,6 +35,9 @@ export interface ITableInstanceProps {
   ) => void;
   selectiveDestroy?: string[];
   selectToDestroy?: (instanceId: string) => void;
+  workspacePrettyName?: { [k: string]: string };
+  selectedAsManager?: string[];
+  setSelectedAsManager?: (newVal: string[]) => void;
 }
 
 const TableInstance: FC<ITableInstanceProps> = ({
@@ -42,6 +52,9 @@ const TableInstance: FC<ITableInstanceProps> = ({
   handleManagerSorting,
   selectiveDestroy,
   selectToDestroy,
+  workspacePrettyName,
+  selectedAsManager,
+  setSelectedAsManager,
 }) => {
   const { now } = useContext(TenantContext);
   const [showAlert, setShowAlert] = useState(false);
@@ -88,6 +101,225 @@ const TableInstance: FC<ITableInstanceProps> = ({
   };
 
   const [{ templateId }] = instances;
+
+  const screensize = Grid.useBreakpoint();
+
+  const formatWorkspaceName = useCallback(
+    (workspaceName: string) =>
+      workspacePrettyName ? workspacePrettyName[workspaceName] : workspaceName,
+    [workspacePrettyName],
+  );
+
+  const getUnique = useCallback(
+    (mapperFn: (_: Instance) => string) =>
+      instances
+        .map(mapperFn)
+        .filter((val, index, array) => array.indexOf(val) === index) // unique items only
+        .sort(),
+    [instances],
+  );
+
+  const allWorkspaces = useMemo(
+    () => getUnique(instance => formatWorkspaceName(instance.workspaceName)),
+    [formatWorkspaceName, getUnique],
+  );
+
+  const allTemplates = useMemo(
+    () => getUnique(instance => instance.templatePrettyName),
+    [getUnique],
+  );
+
+  const allTentantIDs = useMemo(
+    () => getUnique(instance => instance.tenantId),
+    [getUnique],
+  );
+
+  const allUsers = useMemo(
+    () => getUnique(instance => instance.tenantDisplayName),
+    [getUnique],
+  );
+
+  const extraItem = useMemo(() => {
+    let hiddenCols = 0;
+
+    if (screensize.xxl || screensize.xl) return [];
+    else if (screensize.lg) hiddenCols = 3;
+    else if (screensize.sm) hiddenCols = 5;
+    else if (screensize.xs) hiddenCols = 6;
+
+    return [
+      {
+        key: 'Extra',
+        title: 'Extra',
+        width: '5em',
+        render: (_: Instance, instance: Instance) => (
+          <UtilsButton
+            age={
+              hiddenCols > 0 &&
+              formatElapsedTime(now, instance.timeStamp, 'unknown')
+            }
+            lastAccess={
+              hiddenCols > 1 && formatRelativeDate(instance.lastActivity, now)
+            }
+            user={hiddenCols > 2 && instance.tenantDisplayName}
+            template={hiddenCols > 3 && instance.templatePrettyName}
+            workspace={
+              hiddenCols > 4 && formatWorkspaceName(instance.workspaceName)
+            }
+            instanceName={hiddenCols > 5 && instance.prettyName}
+          />
+        ),
+      },
+    ];
+  }, [screensize, now, formatWorkspaceName]);
+
+  if (viewMode === WorkspaceRole.manager)
+    return (
+      <div>
+        <Table
+          className="rowInstance-bg-color h-10"
+          dataSource={instances.map(instance => {
+            return { ...instance, key: instance.id };
+          })}
+          pagination={false}
+          rowSelection={{
+            selectedRowKeys: selectedAsManager,
+            onChange: newSelectedRowKeys =>
+              setSelectedAsManager &&
+              setSelectedAsManager(newSelectedRowKeys as string[]),
+          }}
+          columns={[
+            {
+              key: 'status',
+              title: 'Status',
+              dataIndex: 'status',
+              align: 'center',
+              render: (status, instance) => (
+                <div className="flex justify-center">
+                  <RowInstanceStatus
+                    status={status}
+                    environments={instance.environments}
+                  />
+                </div>
+              ),
+              width: '4em',
+              className: 'px-0',
+            },
+            {
+              key: 'ID',
+              title: 'ID',
+              dataIndex: 'tenantId',
+              // responsive: ["sm"],
+              ellipsis: true,
+              sorter: (a, b) => a.tenantId.localeCompare(b.tenantId),
+              sortDirections: ['ascend', 'descend'],
+              filters: allTentantIDs.map(id => {
+                return { text: id, value: id };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.tenantId === value,
+            },
+            {
+              key: 'User',
+              title: 'User',
+              dataIndex: 'tenantDisplayName',
+              responsive: ['xl'],
+              ellipsis: true,
+              sorter: (a, b) =>
+                a.tenantDisplayName.localeCompare(b.tenantDisplayName),
+              sortDirections: ['ascend', 'descend'],
+              filters: allUsers.map(user => {
+                return { text: user, value: user };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.tenantDisplayName === value,
+            },
+            {
+              key: 'Instance Name',
+              title: 'Instance Name',
+              dataIndex: 'prettyName',
+              responsive: ['sm'],
+              ellipsis: true,
+              sorter: (a, b) => a.prettyName.localeCompare(b.prettyName),
+              sortDirections: ['ascend', 'descend'],
+            },
+            {
+              key: 'Workspace',
+              title: 'Workspace',
+              dataIndex: 'workspaceName',
+              responsive: ['md'],
+              render: workspaceName => formatWorkspaceName(workspaceName),
+              // ellipsis: true,
+              sorter: (a, b) =>
+                formatWorkspaceName(a.workspaceName).localeCompare(
+                  formatWorkspaceName(b.workspaceName),
+                ),
+              sortDirections: ['ascend', 'descend'],
+              filters: allWorkspaces.map(workspace => {
+                return { text: workspace, value: workspace };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) =>
+                formatWorkspaceName(record.workspaceName) === value,
+            },
+            {
+              key: 'Template',
+              title: 'Template',
+              dataIndex: 'templatePrettyName',
+              responsive: ['md'],
+              // ellipsis: true,
+              sorter: (a, b) =>
+                a.templatePrettyName.localeCompare(b.templatePrettyName),
+              sortDirections: ['ascend', 'descend'],
+              filters: allTemplates.map(templateId => {
+                return { text: templateId, value: templateId };
+              }),
+              filterSearch: true,
+              onFilter: (value, record) => record.templatePrettyName === value,
+            },
+            ...extraItem,
+            {
+              key: 'Age',
+              title: 'Age',
+              dataIndex: 'timeStamp',
+              responsive: ['xl'],
+              width: '7em',
+              render: timeStamp => formatElapsedTime(now, timeStamp, 'unknown'),
+              sorter: (a, b) => a.timeStamp.localeCompare(b.timeStamp),
+              sortDirections: ['ascend', 'descend'],
+            },
+            {
+              key: 'Last access',
+              title: 'Last access',
+              dataIndex: 'lastActivity',
+              responsive: ['xl'],
+              width: '9em',
+              render: lastActivity => formatRelativeDate(lastActivity, now),
+              sorter: (a, b) => a.lastActivity.localeCompare(b.lastActivity),
+              sortDirections: ['ascend', 'descend'],
+            },
+            {
+              key: 'Actions',
+              title: 'Actions',
+              dataIndex: '',
+              // responsive: ["sm"],
+              render: (_, instance) => (
+                <RowInstanceActions
+                  instance={instance}
+                  hasSSHKeys={hasSSHKeys}
+                  now={now}
+                  fileManager={true}
+                  extended={false}
+                  viewMode={viewMode}
+                />
+              ),
+              width: screensize.xs ? '180px' : '230px',
+              align: 'center',
+            },
+          ]}
+        />
+      </div>
+    );
 
   return (
     <>

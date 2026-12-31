@@ -23,18 +23,16 @@ export interface IActiveViewProps {
 const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
   const { managerView, user, workspaces } = props;
 
-  const [expandAll, setExpandAll] = useState(false);
-  const [collapseAll, setCollapseAll] = useState(false);
   const [destroySelectedTrigger, setDestroySelectedTrigger] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
-  const [searchField, setSearchField] = useState('');
+  const [searchField, _] = useState('');
   const [currentView, setCurrentView] = useState<WorkspaceRole>(
     managerView ? (view.get() as WorkspaceRole) : WorkspaceRole.user,
   );
-  const [showAdvanced, setShowAdvanced] = useState(
+  const [showAdvanced, __] = useState(
     !managerView || advanced.get() !== 'false',
   );
-  const [showCheckbox, setShowCheckbox] = useState(false);
+  const [showCheckbox, ___] = useState(false);
   const [selectiveDestroy, setSelectiveDestroy] = useState<string[]>([]);
   const [selectedPersistent, setSelectedPersistent] = useState<boolean>(false);
 
@@ -43,26 +41,9 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
       ? setSelectiveDestroy(old => old.filter(id => id !== instanceId))
       : setSelectiveDestroy(old => [...old, instanceId]);
 
-  const deselectAll = () => setSelectiveDestroy([]);
-
-  const displayCheckbox = () => {
-    if (!showCheckbox) {
-      setShowCheckbox(true);
-    } else {
-      setShowCheckbox(() => {
-        deselectAll();
-        return false;
-      });
-    }
-  };
-
   useEffect(() => {
     view.set(currentView);
   }, [currentView]);
-
-  useEffect(() => {
-    advanced.set(String(showAdvanced));
-  }, [showAdvanced]);
 
   return (
     <Col span={24} lg={22} xxl={20}>
@@ -100,16 +81,8 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
           left: managerView && currentView === WorkspaceRole.manager && (
             <div className="h-full flex justify-center items-center pl-6 gap-4">
               <Toolbox
-                setSearchField={setSearchField}
-                setExpandAll={setExpandAll}
-                setCollapseAll={setCollapseAll}
-                showAdvanced={showAdvanced}
-                setShowAdvanced={setShowAdvanced}
-                showCheckbox={showCheckbox}
-                setShowCheckbox={displayCheckbox}
                 setShowAlert={setShowAlert}
                 selectiveDestroy={selectiveDestroy}
-                deselectAll={deselectAll}
               />
             </div>
           ),
@@ -121,10 +94,6 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
               workspaces={workspaces}
               user={user}
               filter={searchField}
-              collapseAll={collapseAll}
-              expandAll={expandAll}
-              setCollapseAll={setCollapseAll}
-              setExpandAll={setExpandAll}
               showAdvanced={showAdvanced}
               showCheckbox={showCheckbox}
               destroySelectedTrigger={destroySelectedTrigger}
@@ -132,6 +101,8 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
               selectiveDestroy={selectiveDestroy}
               selectToDestroy={selectToDestroy}
               setSelectedPersistent={setSelectedPersistent}
+              selectedAsManager={selectiveDestroy}
+              setSelectedAsManager={setSelectiveDestroy}
             />
           </div>
         ) : (

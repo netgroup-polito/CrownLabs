@@ -28,15 +28,13 @@ export interface ITableWorkspaceLogicProps {
   filter: string;
   showAdvanced: boolean;
   showCheckbox: boolean;
-  collapseAll: boolean;
-  expandAll: boolean;
   destroySelectedTrigger: boolean;
-  setCollapseAll: Dispatch<SetStateAction<boolean>>;
-  setExpandAll: Dispatch<SetStateAction<boolean>>;
   setDestroySelectedTrigger: Dispatch<SetStateAction<boolean>>;
   setSelectedPersistent: Dispatch<SetStateAction<boolean>>;
   selectiveDestroy: string[];
   selectToDestroy: (instanceId: string) => void;
+  selectedAsManager: string[];
+  setSelectedAsManager: (newVal: string[]) => void;
 }
 
 const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
@@ -44,10 +42,6 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
     workspaces,
     user,
     filter,
-    collapseAll,
-    expandAll,
-    setExpandAll,
-    setCollapseAll,
     showAdvanced,
     showCheckbox,
     destroySelectedTrigger,
@@ -55,6 +49,8 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
     selectToDestroy,
     selectiveDestroy,
     setSelectedPersistent,
+    selectedAsManager,
+    setSelectedAsManager,
   } = props;
 
   const { notify: notifier } = useContext(TenantContext);
@@ -137,10 +133,6 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
     <TableWorkspace
       instances={instancesMapped}
       workspaces={workspacesMapped}
-      collapseAll={collapseAll}
-      expandAll={expandAll}
-      setCollapseAll={setCollapseAll}
-      setExpandAll={setExpandAll}
       showAdvanced={showAdvanced}
       showCheckbox={showCheckbox}
       handleManagerSorting={handleManagerSorting}
@@ -149,6 +141,8 @@ const TableWorkspaceLogic: FC<ITableWorkspaceLogicProps> = ({ ...props }) => {
       selectiveDestroy={selectiveDestroy}
       selectToDestroy={selectToDestroy}
       setSelectedPersistent={setSelectedPersistent}
+      selectedAsManager={selectedAsManager}
+      setSelectedAsManager={setSelectedAsManager}
     />
   ) : (
     <div className="flex justify-center h-full items-center mt-16">
