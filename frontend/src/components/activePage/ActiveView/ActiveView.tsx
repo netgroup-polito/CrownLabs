@@ -25,14 +25,14 @@ const ActiveView: FC<IActiveViewProps> = ({ ...props }) => {
 
   const [destroySelectedTrigger, setDestroySelectedTrigger] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
-  const [searchField, setSearchField] = useState('');
+  const [searchField, _] = useState('');
   const [currentView, setCurrentView] = useState<WorkspaceRole>(
     managerView ? (view.get() as WorkspaceRole) : WorkspaceRole.user,
   );
-  const [showAdvanced, setShowAdvanced] = useState(
+  const [showAdvanced, __] = useState(
     !managerView || advanced.get() !== 'false',
   );
-  const [showCheckbox, setShowCheckbox] = useState(false);
+  const [showCheckbox, ___] = useState(false);
   const [selectiveDestroy, setSelectiveDestroy] = useState<string[]>([]);
   const [selectedPersistent, setSelectedPersistent] = useState<boolean>(false);
 

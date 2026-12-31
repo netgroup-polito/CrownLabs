@@ -122,22 +122,22 @@ const TableInstance: FC<ITableInstanceProps> = ({
 
   const allWorkspaces = useMemo(
     () => getUnique(instance => formatWorkspaceName(instance.workspaceName)),
-    [instances],
+    [instances, formatWorkspaceName, getUnique],
   );
 
   const allTemplates = useMemo(
     () => getUnique(instance => instance.templatePrettyName),
-    [instances],
+    [instances, getUnique],
   );
 
   const allTentantIDs = useMemo(
     () => getUnique(instance => instance.tenantId),
-    [instances],
+    [instances, getUnique],
   );
 
   const allUsers = useMemo(
     () => getUnique(instance => instance.tenantDisplayName),
-    [instances],
+    [instances, getUnique],
   );
 
   const extraItem = useMemo(() => {
@@ -153,7 +153,7 @@ const TableInstance: FC<ITableInstanceProps> = ({
         key: 'Extra',
         title: 'Extra',
         width: '5em',
-        render: (_: any, instance: Instance) => (
+        render: (_: Instance, instance: Instance) => (
           <UtilsButton
             age={
               hiddenCols > 0 &&
@@ -172,7 +172,7 @@ const TableInstance: FC<ITableInstanceProps> = ({
         ),
       },
     ];
-  }, [screensize]);
+  }, [screensize, now, formatWorkspaceName]);
 
   if (viewMode === WorkspaceRole.manager)
     return (
@@ -186,7 +186,8 @@ const TableInstance: FC<ITableInstanceProps> = ({
           rowSelection={{
             selectedRowKeys: selectedAsManager,
             onChange: newSelectedRowKeys =>
-              setSelectedAsManager && setSelectedAsManager(newSelectedRowKeys as string[]),
+              setSelectedAsManager &&
+              setSelectedAsManager(newSelectedRowKeys as string[]),
           }}
           columns={[
             {
