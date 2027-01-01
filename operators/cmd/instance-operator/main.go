@@ -67,6 +67,7 @@ func main() {
 	publicExposureCommonAnnotationRaw := ""
 	publicExposureCommonLabelsRaw := ""
 	mirrorStorageClass := ""
+	jobStorageClass := ""
 	gatewayAPIRefsValues := ""
 
 	metricsAddr := flag.String("metrics-addr", ":8080", "The address the metric endpoint binds to.")
@@ -91,6 +92,8 @@ func main() {
 	flag.StringVar(&publicExposureOpts.LoadBalancerIPsKey, "public-exposure-loadbalancer-ips-key", "metallb.universe.tf/loadBalancerIPs", "Annotation key for specifying LoadBalancer IPs")
 
 	flag.StringVar(&mirrorStorageClass, "mirror-storage-class", "pvc-mirror", "The StorageClass to be used for all PVCs which are going to be mirrors")
+	flag.StringVar(&jobStorageClass, "job-storage-class", "", "If set, the disk of the environment where the jobs of a template run is created ReadWriteMany, "+
+		"with this StorageClass unless the environment sets its own (empty: every disk is ReadWriteOnce)")
 
 	flag.StringVar(&gatewayAPIRefsValues, "gateway-api-refs-values", "", "Gateway minimal informations for route binding, in format namespace/name")
 
@@ -183,6 +186,7 @@ func main() {
 		WebSSHMasterPublicKey:     pubKeyBytes,
 		PublicExposureOpts:        publicExposureOpts,
 		MirrorPVCStorageClassName: mirrorStorageClass,
+		JobStorageClassName:       jobStorageClass,
 	}).SetupWithManager(mgr, *maxConcurrentReconciles); err != nil {
 		log.Error(err, "unable to create controller", "controller", instanceCtrlName)
 		os.Exit(1)
