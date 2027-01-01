@@ -1,4 +1,4 @@
-// Copyright 2020-2026 Politecnico di Torino
+// Copyright 2020-2027 Politecnico di Torino
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -144,7 +144,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	if instance.Spec.Running {
 		err := fmt.Errorf("instance %s is running", instanceNN.String())
 		log.Error(err, "cannot snapshot a running instance")
-		return ctrl.Result{Requeue: true}, err
+		return ctrl.Result{}, err
 	}
 
 	// Applying the same naming convention used by the instance controller to find the PVC of the instance.
@@ -155,7 +155,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	if err == nil {
 		err := fmt.Errorf("VMI %s is still running", environmentNN.String())
 		log.Error(err, "cannot snapshot while VMI exists")
-		return ctrl.Result{Requeue: true}, err
+		return ctrl.Result{}, err
 	} else if !kerrors.IsNotFound(err) {
 		return ctrl.Result{}, err
 	}

@@ -1,4 +1,4 @@
-// Copyright 2020-2026 Politecnico di Torino
+// Copyright 2020-2027 Politecnico di Torino
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -64,7 +64,7 @@ func CloudInitUserScriptData() ([]byte, error) {
 // CloudInitUserData forges the yaml manifest representing the cloud-init userdata configuration.
 func CloudInitUserData(publicKeys []string, mountInfos []corev1.VolumeMount) ([]byte, error) {
 	config := userdata{
-		Users: []user{{
+		Users: []user{{ //nolint:gosec // Well-known default password hash for the VM user, not a secret.
 			Name:       "crownlabs",
 			LockPasswd: false,
 			// The hash of the password ("crownlabs").
