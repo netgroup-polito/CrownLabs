@@ -23,4 +23,24 @@ webhooks:
       path: /defaulter-v1alpha2-tenant
       port: 443
   sideEffects: None
+- name: mutate.instance.crownlabs.polito.it
+  failurePolicy: Fail
+  admissionReviewVersions:
+  - v1
+  namespaceSelector:
+    matchLabels:
+      {{ (split "=" .Values.configurations.targetLabel)._0 }}: {{ (split "=" .Values.configurations.targetLabel)._1 }}
+  rules:
+  - apiGroups:   ["crownlabs.polito.it"]
+    apiVersions: ["v1alpha2"]
+    operations:  ["CREATE","UPDATE"]
+    resources:   ["instances"]
+    scope:       "Namespaced"
+  clientConfig:
+    service:
+      name: {{ include "operator.webhookname" . }}
+      namespace: {{ .Release.Namespace }}
+      path: /defaulter-v1alpha2-instance
+      port: 443
+  sideEffects: None
 {{ end }}

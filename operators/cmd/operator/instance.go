@@ -27,6 +27,8 @@ import (
 const (
 	// InstanceValidatorWebhookPath is the path on which the validator webhook will be bound.
 	InstanceValidatorWebhookPath = "/validator-v1alpha2-instance"
+	// InstanceDefaulterWebhookPath is the path on which the defaulter webhook will be bound.
+	InstanceDefaulterWebhookPath = "/defaulter-v1alpha2-instance"
 )
 
 // setupInstance configures the Instance controller.
@@ -52,5 +54,9 @@ func setupInstanceWebhook(mgr ctrl.Manager) error {
 			BypassGroups:            strings.Split(snapshotWebhookBypassGroups, ","),
 		}).
 		WithValidatorCustomPath(InstanceValidatorWebhookPath).
+		WithDefaulter(&instancewebhook.InstanceDefaulter{
+			Client: mgr.GetClient(),
+		}).
+		WithDefaulterCustomPath(InstanceDefaulterWebhookPath).
 		Complete()
 }
