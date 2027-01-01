@@ -3,7 +3,7 @@
 ## How to update the Copyright year
 
 - Edit the `./boilerplate.go.txt` file
-- Edit the `CrownLabs/operators/LICENSE` file
+- Edit the `CrownLabs/LICENSE` file (line 189)
 - Run `make generate` and `make fmt` in the `CrownLabs/operators` folder
 
 ## How the correct year is enforced
