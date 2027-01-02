@@ -22,7 +22,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/client-go/kubernetes/scheme"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/klog/v2/textlogger"
 	virtv1 "kubevirt.io/api/core/v1"
 	cdiv1beta1 "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
@@ -85,7 +85,7 @@ var _ = BeforeSuite(func() {
 	shvolReconciler = sharedvolume.Reconciler{
 		Client:             k8sClient,
 		TargetLabel:        targetLabel,
-		EventsRecorder:     record.NewFakeRecorder(1024),
+		EventsRecorder:     events.NewFakeRecorder(1024),
 		PVCStorageClass:    pvcStorageClass,
 		ReconcileDeferHook: GinkgoRecover,
 	}

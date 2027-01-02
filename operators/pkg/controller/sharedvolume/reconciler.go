@@ -26,7 +26,7 @@ import (
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/trace"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,7 +49,7 @@ const (
 type Reconciler struct {
 	client.Client
 	TargetLabel     ctrlcommon.KVLabel
-	EventsRecorder  record.EventRecorder
+	EventsRecorder  events.EventRecorder
 	PVCStorageClass string
 
 	// This function, if configured, is deferred at the beginning of the Reconcile.
@@ -195,7 +195,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 		} else if sizeDiff < 0 {
 			shvolume.Status.Phase = clv1alpha2.SharedVolumePhaseError
 			log.Error(fmt.Errorf("forbidden: size smaller than previous"), "Phase transitioned to Error")
-			r.EventsRecorder.Eventf(&shvolume, corev1.EventTypeWarning, EvPVCSmaller, EvPVCSmallerMsg)
+			r.EventsRecorder.Eventf(&shvolume, nil, corev1.EventTypeWarning, EvPVCSmaller, "Reconcile", EvPVCSmallerMsg)
 
 			// Must return now (do not add code below or add return here).
 		}
@@ -206,7 +206,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ct
 		if utils.IsResourceQuotaExceeded(err) {
 			shvolume.Status.Phase = clv1alpha2.SharedVolumePhaseResourceQuotaExceeded
 			log.Error(fmt.Errorf("forbidden: resource quota exceeded"), "Phase transitioned to ResourceQuotaExceeded")
-			r.EventsRecorder.Eventf(&shvolume, corev1.EventTypeWarning, EvPVCResQuotaExceeded, EvPVCResQuotaExceededMsg)
+			r.EventsRecorder.Eventf(&shvolume, nil, corev1.EventTypeWarning, EvPVCResQuotaExceeded, "Reconcile", EvPVCResQuotaExceededMsg)
 			err = nil
 		} else {
 			log.Error(err, "Unable to create or update PVC")
@@ -278,7 +278,7 @@ func (r *Reconciler) handleDeletion(ctx context.Context, log logr.Logger, shvol 
 	}
 
 	if found {
-		r.EventsRecorder.Eventf(shvol, corev1.EventTypeWarning, EvDeletionBlocked, EvDeletionBlockedMsg, mountedList)
+		r.EventsRecorder.Eventf(shvol, nil, corev1.EventTypeWarning, EvDeletionBlocked, "Reconcile", EvDeletionBlockedMsg, mountedList)
 		log.Info("blocked deletion, shvol is mounted on some templates")
 	} else {
 		ctrlutil.RemoveFinalizer(shvol, clv1alpha2.ShVolCtrlFinalizerName)

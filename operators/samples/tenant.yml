@@ -16,7 +16,7 @@ spec:
     - name: standalone
       role: manager
     - name: olympia
-      role: user
+      role: manager
   publicKeys:
     - type1 key1 comment1
     - type2 key2 comment3

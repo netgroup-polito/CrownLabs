@@ -21,7 +21,7 @@ import (
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/klog/v2/textlogger"
 	virtv1 "kubevirt.io/api/core/v1"
 	cdiv1beta1 "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
@@ -73,7 +73,7 @@ var _ = BeforeSuite(func() {
 	instanceReconciler = instctrl.InstanceReconciler{
 		Client:             k8sClient,
 		Scheme:             scheme.Scheme,
-		EventsRecorder:     record.NewFakeRecorder(1024),
+		EventsRecorder:     events.NewFakeRecorder(1024),
 		NamespaceWhitelist: metav1.LabelSelector{MatchLabels: whiteListMap},
 		ReconcileDeferHook: GinkgoRecover,
 		ExpositionConfig: forge.ExpositionConfig{

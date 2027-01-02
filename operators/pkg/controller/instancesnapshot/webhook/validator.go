@@ -21,7 +21,6 @@ import (
 	"reflect"
 	"slices"
 
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -42,7 +41,6 @@ import (
 // API server already gates through RBAC. The public catalog is checked here as well: every tenant boots
 // from it, so publishing is reserved to the members of PublisherGroup.
 type InstanceSnapshotValidator struct {
-	admission.CustomValidator
 	Client                  client.Client
 	PublicSnapshotNamespace string
 	PublisherGroup          string
@@ -52,11 +50,10 @@ type InstanceSnapshotValidator struct {
 // ValidateCreate validates the owner and the scope of a newly created InstanceSnapshot.
 func (isv *InstanceSnapshotValidator) ValidateCreate(
 	ctx context.Context,
-	obj runtime.Object,
+	snapshot *clv1alpha2.InstanceSnapshot,
 ) (admission.Warnings, error) {
-	snapshot, ok := obj.(*clv1alpha2.InstanceSnapshot)
-	if !ok {
-		return nil, fmt.Errorf("expected InstanceSnapshot resource but got %T", obj)
+	if snapshot == nil {
+		return nil, fmt.Errorf("expected a non-nil InstanceSnapshot resource")
 	}
 
 	req, err := admission.RequestFromContext(ctx)
@@ -84,16 +81,10 @@ func (isv *InstanceSnapshotValidator) ValidateCreate(
 // The tenant label is frozen as well, otherwise the owner checked at creation could be rewritten.
 func (isv *InstanceSnapshotValidator) ValidateUpdate(
 	_ context.Context,
-	oldObj, newObj runtime.Object,
+	oldSnapshot, newSnapshot *clv1alpha2.InstanceSnapshot,
 ) (admission.Warnings, error) {
-	oldSnapshot, ok := oldObj.(*clv1alpha2.InstanceSnapshot)
-	if !ok {
-		return nil, fmt.Errorf("expected InstanceSnapshot resource but got %T", oldObj)
-	}
-
-	newSnapshot, ok := newObj.(*clv1alpha2.InstanceSnapshot)
-	if !ok {
-		return nil, fmt.Errorf("expected InstanceSnapshot resource but got %T", newObj)
+	if oldSnapshot == nil || newSnapshot == nil {
+		return nil, fmt.Errorf("expected non-nil InstanceSnapshot resources")
 	}
 
 	if !reflect.DeepEqual(oldSnapshot.Spec, newSnapshot.Spec) {
@@ -104,6 +95,11 @@ func (isv *InstanceSnapshotValidator) ValidateUpdate(
 		return nil, fmt.Errorf("label %s is immutable", forge.LabelTenantKey)
 	}
 
+	return nil, nil
+}
+
+// ValidateDelete allows deletion; the configured webhook only handles creates and updates.
+func (isv *InstanceSnapshotValidator) ValidateDelete(_ context.Context, _ *clv1alpha2.InstanceSnapshot) (admission.Warnings, error) {
 	return nil, nil
 }
 

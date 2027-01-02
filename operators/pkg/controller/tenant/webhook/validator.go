@@ -24,7 +24,6 @@ import (
 
 	admissionv1 "k8s.io/api/admission/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -40,7 +39,6 @@ const LastLoginToleration = time.Hour * 24
 
 // TenantValidator implements a validating webhook for Tenant resources.
 type TenantValidator struct {
-	admission.CustomValidator
 	TenantWebhook
 
 	// The workspaces added to every tenant by the mutating webhook
@@ -60,45 +58,21 @@ type ValidatePreflightResult struct {
 // ValidatePreflight performs preliminary validation checks.
 func (tv *TenantValidator) ValidatePreflight(
 	ctx context.Context,
-	oldObj, newObj runtime.Object,
+	oldTenant, newTenant *clv1alpha2.Tenant,
 	op admissionv1.Operation,
 ) ValidatePreflightResult {
-	var ok bool
-	var oldTenant *clv1alpha2.Tenant
-	newTenant, ok := newObj.(*clv1alpha2.Tenant)
 	warnings := admission.Warnings{}
+
+	if newTenant == nil || (op == admissionv1.Update && oldTenant == nil) {
+		return ValidatePreflightResult{warnings: warnings, err: fmt.Errorf("expected non-nil Tenant objects")}
+	}
 
 	log := ctrl.LoggerFrom(ctx).WithValues("tenant", newTenant.Name, "operation", op)
 	log.Info("processing admission request")
 	newCtx := ctrl.LoggerInto(ctx, log)
 
-	if !ok {
-		return ValidatePreflightResult{
-			newTenant: nil,
-			oldTenant: nil,
-			warnings:  warnings,
-			req:       admission.Request{},
-			newCtx:    newCtx,
-			stopEarly: false,
-			err:       fmt.Errorf("expected a Tenant object, got %T", newObj),
-		}
-	}
-
 	if op != admissionv1.Update {
 		oldTenant = &clv1alpha2.Tenant{}
-	} else {
-		oldTenant, ok = oldObj.(*clv1alpha2.Tenant)
-		if !ok && op != admissionv1.Create {
-			return ValidatePreflightResult{
-				newTenant: nil,
-				oldTenant: nil,
-				warnings:  warnings,
-				req:       admission.Request{},
-				newCtx:    newCtx,
-				stopEarly: false,
-				err:       fmt.Errorf("expected a Tenant object, got %T", oldObj),
-			}
-		}
 	}
 
 	req, err := admission.RequestFromContext(ctx)
@@ -141,7 +115,7 @@ func (tv *TenantValidator) ValidatePreflight(
 // ValidateCreate validates a new tenant creation request.
 func (tv *TenantValidator) ValidateCreate(
 	ctx context.Context,
-	obj runtime.Object,
+	obj *clv1alpha2.Tenant,
 ) (admission.Warnings, error) {
 	validate := tv.ValidatePreflight(ctx, nil, obj, admissionv1.Create)
 	log := ctrl.LoggerFrom(ctx)
@@ -172,7 +146,7 @@ func (tv *TenantValidator) ValidateCreate(
 // ValidateUpdate validates a tenant update request.
 func (tv *TenantValidator) ValidateUpdate(
 	ctx context.Context,
-	oldObj, newObj runtime.Object,
+	oldObj, newObj *clv1alpha2.Tenant,
 ) (admission.Warnings, error) {
 	validate := tv.ValidatePreflight(ctx, oldObj, newObj, admissionv1.Update)
 	log := ctrl.LoggerFrom(ctx)
@@ -217,11 +191,10 @@ func (tv *TenantValidator) ValidateUpdate(
 // ValidateDelete validates a tenant deletion request.
 func (tv *TenantValidator) ValidateDelete(
 	ctx context.Context,
-	obj runtime.Object,
+	tenant *clv1alpha2.Tenant,
 ) (admission.Warnings, error) {
-	tenant, ok := obj.(*clv1alpha2.Tenant)
-	if !ok {
-		return nil, fmt.Errorf("expected a Tenant object, got %T", obj)
+	if tenant == nil {
+		return nil, fmt.Errorf("expected a non-nil Tenant object")
 	}
 
 	ctrl.LoggerFrom(ctx).WithValues("tenant", tenant.Name, "operation", admissionv1.Delete).Info("allowed")

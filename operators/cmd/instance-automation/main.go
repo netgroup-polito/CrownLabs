@@ -159,7 +159,7 @@ func main() {
 		if err := (&instautoctrl.InstanceTerminationReconciler{
 			Client:                      mgr.GetClient(),
 			Scheme:                      mgr.GetScheme(),
-			EventsRecorder:              mgr.GetEventRecorderFor(instanceTermination),
+			EventsRecorder:              mgr.GetEventRecorder(instanceTermination),
 			NamespaceWhitelist:          nsWhitelist,
 			StatusCheckRequestTimeout:   *instanceTerminationStatusCheckTimeout,
 			InstanceStatusCheckInterval: *instanceTerminationStatusCheckInterval,
@@ -179,7 +179,7 @@ func main() {
 		if err := (&instautoctrl.InstanceSubmissionReconciler{
 			Client:             mgr.GetClient(),
 			Scheme:             mgr.GetScheme(),
-			EventsRecorder:     mgr.GetEventRecorderFor(instanceSubmission),
+			EventsRecorder:     mgr.GetEventRecorder(instanceSubmission),
 			ContainerEnvOpts:   containerEnvOpts,
 			NamespaceWhitelist: nsWhitelist,
 		}).SetupWithManager(mgr, *maxConcurrentSubmissionReconciles); err != nil {
@@ -198,7 +198,7 @@ func main() {
 		if err := (&instautoctrl.InstanceInactiveTerminationReconciler{
 			Client:                          mgr.GetClient(),
 			Scheme:                          mgr.GetScheme(),
-			EventsRecorder:                  mgr.GetEventRecorderFor(instanceInactiveTermination),
+			EventsRecorder:                  mgr.GetEventRecorder(instanceInactiveTermination),
 			NamespaceWhitelist:              nsWhitelist,
 			StatusCheckRequestTimeout:       *instanceInactiveTerminationStatusCheckTimeout,
 			InstanceMaxNumberOfAlerts:       *instanceInactiveTerminationMaxNumberOfAlerts,
@@ -227,7 +227,7 @@ func main() {
 		if err := (&instautoctrl.InstanceExpirationReconciler{
 			Client:                        mgr.GetClient(),
 			Scheme:                        mgr.GetScheme(),
-			EventsRecorder:                mgr.GetEventRecorderFor(instanceExpiration),
+			EventsRecorder:                mgr.GetEventRecorder(instanceExpiration),
 			NamespaceWhitelist:            nsWhitelist,
 			EnableExpirationNotifications: *enableExpirationNotifications,
 			MailClient:                    mailClient,

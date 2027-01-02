@@ -25,7 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	virtv1 "kubevirt.io/api/core/v1"
 	cdiv1beta1 "kubevirt.io/containerized-data-importer-api/pkg/apis/core/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -41,7 +41,7 @@ import (
 type InstanceSnapshotReconciler struct {
 	client.Client
 	Scheme         *runtime.Scheme
-	EventsRecorder record.EventRecorder
+	EventsRecorder events.EventRecorder
 }
 
 // Reconcile reconciles the state of an InstanceSnapshot resource.
@@ -107,7 +107,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		log.Error(err, "failed to get source instance", "instance", instanceNN)
 		if kerrors.IsNotFound(err) {
 			snapshot.Status.Phase = clv1alpha2.SnapshotPhaseFailed
-			r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeWarning, "SourceInstanceDeleted", "Source Instance %s deleted", instanceNN.String())
+			r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeWarning, "SourceInstanceDeleted", "Reconcile", "Source Instance %s deleted", instanceNN.String())
 			return ctrl.Result{}, nil
 		}
 		return ctrl.Result{}, err
@@ -123,7 +123,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		log.Error(err, "failed to get source instance template", "template", templateNN)
 		if kerrors.IsNotFound(err) {
 			snapshot.Status.Phase = clv1alpha2.SnapshotPhaseFailed
-			r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeWarning, "TemplateNotFound",
+			r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeWarning, "TemplateNotFound", "Reconcile",
 				"Template %s for source Instance not found", templateNN.String())
 			return ctrl.Result{}, nil
 		}
@@ -133,7 +133,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	// Deny snapshot on templates that do not have exactly one environment.
 	if len(template.Spec.EnvironmentList) != 1 {
 		snapshot.Status.Phase = clv1alpha2.SnapshotPhaseFailed
-		r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeWarning, "MultiEnvTemplateNotAllowed",
+		r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeWarning, "MultiEnvTemplateNotAllowed", "Reconcile",
 			"Snapshots are only supported on single-environment templates (template %s has %d environments)",
 			templateNN.String(), len(template.Spec.EnvironmentList))
 		log.Info("snapshot denied: template does not have exactly one environment",
@@ -232,7 +232,7 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	// it would publish, and on deletion destroy, a volume belonging to somebody else.
 	if !metav1.IsControlledBy(&dv, &snapshot) {
 		snapshot.Status.Phase = clv1alpha2.SnapshotPhaseFailed
-		r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeWarning, "ArtifactNotOwned",
+		r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeWarning, "ArtifactNotOwned", "Reconcile",
 			"DataVolume %s already exists and is not controlled by this snapshot", dvNN.String())
 		log.Info("snapshot denied: the target DataVolume is not owned by this snapshot", "datavolume", dvNN)
 		return ctrl.Result{}, nil
@@ -253,11 +253,11 @@ func (r *InstanceSnapshotReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		if dv.Spec.PVC != nil {
 			snapshot.Status.Artifact.VolumeSize = dv.Spec.PVC.Resources.Requests[corev1.ResourceStorage]
 		}
-		r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeNormal, "SnapshotCompleted", "Snapshot clone succeeded")
+		r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeNormal, "SnapshotCompleted", "Reconcile", "Snapshot clone succeeded")
 		return ctrl.Result{}, nil
 	case cdiv1beta1.Failed:
 		snapshot.Status.Phase = clv1alpha2.SnapshotPhaseFailed
-		r.EventsRecorder.Eventf(&snapshot, corev1.EventTypeWarning, "SnapshotFailed", "DataVolume clone failed")
+		r.EventsRecorder.Eventf(&snapshot, nil, corev1.EventTypeWarning, "SnapshotFailed", "Reconcile", "DataVolume clone failed")
 		return ctrl.Result{}, nil
 	default:
 		// Not in a terminal state yet.
@@ -293,7 +293,7 @@ func (r *InstanceSnapshotReconciler) cleanupDataVolume(ctx context.Context, snap
 	}
 
 	if !metav1.IsControlledBy(&dv, snapshot) {
-		r.EventsRecorder.Eventf(snapshot, corev1.EventTypeWarning, "ArtifactNotOwned",
+		r.EventsRecorder.Eventf(snapshot, nil, corev1.EventTypeWarning, "ArtifactNotOwned", "Reconcile",
 			"DataVolume %s/%s is not controlled by this snapshot: leaving it untouched", ref.Namespace, ref.Name)
 		return nil
 	}
